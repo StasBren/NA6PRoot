@@ -195,6 +195,17 @@ assert r["frame_check"]["failed_events"] == []
 assert r["events_used"] == 1 and "muon_0003" in r["skipped"] and r["skipped"]["muon_0003"].startswith("truncated"), r["skipped"]
 PYG
 ok "I validate-fast: complete fast chain (empirical and point clusters) and LUT-alone vs held-out archives; domain charge by reason"
+python3 "$PL" validate-fast lut ex vfast_ion --no-k2a --replicas 2 --bootstrap 50 > I2.log 2>&1 || die "I validate-fast --no-k2a ($(tail -3 I2.log))"
+[[ ! -e vfast_ion/k2a ]] || die "I --no-k2a ran the evaluator"
+python3 - "$W" <<'PYG' || die "I validate-fast --no-k2a output"
+import sys, json
+r = json.load(open(f"{sys.argv[1]}/vfast_ion/validate_fast.json"), parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
+assert r["kernel"] is None and r["k2a_usable_fraction"]["true"] is None and r["domain"]["true"]["k2a"] == "not run"
+q = {x["quantity"] for x in r["comparisons"]["fast_empirical"]}
+assert {"clusters_per_mm", "electrons_kept", "zero_ion_fraction", "m_wires_hit", "m_charge_fC"} <= q, q
+assert "UV_ratio" not in q, "strip observables without K2A"
+PYG
+ok "I validate-fast --no-k2a: ion-cloud-level fast chain without kernel or evaluator"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"

@@ -47,7 +47,7 @@ reaches two wires gives a record with two clouds.
 | `primary_lut.py build` | leakage-free train/holdout split, start-cell grid, folding, pooling of sparse cells, ionisation model from the training events → `lut.npz`, `lut.json`, `ionization.npz`, `coverage.csv` |
 | `primary_lut.py generate` / `validate` | moments for held-out events from their real primaries; LUT-alone comparison (`--oracle` must reproduce the true files) |
 | `primary_lut.py ionization` | archive Heed statistics (train / holdout / all, bootstrap) vs history; λ vs βγ; displacements |
-| `primary_lut.py validate-fast` | complete fast chain vs held-out archives, through the unchanged K2A; domain charge fractions |
+| `primary_lut.py validate-fast` | complete fast chain vs held-out archives, through the unchanged K2A; domain charge fractions. `--no-k2a`: ion-cloud level only |
 | `primary_lut.py bench` | wall time per muon of the three chains (below), paired ratios, plot |
 | `primary_lut.py strips` | strip observables from `k2a_strip_eval` outputs |
 | `run_primary_lut.sh` | WSL runner for all steps; prints `EXTRACT=`, `LUT=`, `GEN=`, `REPORT=`, `K2A=`, `ION=`, `VFAST=`, `BENCH=` |
@@ -170,7 +170,8 @@ Per muon, Geant4 excluded (identical input to all chains):
 * G: bench: three chains, strict JSON, counts (attempted, missing timing, S0 pairs), frame check enforced, refusal
   without a usable event.
 * H: ionisation report (historical table, λ vs βγ, displacements, strict JSON).
-* I: validate-fast (all variants, domain charge by reason, truncated archive skipped with reason).
+* I: validate-fast (all variants, domain charge by reason, truncated archive skipped with reason); `--no-k2a` runs
+  no evaluator and reports no strip observable.
 * J: `test_ionization_synthetic.py` (14 checks: λ per βγ bin, K pmf, dispersion, gas-boundary losses, template
   fallbacks, point mode, strict JSON).
 * F: `test_primary_lut_synthetic.py` (24 checks: oracle identity, folding signs, held-out means, refusals).
@@ -178,26 +179,40 @@ Per muon, Geant4 excluded (identical input to all chains):
 ## Running on the archives (WSL)
 
 Prepared, not run. Read-only on archives, selection, preflight and kernel. `PF` is the K2A campaign preflight
-directory (`inventory/events_nonsealed.txt`, `moments_nonsealed/`). If this branch is not in the worktree of the
-validated S-ladder run, set `MWPC_K2A_REFERENCE_RUN`. Each step prints the variable to set for the next one.
+directory (`inventory/events_nonsealed.txt` = archive inventory, `moments_nonsealed/` = identity reference). Each step
+prints the variable to set for the next one.
+
+**Stage 1, no K2A** (the kernel is not read; `MWPC_K2A_REFERENCE_RUN` is not needed):
+
+| Step | Validates | Needs |
+|---|---|---|
+| `extract`, `identity` | the extraction reproduces the preflight moments byte for byte | archives, PF, sealed list |
+| `build`, `oracle` | records + frame reproduce every true moments file | extraction |
+| `ionization` | Poisson cluster model vs archive Heed and vs history | archive Heed CSVs |
+| `validate` | **primary LUT alone**: real Heed primaries → LUT → clouds vs Garfield++ clouds | LUT, extraction |
+| `validate-fast-ion` | Poisson clusters → LUT → clouds vs archive clouds | LUT with ionisation model |
+
+**Stage 2, with the unchanged K2A** (kernel and evaluator): `k2a` (LUT-alone strip response), `validate-fast`
+(complete fast chain, strip observables, domain), `bench` (speed).
 
 ```bash
 R=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_primary_lut.sh
-bash $R selftest /tmp/primary_lut_selftest_$(date +%s)
-bash $R prepare
+# stage 1
 bash $R extract  "$PF"                              # EXTRACT=...
 bash $R identity "$PF" "$EXTRACT"                   # gate 1
 bash $R build    "$EXTRACT"                         # LUT=...
 bash $R oracle   "$LUT" "$EXTRACT"                  # gate 2
-bash $R ionization "$LUT" "$EXTRACT"                # ION=...  (cheap; no K2A)
+bash $R ionization "$LUT" "$EXTRACT"                # ION=...
 bash $R validate "$LUT" "$EXTRACT" 5                # GEN=... REPORT=...
+bash $R validate-fast-ion "$LUT" "$EXTRACT" 0 3     # VFASTION=...
+# stage 2
 bash $R k2a      "$LUT" "$EXTRACT" "$GEN" 40        # K2A=...
-bash $R validate-fast "$LUT" "$EXTRACT" 40 3        # VFAST=...  (40 held-out events x 3 replicas x 3 variants)
-bash $R bench    "$LUT" "$EXTRACT" 40 "$S0DIR"      # BENCH=...  (S0DIR: k2a validation output with muons/*/outcome.json)
+bash $R validate-fast "$LUT" "$EXTRACT" 40 3        # VFAST=...
+bash $R bench    "$LUT" "$EXTRACT" 40 $S0DIRS       # BENCH=...  (each S0DIR holds muons/muon_NNNN/outcome.json)
 ```
 
 Send back: `LUT/lut.json`, `LUT/coverage.csv`, `ION/ionization_report.{md,json}`, `REPORT/validate.json`,
-`K2A/strips.json`, `VFAST/validate_fast.json`, `BENCH/bench.{json,png}`.
+`VFASTION/validate_fast.json`, then `K2A/strips.json`, `VFAST/validate_fast.json`, `BENCH/bench.{json,png}`.
 
 ## Open physics questions
 

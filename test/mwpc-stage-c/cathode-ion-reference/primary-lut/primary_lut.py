@@ -754,7 +754,13 @@ def cmd_ionization(a):
 
 
 # ------------------------------------------------------------------------------------------------------ validate-fast
+NO_K2A = {"usable": None, "status": "not_run (--no-k2a)", "dir": ""}
+
+
 def cmd_validate_fast(a):
+    """Complete fast chain vs held-out archives. With --no-k2a: ion-cloud level only (no kernel, no evaluator)."""
+    if not a.no_k2a and not (a.k2a_bin and a.kernel):
+        die("validate-fast needs --k2a-bin and --kernel, or --no-k2a for the ion-cloud-level comparison only")
     lut = LUT(a.lut)
     if lut.ion is None:
         die("LUT has no ionisation model (no Heed cluster records were found at build time)")
@@ -784,7 +790,8 @@ def cmd_validate_fast(a):
         tprims = trows.drop_duplicates("primary")
         tpp, tcof = true_per_primary(trows)
         tm = pd.read_csv(Path(a.extract) / f"{eid}.moments.csv")
-        kt = run_k2a(a.k2a_bin, a.kernel, Path(a.extract) / f"{eid}.moments.csv", out / "k2a" / "true" / eid, 1)
+        kt = NO_K2A if a.no_k2a else run_k2a(a.k2a_bin, a.kernel, Path(a.extract) / f"{eid}.moments.csv",
+                                             out / "k2a" / "true" / eid, 1)
         base = {"event": eid, "beta_gamma": bg, "chord_mm": L, "frame_check_median_mm": fc}
         rows.append({**base, "variant": "true", "replica": -1, **ion_obs_true(cl, ev), **avalanche_obs(tpp, len(tprims), tm),
                      **same_cluster_pairs(tpp, tcof), "k2a_usable": kt["usable"], "k2a_status": kt["status"],
@@ -807,7 +814,7 @@ def cmd_validate_fast(a):
                 mp = out / "moments" / vname / f"{eid}.r{rep:03d}.moments.csv"
                 mp.parent.mkdir(parents=True, exist_ok=True)
                 write_moments(m, mp)
-                kg = run_k2a(a.k2a_bin, a.kernel, mp, out / "k2a" / vname / f"{eid}.r{rep:03d}", 1)
+                kg = NO_K2A if a.no_k2a else run_k2a(a.k2a_bin, a.kernel, mp, out / "k2a" / vname / f"{eid}.r{rep:03d}", 1)
                 rows.append({**base, "variant": vname, "replica": rep, **ion, **avalanche_obs(pp, len(prims), m),
                              **same_cluster_pairs(pp, cof), "k2a_usable": kg["usable"], "k2a_status": kg["status"],
                              **{f"dom_{k}": v for k, v in (domain_charge(kg.get("dir", "")) or {}).items()},
@@ -818,7 +825,9 @@ def cmd_validate_fast(a):
     df = pd.DataFrame(rows)
     df.to_csv(out / "fast_chain_events.csv", index=False)
     rep = summarize_fast(df, a.bootstrap)
-    rep.update({"version": VERSION, "lut": str(lut.dir), "kernel": str(a.kernel), "events_attempted": len(ids),
+    rep.update({"version": VERSION, "lut": str(lut.dir), "kernel": None if a.no_k2a else str(a.kernel),
+                "level": "ion clouds only (--no-k2a): no strip observables, no K2A domain" if a.no_k2a else
+                         "ion clouds + unchanged K2A strip response", "events_attempted": len(ids),
                 "events_used": int(df[df.variant == "true"].event.nunique()), "skipped": skipped, "replicas": a.replicas,
                 "spreads": spreads, "scope": "COMPLETE fast chain (Geant4 segment -> Poisson clusters -> primary LUT -> K2A) "
                                              "vs held-out real Heed + Garfield++ archives; lut_real_heed isolates the LUT"})
@@ -847,12 +856,16 @@ def summarize_fast(df, B):
     half = rng.permutation(len(ev))[: len(ev) // 2]
     hA, hB = set(ev[half]), set(ev) - set(ev[half])
     for v, g in df.groupby("variant"):
-        tot = g.get("dom_total_fC", pd.Series(dtype=float)).sum()
-        out["domain"][v] = {"events": int(g.event.nunique()), "evaluations": int(len(g)),
-                            "evaluations_blocked_fraction": float(1 - g.k2a_usable.mean()),
-                            **{k[4:-3] + "_charge_fraction": (float(g[k].sum() / tot) if tot else None)
-                               for k in g.columns if k.startswith("dom_") and k.endswith("_fC") and k != "dom_total_fC"}}
-        out["k2a_usable_fraction"][v] = float(g.k2a_usable.mean())
+        if g.k2a_usable.isna().all():                              # --no-k2a: nothing evaluated, nothing to report
+            out["domain"][v] = {"events": int(g.event.nunique()), "evaluations": 0, "k2a": "not run"}
+            out["k2a_usable_fraction"][v] = None
+        else:
+            tot = g.get("dom_total_fC", pd.Series(dtype=float)).sum()
+            out["domain"][v] = {"events": int(g.event.nunique()), "evaluations": int(len(g)),
+                                "evaluations_blocked_fraction": float(1 - g.k2a_usable.astype(float).mean()),
+                                **{k[4:-3] + "_charge_fraction": (float(g[k].sum() / tot) if tot else None)
+                                   for k in g.columns if k.startswith("dom_") and k.endswith("_fC") and k != "dom_total_fC"}}
+            out["k2a_usable_fraction"][v] = float(g.k2a_usable.astype(float).mean())
         if v == "true":
             continue
         rows = []
@@ -878,15 +891,17 @@ def summarize_fast(df, B):
 
 def print_fast(rep):
     for v, rows in rep["comparisons"].items():
-        print(f"\n== {v} vs held-out archives (usable K2A fraction {rep['k2a_usable_fraction'][v]:.3f}; "
-              f"true {rep['k2a_usable_fraction'].get('true', float('nan')):.3f})")
+        uf = lambda x: "not run" if x is None else f"{x:.3f}"
+        print(f"\n== {v} vs held-out archives (usable K2A fraction {uf(rep['k2a_usable_fraction'][v])}; "
+              f"true {uf(rep['k2a_usable_fraction'].get('true'))})")
         for r in rows:
             f = lambda x: "–" if x is None else f"{x:.4g}"
             print(f"  {r['quantity']:<32s} true {f(r['mean_true']):>9s}  gen {f(r['mean_gen']):>9s}  z {f(r.get('z')):>7s}  "
                   f"KS {f(r['ks']):>6s} (true-vs-true baseline KS {f(r.get('baseline_ks_true_half_A_vs_B'))})")
     print("\nK2A domain (charge fractions by evaluator status):")
     for v, d in rep["domain"].items():
-        print(f"  {v}: " + ", ".join(f"{k}={'–' if x is None else f'{x:.3g}'}" for k, x in d.items()))
+        print(f"  {v}: " + ", ".join(f"{k}={'–' if x is None else (f'{x:.3g}' if isinstance(x, (int, float)) else x)}"
+                                     for k, x in d.items()))
 
 
 # -------------------------------------------------------------------------------------------------------------- bench
@@ -1160,7 +1175,8 @@ def main():
     io.add_argument("--historical-dir"); io.add_argument("--bootstrap", type=int, default=1000)
     vf = sp.add_parser("validate-fast")
     vf.add_argument("lut"); vf.add_argument("extract"); vf.add_argument("out")
-    vf.add_argument("--k2a-bin", required=True); vf.add_argument("--kernel", required=True)
+    vf.add_argument("--k2a-bin"); vf.add_argument("--kernel")
+    vf.add_argument("--no-k2a", action="store_true", help="ion-cloud level only: no kernel, no evaluator")
     vf.add_argument("--replicas", type=int, default=3); vf.add_argument("--events", type=int, default=0)
     vf.add_argument("--spread", default="empirical,point"); vf.add_argument("--seed", type=int, default=1)
     vf.add_argument("--bootstrap", type=int, default=500); vf.add_argument("--frame-tol-mm", type=float, default=0.25)

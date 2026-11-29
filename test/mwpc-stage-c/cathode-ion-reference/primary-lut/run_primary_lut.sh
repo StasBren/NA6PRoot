@@ -15,6 +15,8 @@
 #                                                           N held-out events (default 40) + strip-observable comparison
 #   bash run_primary_lut.sh ionization LUT EXTRACT [HISTDIR] Heed cluster/electron statistics of the archive (train,
 #                                                           holdout, all) vs the historical 20k-track calibration; no K2A
+#   bash run_primary_lut.sh validate-fast-ion LUT EXTRACT [N [REPLICAS]]  as validate-fast, ion clouds only: no kernel,
+#                                                           no evaluator (Poisson clusters + LUT vs archive, cloud level)
 #   bash run_primary_lut.sh validate-fast LUT EXTRACT [N [REPLICAS]]  COMPLETE fast chain (chord -> Poisson clusters ->
 #                                                           empirical electrons -> primary LUT -> unchanged K2A) vs the
 #                                                           held-out archive events (N = 0: all held-out events)
@@ -117,6 +119,11 @@ PY
     D="$(newdir ionization)"; note ionization "$LUT" "$E" "$H" > "$D.provenance.txt"
     python3 "$PL" ionization "$LUT" "$E" "$D" ${H:+--historical-dir "$H"} | tee "$D.log"
     echo "ION=$D  (ionization_report.md, ionization_report.json)" ;;
+  validate-fast-ion)
+    LUT="${2:?usage: validate-fast-ion LUT EXTRACT [N [REPLICAS]]}"; E="${3:?}"; N="${4:-0}"; R="${5:-3}"
+    D="$(newdir validate_fast_ion)"; note validate-fast-ion "$LUT" "$E" "$N" "$R" > "$D.provenance.txt"
+    nice -n 10 python3 "$PL" validate-fast "$LUT" "$E" "$D" --no-k2a --events "$N" --replicas "$R" | tee "$D.log"
+    echo "VFASTION=$D  (validate_fast.json, fast_chain_events.csv, moments/; no K2A)" ;;
   validate-fast)
     LUT="${2:?usage: validate-fast LUT EXTRACT [N [REPLICAS]]}"; E="${3:?}"; N="${4:-0}"; R="${5:-3}"
     [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD"
@@ -134,5 +141,5 @@ PY
     python3 "$PL" bench "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" \
       ${1:+--s0-outcomes "$@"} | tee "$D.log"
     echo "BENCH=$D  (bench.png, bench.json, bench_events.csv)" ;;
-  *) sed -n 2,26p "$0"; exit 2 ;;
+  *) sed -n 2,28p "$0"; exit 2 ;;
 esac
