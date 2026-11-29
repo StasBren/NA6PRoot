@@ -6,10 +6,20 @@
 #                         + BirthMoments.hh unchanged; linked like p3_birth_moments: Garfield::Garfield ROOT::Core/RIO/Tree)
 #   primary_records_t0    synthetic unit test of PrimaryRecords.hh
 #   k2a_strip_eval        the UNCHANGED compiled K2A evaluator (k2a-inline/k2a_strip_eval.cc + kernel_eval.cc, -O3)
+#   mwpc_p3_noFW_penning057_seeded_primaries_v1  copy of the FROZEN 2100 V generator whose primary electrons come from a
+#                         seed list instead of TrackHeed (marked blocks only: check_seeded_generator_diff.py); linked like
+#                         the frozen target (Garfield::Garfield ROOT::Core/RIO/Tree)
 cmake_minimum_required(VERSION 3.12 FATAL_ERROR)
 project(NA6PPrimaryLUT LANGUAGES CXX)
 option(PRIMARY_LUT_NO_ROOT "build only the dependency-free targets (no Garfield++/ROOT)" OFF)
 set(CIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
+set(AV "${CIR}/../../mwpc-avalanche")
+set(FROZEN_GEN "${AV}/phaseB_native_muon_p3_noFW_penning057_cathode_ion_reference_v1.cxx")
+set(SEEDED_GEN "${AV}/phaseB_native_muon_p3_noFW_penning057_seeded_primaries_v1.cxx")
+file(SHA256 "${FROZEN_GEN}" FROZEN_SHA)
+if(NOT FROZEN_SHA STREQUAL "1436a71575cc34c002b49130a017409364e551ed11a35d1ee31df17224f5874f")
+  message(FATAL_ERROR "frozen generator source sha256 ${FROZEN_SHA} differs from the recorded frozen source")
+endif()
 
 add_executable(primary_records_t0 tests/primary_records_t0.cc)
 target_include_directories(primary_records_t0 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CIR}/spatial-ablation")
@@ -26,11 +36,14 @@ if(NOT PRIMARY_LUT_NO_ROOT)
   target_include_directories(primary_lut_extract PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CIR}" "${CIR}/spatial-ablation")
   target_link_libraries(primary_lut_extract PRIVATE Garfield::Garfield ROOT::Core ROOT::RIO ROOT::Tree)
   target_compile_features(primary_lut_extract PRIVATE cxx_std_17)
+  add_executable(mwpc_p3_noFW_penning057_seeded_primaries_v1 "${SEEDED_GEN}")
+  target_link_libraries(mwpc_p3_noFW_penning057_seeded_primaries_v1 PRIVATE Garfield::Garfield ROOT::Core ROOT::RIO ROOT::Tree)
+  target_compile_features(mwpc_p3_noFW_penning057_seeded_primaries_v1 PRIVATE cxx_std_17)
 endif()
 
 foreach(f IN ITEMS "${CMAKE_CURRENT_SOURCE_DIR}/PrimaryRecords.hh" "${CMAKE_CURRENT_SOURCE_DIR}/primary_lut_extract.cc"
                    "${CIR}/spatial-ablation/BirthMoments.hh" "${CIR}/Plane2100Archive.hh" "${CIR}/k2a-inline/K2AStripEvaluator.hh"
-                   "${CIR}/spatial-ablation/engine/kernel_eval.cc")
+                   "${CIR}/spatial-ablation/engine/kernel_eval.cc" "${FROZEN_GEN}" "${SEEDED_GEN}")
   file(SHA256 "${f}" s)
   get_filename_component(n "${f}" NAME)
   string(APPEND SRC_SHAS "source_sha256 ${n} ${s}\n")

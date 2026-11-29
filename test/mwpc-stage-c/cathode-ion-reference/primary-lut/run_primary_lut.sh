@@ -80,7 +80,8 @@ case "${1:-}" in
   prepare)
     cmake -S "$HERE" -B "$BUILD" && cmake --build "$BUILD" -j2 || fail "build"
     "$BUILD/primary_records_t0" | tail -1
-    echo "built: $BUILD/primary_lut_extract $BUILD/k2a_strip_eval (info: $BUILD/primary_lut_build_info.txt)" ;;
+    python3 "$HERE/check_seeded_generator_diff.py" | tail -1
+    echo "built: $BUILD/primary_lut_extract $BUILD/k2a_strip_eval $BUILD/mwpc_p3_noFW_penning057_seeded_primaries_v1 (info: $BUILD/primary_lut_build_info.txt)" ;;
   extract)
     PF="${2:?usage: extract PF}"; L="$PF/inventory/events_nonsealed.txt"
     [[ -s "$L" ]] || fail "missing $L (run the K2A campaign inventory first)"

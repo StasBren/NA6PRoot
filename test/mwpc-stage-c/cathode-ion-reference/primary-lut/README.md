@@ -50,6 +50,8 @@ reaches two wires gives a record with two clouds.
 | `primary_lut.py validate-fast` | complete fast chain vs held-out archives, through the unchanged K2A; domain charge fractions. `--no-k2a`: ion-cloud level only |
 | `primary_lut.py bench` | wall time per muon of the three chains (below), paired ratios, plot |
 | `primary_lut.py strips` | strip observables from `k2a_strip_eval` outputs |
+| `extra_electrons.py`, `run_extra_electrons.sh` | extra single-electron Garfield++ runs (plan, smoke, parallel run, status) |
+| `check_seeded_generator_diff.py` | the seeded generator copy differs from the frozen one only in marked blocks |
 | `stage0_check.py` | read-only input check before stage 1 (run by `init`; also standalone with S0 and kernel reports) |
 | `identity_check.py` | gate 1: extraction complete and byte-identical to the preflight moments (no silent exclusions) |
 | `run_stage1_lut_only.sh` | fail-fast stage-1 wrapper (no K2A), one step per call, STATE file of recorded outputs |
@@ -179,6 +181,8 @@ Per muon, Geant4 excluded (identical input to all chains):
   fallbacks, point mode, strict JSON).
 * K: stage-1 wrapper and runner gates: missing, differing and duplicated references and a failed extraction each
   stop with nothing recorded; build/validate without gates refused; the complete stage 1 runs without K2A.
+* L: seeded generator copy: diff check (tampering refused), equivalence with a frozen run, plan, smoke gate,
+  parallel run, resume, failure kept, every planned electron extracted on wire 0 at its start point.
 * F: `test_primary_lut_synthetic.py` (24 checks: oracle identity, folding signs, held-out means, refusals).
 
 ## Running on the archives (WSL)
@@ -241,6 +245,36 @@ Gates (also enforced by the runner itself, for direct calls):
 
 Send back: `LUT/lut.json`, `LUT/coverage.csv`, `ION/ionization_report.{md,json}`, `REPORT/validate.json`,
 `VFASTION/validate_fast.json`, then `K2A/strips.json`, `VFAST/validate_fast.json`, `BENCH/bench.{json,png}`.
+
+## Extra electrons (dedicated Garfield++ runs for the LUT)
+
+The archive gives about 160 records per folded cell. More records per cell are needed to draw from the records that
+started nearest to each electron (the LUT-only validation shows a 10 % excess in same-cluster delay differences from
+the position inside a 0.1 x 0.2 mm cell) and to test the folding with full statistics.
+
+* **Generator**: `mwpc-avalanche/phaseB_native_muon_p3_noFW_penning057_seeded_primaries_v1.cxx`, a copy of the frozen
+  2100 V generator in which ONLY the source of the primary electrons changes: with `--seeded-cathode-ion-reference
+  INPUT PREFIX 2100 0 weighted 256 OUT.root SEEDS.csv` they are read from a seed list instead of TrackHeed. Field, gas,
+  Penning 0.57, 0.1 eV isotropic start, per-electron Garfield seed rule, K256 reservoir and archive writer are frozen
+  code. `check_seeded_generator_diff.py` proves the copy restores byte-identically to the frozen source outside four
+  marked blocks; the stub test runs the copy on a frozen muon's own Heed primaries and gets identical records, per-seed
+  table and ion reservoir. CMake refuses to build if the frozen source's sha256 changed.
+* **Plan** (`extra_electrons.py plan`): every folded cell is topped up to `TARGET` records; electrons uniform inside the
+  cell, random quadrant (so the folding is tested), w = 0, t = 0, wire 0; shuffled into chunks (one generator job each,
+  own synthetic crossing that is NOT a muon and fixes only the frame and the Garfield seed namespace).
+* **Runner** (`run_extra_electrons.sh`): `smoke` (5 electrons: time, memory, disk, records on wire 0 at the planned
+  points) gates `run`; `run PLAN JOBS` checks memory (1.3 x measured per job), disk (1.5 x) and CPUs, runs chunks with
+  `nice 10`, is resumable (only chunks without DONE), keeps failed attempts, refuses a stale or uncommitted binary.
+
+```bash
+X=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_extra_electrons.sh
+bash $X plan "$LUT" 1000 1000          # PLAN=...  (186k electrons for the folded 2100 V LUT)
+bash $X smoke "$PLAN"
+bash $X run "$PLAN" 16                 # resumable; status: bash $X status "$PLAN"
+```
+
+Not yet done (next): extraction of the chunk archives, record-by-record check against the plan, comparison with the
+archive records cell by cell, and building the LUT with the extra records (the held-out muons stay the archive's).
 
 ## Open physics questions
 

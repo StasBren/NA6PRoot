@@ -16,6 +16,7 @@
 # H  ionisation report (archive vs historical calibration, lambda vs beta*gamma, displacements)
 # I  validate-fast: complete fast chain vs held-out archives incl. K2A domain charge fractions
 # K  stage-1 wrapper (run_stage1_lut_only.sh) and runner gates: fail-fast, identity completeness, no K2A
+# L  extra electrons (seeded generator copy, plan, smoke, run, resume, failure, extraction)
 # J  ionisation model statistical test (test_ionization_synthetic.py)
 # F  python synthetic test (test_primary_lut_synthetic.py)
 set -Eeuo pipefail
@@ -293,6 +294,67 @@ assert i["pass"] and i["byte_identical"] == i["inventory_events"] == 5 and not i
 assert o["pass"] and o["events"] == 5 and not o["missing"] and not o["differ"], o
 PYG
 ok "K stage 1 wrapper: missing/differing/duplicated references and a failed extraction stop with nothing recorded; gates 1-2 enforced by wrapper and runner; complete stage 1 without K2A"
+
+# L  extra electrons: seeded copy of the frozen generator (diff check, equivalence), plan, smoke, run, resume, failure
+python3 "$HERE/check_seeded_generator_diff.py" --report L_diff.json > L_diff.log || die "L seeded diff check ($(tail -2 L_diff.log))"
+SEEDSRC="$AV/phaseB_native_muon_p3_noFW_penning057_seeded_primaries_v1.cxx"
+{ cat "$SEEDSRC"; echo "int gSeedPathTampered = 0;"; } > seeded_tampered.cxx
+if python3 "$HERE/check_seeded_generator_diff.py" --seeded seeded_tampered.cxx > L_diff_bad.log 2>&1; then die "L tampered copy accepted"; fi
+$CXX $F -I"$ST" -o "$B/mwpc_p3_noFW_penning057_seeded_primaries_v1" "$SEEDSRC" 2> L_build.log || die "L seeded build ($(grep -m2 error L_build.log))"
+printf 'source_sha256 phaseB_native_muon_p3_noFW_penning057_seeded_primaries_v1.cxx %s\n' "$(sha256sum "$SEEDSRC" | cut -d' ' -f1)" > "$B/primary_lut_build_info.txt"
+# equivalence: the frozen run's own Heed primaries as seeds -> identical records, per-seed table and ion reservoir
+python3 - arch/muon_0001/m_heed_primaries.csv L_seeds_0001.csv <<'PYG'
+import sys, csv
+r = list(csv.DictReader(open(sys.argv[1])))
+with open(sys.argv[2], "w") as f:
+    f.write("seed_index,cluster_index,u_rel_cm,v_abs_cm,w_rel_cm,t_ns\n")
+    for i, x in enumerate(r):
+        assert int(x["primary_index"]) == i
+        f.write(f"{i},{x['cluster_index']},{x['u_rel_cm']},{x['v_abs_cm']},{x['w_rel_cm']},{x['t_ns']}\n")
+PYG
+mkdir -p L_eq
+"$B/mwpc_p3_noFW_penning057_seeded_primaries_v1" --seeded-cathode-ion-reference input1.csv L_eq/m 2100 0 weighted 256 L_eq/ion_births.root \
+  L_seeds_0001.csv > L_eq/physics.log 2>&1 || die "L seeded run ($(tail -2 L_eq/physics.log))"
+grep -q "^SEEDED_PRIMARIES=" L_eq/physics.log || die "L seeded mode not announced"
+echo "muon_0001 $W/L_eq/ion_births.root" > L_eq_list.txt
+"$B/primary_lut_extract" --batch L_eq_list.txt L_eq_ex --sealed sealed.csv > L_eq_ex.log 2>&1 || die "L extract seeded"
+for f in primaries.csv moments.csv frame.json event.json; do cmp -s "L_eq_ex/muon_0001.$f" "ex/muon_0001.$f" || die "L seeded $f differs from the frozen run"; done
+cmp -s L_eq/m_seed.csv arch/muon_0001/m_seed.csv && cmp -s L_eq/m_ion_birth_sample.csv arch/muon_0001/m_ion_birth_sample.csv \
+  || die "L per-seed table / ion reservoir differ from the frozen run"
+XE(){ env MWPC_PRIMARY_LUT_BUILD="$B" MWPC_PRIMARY_LUT_OUT="$W/xout" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 bash "$HERE/run_extra_electrons.sh" "$@"; }
+XE plan lut 3 100 > L_plan.log 2>&1 || die "L plan ($(tail -2 L_plan.log))"
+PLANX="$(sed -n 's/^PLAN=//p' L_plan.log)"; [[ -s "$PLANX/plan.json" ]] || die "L no plan"
+if XE run "$PLANX" 2 > L_run0.log 2>&1; then die "L run without smoke accepted"; fi
+XE smoke "$PLANX" > L_smoke.log 2>&1 || die "L smoke ($(tail -3 L_smoke.log))"
+XE run "$PLANX" 2 > L_run1.log 2>&1 || die "L run ($(tail -3 L_run1.log))"
+grep -q "PASS all" L_run1.log || die "L run did not finish all chunks"
+XE run "$PLANX" 2 > L_run2.log 2>&1 && grep -q "already DONE" L_run2.log || die "L rerun of a finished plan"
+XE status "$PLANX" > L_status.log 2>&1 || die "L status"
+C1="$(ls -d "$PLANX"/chunks/c* | sed -n 2p)"; rm "$C1/DONE"; cp "$C1/seeds.csv" L_seeds_backup.csv; sed -i '1s/.*/bad,header/' "$C1/seeds.csv"
+if XE run "$PLANX" 2 > L_run3.log 2>&1; then die "L failing chunk not reported"; fi
+ls -d "$C1"/failed_* > /dev/null 2>&1 && [[ ! -e "$C1/DONE" ]] || die "L failed attempt not kept / DONE written"
+cp L_seeds_backup.csv "$C1/seeds.csv"
+XE run "$PLANX" 2 > L_run4.log 2>&1 && grep -q "PASS all" L_run4.log || die "L resume after a fixed chunk ($(tail -2 L_run4.log))"
+python3 - "$PLANX" > L_list.txt <<'PYG'
+import json, sys
+p = json.load(open(f"{sys.argv[1]}/plan.json"))
+for c in p["chunks"]:
+    print(c["extract_id"], f"{sys.argv[1]}/{c['dir']}/out/ion_births.root")
+PYG
+"$B/primary_lut_extract" --batch L_list.txt L_ex --sealed sealed.csv > L_ex.log 2>&1 || die "L extract extra ($(tail -2 L_ex.log))"
+python3 - "$PLANX" "$W/L_ex" <<'PYG' || die "L extra records vs plan"
+import json, sys, numpy as np, pandas as pd
+plan, ex = sys.argv[1], sys.argv[2]
+p = json.load(open(f"{plan}/plan.json")); n = 0
+for c in p["chunks"]:
+    r = pd.read_csv(f"{ex}/{c['extract_id']}.primaries.csv").drop_duplicates("primary").sort_values("primary")
+    q = pd.read_csv(f"{plan}/{c['dir']}/placement.csv")
+    assert len(r) == len(q) == c["electrons"] and (r.k0 == 0).all()
+    assert np.allclose(r.u0_mm, q.u_mm, atol=1e-9, rtol=0) and np.allclose(r.v0_mm, q.v_mm, atol=1e-9, rtol=0)
+    n += len(r)
+assert n == p["electrons"], (n, p["electrons"])
+PYG
+ok "L extra electrons: seeded copy differs from the frozen generator only in marked blocks (tampering refused) and reproduces a frozen run exactly from its own Heed primaries; plan, smoke gate, parallel run, resume, failure kept, every planned electron extracted on wire 0 at its start point"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"
