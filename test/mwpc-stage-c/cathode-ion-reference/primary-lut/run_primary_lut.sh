@@ -13,6 +13,8 @@
 #   bash run_primary_lut.sh validate LUT EXTRACT [REPLICAS] held-out events: generate (default 5 replicas) + validate
 #   bash run_primary_lut.sh k2a LUT EXTRACT GEN [N]         unchanged k2a_strip_eval on true and generated moments of
 #                                                           N held-out events (default 40) + strip-observable comparison
+#   bash run_primary_lut.sh bench LUT EXTRACT [N]           speed per muon, N held-out events: Garfield++ chain (campaign
+#                                                           timing files) vs Poisson clusters + primary LUT + unchanged K2A
 # Environment: MWPC_SIGNAL40_OUTPUT (selection dir, sealed_validation20.csv), MWPC_K2A_REFERENCE_RUN / MWPC_K2A_TAG
 #   (validated kernel), MWPC_PRIMARY_LUT_BUILD (build dir), MWPC_PRIMARY_LUT_OUT (output root)
 set -Eeo pipefail
@@ -103,5 +105,12 @@ PY
     done < "$D/events.txt"
     echo "evaluated: $(ls -d "$D"/true/*/ 2>/dev/null | wc -l) true, $(ls -d "$D"/gen/*/ 2>/dev/null | wc -l) generated (blocked events have no waveforms)"
     python3 "$PL" strips "$D/true" "$D/gen" "$D/strips.json" | tee "$D/strips.log"; echo "K2A=$D" ;;
-  *) sed -n 2,17p "$0"; exit 2 ;;
+  bench)
+    LUT="${2:?usage: bench LUT EXTRACT [N]}"; E="${3:?}"; N="${4:-40}"
+    [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD"
+    [[ -x "$BUILD/k2a_strip_eval" ]] || fail "run prepare first"
+    D="$(newdir bench)"
+    python3 "$PL" bench "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" | tee "$D.log"
+    echo "BENCH=$D  (bench.png, bench.json, bench_events.csv)" ;;
+  *) sed -n 2,19p "$0"; exit 2 ;;
 esac

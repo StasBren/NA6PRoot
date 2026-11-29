@@ -80,6 +80,11 @@ std::set<int> SealedSlots(const std::string& path) {
   return out;
 }
 
+std::string Num(double x) {   // JSON has no NaN: a missing optional branch is written as null
+  if (!std::isfinite(x)) return "null";
+  std::ostringstream o; o << std::setprecision(17) << x; return o.str();
+}
+
 int SlotOf(const std::string& id) {
   const auto p = id.rfind('_');
   Require(p != std::string::npos && p + 1 < id.size(), "event id without _NNNN slot: " + id);
@@ -91,6 +96,7 @@ struct Meta {
   std::string crossing_id, channel, mode;
   int station = -1, det = -1, K = 0, pdg = 0, n_primaries = 0, n_zero = 0;
   double theta_u_deg = NAN, theta_w_deg = NAN, momentum_GeV = NAN, path_length_mm = NAN;
+  double v_in_mm = NAN, u_out_mm = NAN, v_out_mm = NAN, w_out_mm = NAN;   // Geant4 gas segment (chamber frame)
   long long n_true = 0, n_saved = 0;
 };
 struct One { PrimaryRecords::Output out; BirthMoments::Frame frame{}; Meta meta; double readS = 0, buildS = 0; };
@@ -115,6 +121,10 @@ One ProcessOne(const std::string& in) {
   Optional(mu, "theta_w_deg", &o.meta.theta_w_deg);
   Optional(mu, "momentum_GeV", &o.meta.momentum_GeV);
   Optional(mu, "path_length_mm", &o.meta.path_length_mm);
+  Optional(mu, "v_in_mm", &o.meta.v_in_mm);
+  Optional(mu, "u_out_mm", &o.meta.u_out_mm);
+  Optional(mu, "v_out_mm", &o.meta.v_out_mm);
+  Optional(mu, "w_out_mm", &o.meta.w_out_mm);
   mu->GetEntry(0);
   o.meta.crossing_id = archive.id; o.meta.channel = archive.source; o.meta.mode = archive.mode;
   o.meta.station = archive.station; o.meta.det = archive.det; o.meta.K = archive.K;
@@ -174,8 +184,11 @@ void WriteAll(const std::filesystem::path& outdir, const std::string& id, const 
     std::ofstream f(base + ".event.json");
     f << std::setprecision(17) << "{\"crossing_id\": " << JsonStr(m.crossing_id) << ", \"source_channel\": " << JsonStr(m.channel)
       << ", \"storage_mode\": " << JsonStr(m.mode) << ", \"station\": " << m.station << ", \"det_id\": " << m.det
-      << ", \"pdg\": " << m.pdg << ", \"reservoir_per_primary\": " << m.K << ", \"theta_u_deg\": " << m.theta_u_deg
-      << ", \"theta_w_deg\": " << m.theta_w_deg << ", \"momentum_GeV\": " << m.momentum_GeV << ", \"path_length_mm\": " << m.path_length_mm
+      << ", \"pdg\": " << m.pdg << ", \"reservoir_per_primary\": " << m.K << ", \"theta_u_deg\": " << Num(m.theta_u_deg)
+      << ", \"theta_w_deg\": " << Num(m.theta_w_deg) << ", \"momentum_GeV\": " << Num(m.momentum_GeV) << ", \"path_length_mm\": " << Num(m.path_length_mm)
+      << ", \"u_in_mm\": " << Num(o.frame.u_in_mm) << ", \"v_in_mm\": " << Num(m.v_in_mm) << ", \"w_in_mm\": " << Num(o.frame.w_in_mm)
+      << ", \"u_out_mm\": " << Num(m.u_out_mm) << ", \"v_out_mm\": " << Num(m.v_out_mm) << ", \"w_out_mm\": " << Num(m.w_out_mm)
+      << ", \"patch_shift_cm\": " << Num(o.frame.patch_shift_cm)
       << ", \"n_primaries\": " << m.n_primaries << ", \"n_primaries_zero_ions\": " << m.n_zero << ", \"ion_births_exact\": " << m.n_true
       << ", \"ion_rows_saved\": " << m.n_saved << ", \"clouds\": " << o.out.moments.clouds.size()
       << ", \"tool\": " << JsonStr(PrimaryRecords::kVersion) << "}\n";

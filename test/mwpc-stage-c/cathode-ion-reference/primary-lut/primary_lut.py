@@ -10,6 +10,9 @@ event's strip frame. K2A itself is unchanged: the output is a moments CSV that k
   generate  LUT_DIR EXTRACT_DIR OUT_DIR [--events holdout|all|FILE] [--seed 1] [--replicas 1] [--oracle]
   validate  LUT_DIR EXTRACT_DIR GEN_DIR REPORT_DIR      generated vs true moments of the held-out events
   strips    TRUE_EVAL_DIR GEN_EVAL_DIR REPORT.json       strip observables from k2a_strip_eval outputs (see README)
+  bench     LUT_DIR EXTRACT_DIR OUT_DIR --k2a-bin BIN --kernel KDIR [--events 40]
+            speed per muon: Garfield++ chain (campaign timing files) vs fast chain (Poisson clusters along the Geant4
+            segment + primary LUT + unchanged K2A), on held-out events; bench_events.csv, bench.json, bench.png
 
 EXTRACT_DIR is the output of primary_lut_extract (EVENT.primaries.csv, EVENT.moments.csv, EVENT.frame.json). Every
 output directory must not exist. Conventions (PrimaryRecords.hh): k0 = rint(u0/3); du0 = u0 - 3 k0; dk = wire - k0;
@@ -117,6 +120,60 @@ class Grid:
         return Grid(j["fold"], j["du_bin_mm"], j["v_bin_mm"])
 
 
+# ------------------------------------------------------------------------------------------ fast primaries (no Heed)
+def read_event(extract_dir, eid):
+    p = Path(extract_dir) / f"{eid}.event.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def segment(ev):
+    """Geant4 gas segment in the archive's patch frame [mm]: u - 10 patch_shift_cm, v, w - w_in (as the ion records)."""
+    ps = 10.0 * ev["patch_shift_cm"]
+    p0 = np.array([ev["u_in_mm"] - ps, ev["v_in_mm"], 0.0])
+    p1 = np.array([ev["u_out_mm"] - ps, ev["v_out_mm"], ev["w_out_mm"] - ev["w_in_mm"]])
+    return p0, p1
+
+
+def has_segment(ev):
+    return ev is not None and all(isinstance(ev.get(k), (int, float)) for k in
+                                  ("u_in_mm", "v_in_mm", "w_in_mm", "u_out_mm", "v_out_mm", "w_out_mm", "patch_shift_cm"))
+
+
+def cluster_model(extract_dir, events):
+    """Poisson clusters along the Geant4 segment + empirical electrons per cluster, from the REAL Heed primaries of the
+    training events: lambda = (clusters with >= 1 primary) / (summed segment length); sizes = primaries per cluster."""
+    n_cl, length, sizes, used = 0, 0.0, [], 0
+    for e in events:
+        ev = read_event(extract_dir, e)
+        if not has_segment(ev):
+            continue
+        p0, p1 = segment(ev)
+        L = float(np.linalg.norm(p1 - p0))
+        d = read_primaries(extract_dir, e).drop_duplicates("primary")
+        if L <= 0 or "cluster" not in d or (d.cluster < 0).any():
+            continue
+        s = d.groupby("cluster").size().to_numpy()
+        n_cl += len(s); length += L; sizes.append(s); used += 1
+    if not used or length <= 0:
+        return None, None
+    marks = np.concatenate(sizes).astype(np.int32)
+    return {"lambda_per_mm": n_cl / length, "mean_electrons_per_cluster": float(marks.mean()), "clusters": int(n_cl),
+            "segment_length_mm": length, "events": used,
+            "size_pmf_1_to_10": [float(np.mean(marks == k)) for k in range(1, 11)]}, marks
+
+
+def fast_primaries(ev, lam, marks, rng):
+    """Heed surrogate: N_cl ~ Poisson(lam L), clusters uniform along the segment, sizes drawn from the empirical table;
+    every electron of a cluster starts at the cluster point, t0 = 0 (track time of flight < 0.1 ns is neglected)."""
+    p0, p1 = segment(ev)
+    n = rng.poisson(lam * float(np.linalg.norm(p1 - p0)))
+    sz = marks[rng.integers(len(marks), size=n)]
+    pos = np.repeat(p0 + rng.random(n)[:, None] * (p1 - p0), sz, axis=0)
+    k0 = np.rint(pos[:, 0] / PITCH_WIRE_MM).astype(int)
+    return pd.DataFrame({"primary": np.arange(len(pos)), "k0": k0, "du0_mm": pos[:, 0] - PITCH_WIRE_MM * k0,
+                         "v0_mm": pos[:, 1], "w0_mm": pos[:, 2], "t0_ns": np.zeros(len(pos))})
+
+
 # -------------------------------------------------------------------------------------------------------------- build
 def cmd_build(a):
     ids = event_ids(a.extract)
@@ -188,13 +245,16 @@ def cmd_build(a):
     zero = np.bincount(recs.cell, weights=(n_cl == 0), minlength=ncell)
     cov["zero_ion_fraction_own"] = np.where(own > 0, zero / np.maximum(own, 1), np.nan)
     cov.to_csv(out / "coverage.csv", index=False)
+    cmodel, marks = cluster_model(a.extract, train)
+    if marks is not None:
+        np.save(out / "heed_cluster_sizes.npy", marks)
     meta = {"version": VERSION, "grid": grid.to_json(), "min_records": a.min_records, "max_start_wire": a.max_start_wire,
             "holdout": {"mode": "list" if a.holdout_list else "hash", "fraction": a.holdout_fraction,
                         "list": a.holdout_list, "n_train": len(train), "n_holdout": len(hold)},
             "records": int(len(recs)), "clouds": int(len(crec)), "zero_ion_records": int((n_cl == 0).sum()),
             "multi_cloud_records": int((n_cl > 1).sum()), "primaries_excluded_start_wire": int(n_excl),
             "cells": ncell, "cells_empty_own": int((own == 0).sum()), "cells_pooled": int((radius > 0).sum()),
-            "max_pool_radius": int(radius.max()), "own_records_median": float(np.median(own)),
+            "max_pool_radius": int(radius.max()), "own_records_median": float(np.median(own)), "cluster_model": cmodel,
             "inputs_sha256": {e: sha256(Path(a.extract) / f"{e}.primaries.csv") for e in train}}
     (out / "lut.json").write_text(json.dumps(meta, indent=1))
     print(f"PASS build: {len(recs)} records ({meta['zero_ion_records']} without ions, {meta['multi_cloud_records']} "
@@ -433,6 +493,148 @@ def cmd_strips(a):
           .to_string(index=False, float_format=lambda x: f"{x:.4g}"))
 
 
+# -------------------------------------------------------------------------------------------------------------- bench
+def run_k2a(binary, kernel, moments, out, repeat):
+    import subprocess
+    r = subprocess.run([binary, "--kernel", str(kernel), "--no-verify", "--moments", str(moments), "--out", str(out),
+                        "--repeat", str(repeat)], capture_output=True, text=True)
+    res = Path(out) / "result.json"
+    if not res.exists():
+        return {"status": f"error {r.returncode}", "evaluate_s": np.nan, "usable": False}
+    j = json.loads(res.read_text())
+    t = j.get("timing", {})
+    ev = t.get("evaluate_warm_median_s") or t.get("evaluate_cold_s")
+    return {"status": j.get("status_names"), "usable": bool(j.get("usable")), "evaluate_s": float(ev) if ev is not None else np.nan,
+            "U_fC": j.get("window_ion_charge_U_fC"), "V_fC": j.get("window_ion_charge_V_fC")}
+
+
+def muon_timing(archive_root_file, crossing_id):
+    d = Path(archive_root_file).parent
+    for f in sorted(d.glob("*_muon_timing.csv")):
+        t = pd.read_csv(f)
+        row = t[t.crossing_id == crossing_id]
+        if len(row) == 1:
+            r = row.iloc[0]
+            return float(r.heed_wall_seconds), float(r.garfield_and_output_wall_seconds), int(r.n_Heed_primaries)
+    return np.nan, np.nan, -1
+
+
+def cmd_bench(a):
+    import time
+    lut = LUT(a.lut)
+    cm = lut.meta.get("cluster_model")
+    if not cm:
+        die("LUT has no cluster model (extraction without Geant4 segment endpoints?)")
+    marks = np.load(lut.dir / "heed_cluster_sizes.npy")
+    batch = json.loads((Path(a.extract) / "batch.json").read_text())
+    arch = {e["id"]: e for e in batch["events"] if e.get("status") == "OK"}
+    ids = (lut.dir / "holdout_events.txt").read_text().split()[: a.events]
+    out = new_dir(a.out)
+    rows = []
+    for eid in ids:
+        ev, frame = read_event(a.extract, eid), read_frame(a.extract, eid)
+        if not has_segment(ev) or eid not in arch:
+            continue
+        h = int(hashlib.sha256(f"{a.seed}|{eid}|bench".encode()).hexdigest()[:16], 16)
+        rng = np.random.Generator(np.random.PCG64(h))
+        tp, tl = [], []
+        for _ in range(a.repeat):                       # time the two fast stages separately, keep the median
+            t0 = time.perf_counter(); prims = fast_primaries(ev, cm["lambda_per_mm"], marks, rng); t1 = time.perf_counter()
+            m = moments_rows(prims, frame, lambda p: lut.draw(p.du0_mm, p.v0_mm, rng)); t2 = time.perf_counter()
+            tp.append(t1 - t0); tl.append(t2 - t1)
+        write_moments(m, out / f"{eid}.fast.moments.csv")
+        kf = run_k2a(a.k2a_bin, a.kernel, out / f"{eid}.fast.moments.csv", out / "k2a_fast" / eid, a.k2a_repeat)
+        kt = run_k2a(a.k2a_bin, a.kernel, Path(a.extract) / f"{eid}.moments.csv", out / "k2a_true" / eid, a.k2a_repeat)
+        heed_s, aval_s, n_heed = muon_timing(arch[eid]["archive"], ev["crossing_id"])
+        # frame check: the archived Heed primaries must lie on the Geant4 segment in this frame
+        true_p = read_primaries(a.extract, eid).drop_duplicates("primary")
+        p0, p1 = segment(ev)
+        X = np.c_[true_p.u0_mm, true_p.v0_mm, true_p.w0_mm]
+        dvec = p1 - p0; L = float(np.linalg.norm(dvec))
+        s = np.clip((X - p0) @ dvec / L ** 2, 0, 1)
+        dist = np.linalg.norm(X - (p0 + s[:, None] * dvec), axis=1)
+        rows.append({"event": eid, "segment_mm": L, "path_length_mm": ev.get("path_length_mm"),
+                     "primaries_true": len(true_p), "primaries_fast": len(prims),
+                     "heed_primary_to_segment_median_mm": float(np.median(dist)) if len(dist) else np.nan,
+                     "garfield_heed_s": heed_s, "garfield_avalanche_s": aval_s,
+                     "ions_to_moments_s": float(arch[eid].get("read_validate_s", np.nan)) + float(arch[eid].get("build_s", np.nan)),
+                     "k2a_true_s": kt["evaluate_s"], "k2a_true_status": kt["status"],
+                     "fast_primaries_s": float(np.median(tp)), "fast_lut_moments_s": float(np.median(tl)),
+                     "k2a_fast_s": kf["evaluate_s"], "k2a_fast_status": kf["status"],
+                     "U_fC_true": kt.get("U_fC"), "U_fC_fast": kf.get("U_fC"), "V_fC_true": kt.get("V_fC"), "V_fC_fast": kf.get("V_fC")})
+        print(f"{eid}: Garfield++ {heed_s + aval_s:9.2f} s | fast {1e3 * (np.median(tp) + np.median(tl)):7.2f} ms + K2A "
+              f"{1e3 * kf['evaluate_s']:6.2f} ms ({kf['status']}) | primaries {len(true_p)} real / {len(prims)} fast", flush=True)
+    if not rows:
+        die("no held-out event with segment, archive path and timing")
+    df = pd.DataFrame(rows)
+    df.to_csv(out / "bench_events.csv", index=False)
+    ok = df[(df.k2a_fast_status == "OK") & (df.k2a_true_status == "OK") & np.isfinite(df.garfield_avalanche_s)]
+    med = lambda c: float(np.median(ok[c])) if len(ok) else float("nan")
+    garf = ok.garfield_heed_s + ok.garfield_avalanche_s + ok.ions_to_moments_s + ok.k2a_true_s
+    fast = ok.fast_primaries_s + ok.fast_lut_moments_s + ok.k2a_fast_s
+    summ = {"version": VERSION, "lut": str(lut.dir), "kernel": str(a.kernel), "events_timed": len(df), "events_both_usable": len(ok),
+            "note": "Geant4 is identical in both chains and not included. Fast stages: Python prototype (numpy), single "
+                    "thread; K2A: compiled k2a_strip_eval, warm median of --repeat; Garfield++: the campaign's own "
+                    "microscopic_muon_timing.csv (Heed and avalanche + archive output, wall seconds).",
+            "median_s": {"garfield_heed": med("garfield_heed_s"), "garfield_avalanche": med("garfield_avalanche_s"),
+                         "ions_to_moments": med("ions_to_moments_s"), "k2a_on_garfield": med("k2a_true_s"),
+                         "fast_primaries": med("fast_primaries_s"), "fast_lut_to_moments": med("fast_lut_moments_s"),
+                         "k2a_on_fast": med("k2a_fast_s"),
+                         "chain_garfield_total": float(np.median(garf)) if len(ok) else None,
+                         "chain_fast_total": float(np.median(fast)) if len(ok) else None},
+            "speedup_median_of_ratios": float(np.median(garf / fast)) if len(ok) else None,
+            "primaries_per_event_mean": {"real_heed": float(df.primaries_true.mean()), "fast": float(df.primaries_fast.mean())},
+            "heed_primary_to_segment_median_mm": float(np.nanmedian(df.heed_primary_to_segment_median_mm)),
+            "cluster_model": cm}
+    (out / "bench.json").write_text(json.dumps(summ, indent=1))
+    m_ = summ["median_s"]
+    print(f"\nmedian per muon over {len(ok)} held-out events (both chains usable):")
+    print(f"  Garfield++ chain : Heed {m_['garfield_heed']:.3g} s + avalanche {m_['garfield_avalanche']:.4g} s + ions->10 numbers "
+          f"{1e3 * m_['ions_to_moments']:.3g} ms + K2A {1e3 * m_['k2a_on_garfield']:.3g} ms = {m_['chain_garfield_total']:.4g} s")
+    print(f"  fast chain       : Poisson clusters {1e3 * m_['fast_primaries']:.3g} ms + LUT {1e3 * m_['fast_lut_to_moments']:.3g} ms "
+          f"+ K2A {1e3 * m_['k2a_on_fast']:.3g} ms = {1e3 * m_['chain_fast_total']:.3g} ms")
+    print(f"  speedup (median of per-event ratios): {summ['speedup_median_of_ratios']:.3g}x;  primaries/event real "
+          f"{summ['primaries_per_event_mean']['real_heed']:.1f} vs fast {summ['primaries_per_event_mean']['fast']:.1f};  "
+          f"Heed primary to Geant4 segment median {summ['heed_primary_to_segment_median_mm']:.3f} mm (frame check)")
+    try:
+        bench_plot(summ, out / "bench.png")
+    except Exception as e:                                   # plotting is optional
+        print(f"(no plot: {e})")
+
+
+def bench_plot(s, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    m = s["median_s"]
+    items = [("Garfield++: Heed primaries", m["garfield_heed"], "#4A525C"),
+             ("Garfield++: microscopic avalanche", m["garfield_avalanche"], "#15191F"),
+             ("ions → ten numbers", m["ions_to_moments"], "#8A9099"),
+             ("K2A signal", m["k2a_on_garfield"], "#8A9099"),
+             ("Poisson clusters (Heed surrogate)", m["fast_primaries"], "#E57A8A"),
+             ("primary LUT → ten numbers", m["fast_lut_to_moments"], "#C8102E"),
+             ("K2A signal", m["k2a_on_fast"], "#C8102E")]
+    fig, ax = plt.subplots(figsize=(9.5, 4.6))
+    y = np.array([8.0, 7.0, 6.0, 5.0, 3.0, 2.0, 1.0])            # Garfield++ chain above, fast chain below
+    ax.barh(y, [v for _, v, _ in items], color=[c for *_, c in items], height=0.6)
+    for yy, (lab, v, _) in zip(y, items):
+        ax.text(v * 1.3, yy, f"{v:.3g} s" if v >= 1 else f"{1e3 * v:.3g} ms", va="center", fontsize=9)
+    ax.set_yticks(y); ax.set_yticklabels([l for l, *_ in items], fontsize=9.5)
+    vals = [v for _, v, _ in items if v and v > 0]
+    ax.set_xscale("log"); ax.set_xlim(min(vals) / 3, max(vals) * 40)
+    ax.set_xlabel("time per muon (median, s)", loc="right")
+    ax.text(min(vals) / 2.6, 8.6, "today: Geant4 + Heed + Garfield++ avalanche + K2A", fontsize=9, color="#15191F", weight="bold")
+    ax.text(min(vals) / 2.6, 3.6, "fast: Geant4 + Poisson clusters + primary LUT + K2A", fontsize=9, color="#C8102E", weight="bold")
+    ax.set_ylim(0.4, 9.1)
+    ax.tick_params(direction="in", which="both", top=True, right=True)
+    gt, ft = m["chain_garfield_total"], m["chain_fast_total"]
+    ax.set_title(f"Garfield++ chain {gt:.3g} s  vs  fast chain {1e3 * ft:.3g} ms per muon  "
+                 f"(×{s['speedup_median_of_ratios']:.3g}, Geant4 excluded)", fontsize=10, loc="left")
+    ax.text(0.99, 0.02, f"NA60+ Simulation, 2100 V, {s['events_both_usable']} held-out muons", transform=ax.transAxes,
+            ha="right", fontsize=8.5, style="italic")
+    fig.tight_layout(); fig.savefig(path, dpi=200); plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -449,10 +651,15 @@ def main():
     g.add_argument("--allow-train", action="store_true")
     v = sp.add_parser("validate")
     v.add_argument("lut"); v.add_argument("extract"); v.add_argument("gen"); v.add_argument("report")
+    bn = sp.add_parser("bench")
+    bn.add_argument("lut"); bn.add_argument("extract"); bn.add_argument("out")
+    bn.add_argument("--k2a-bin", required=True); bn.add_argument("--kernel", required=True)
+    bn.add_argument("--events", type=int, default=40); bn.add_argument("--repeat", type=int, default=5)
+    bn.add_argument("--k2a-repeat", type=int, default=5); bn.add_argument("--seed", type=int, default=1)
     s = sp.add_parser("strips")
     s.add_argument("true"); s.add_argument("gen"); s.add_argument("report")
     a = ap.parse_args()
-    {"build": cmd_build, "generate": cmd_generate, "validate": cmd_validate, "strips": cmd_strips}[a.cmd](a)
+    {"build": cmd_build, "generate": cmd_generate, "validate": cmd_validate, "strips": cmd_strips, "bench": cmd_bench}[a.cmd](a)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,8 @@
 #    random generation for the held-out event runs
 # E  the UNCHANGED compiled K2A evaluator (toy kernel) on p3 moments and on oracle-generated moments: same exit status,
 #    and identical waveforms when usable (<= 1e-9 relative)
+# G  bench: Geant4 segment endpoints in event.json, Poisson cluster model in the LUT, timing table, frame check (the
+#    archived Heed primaries lie on the Geant4 segment in the frame the fast generator uses)
 # F  python synthetic test (test_primary_lut_synthetic.py)
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; CIR="$(cd "$HERE/.." && pwd)"
@@ -104,6 +106,25 @@ EOF
   echo "  muon_000$s: evaluator exit $rt on both"
 done
 ok "E unchanged K2A evaluator: same status and waveforms on true and oracle-generated moments"
+
+# G
+python3 - "$W" <<'PYG' || die "G event.json lacks the Geant4 segment / cluster model missing"
+import sys, json
+w = sys.argv[1]
+e = json.load(open(f"{w}/ex/muon_0001.event.json"))
+assert all(isinstance(e[k], float) for k in ("u_in_mm", "v_in_mm", "w_in_mm", "u_out_mm", "v_out_mm", "w_out_mm")), e
+c = json.load(open(f"{w}/lut/lut.json"))["cluster_model"]
+assert c and c["lambda_per_mm"] > 0 and c["mean_electrons_per_cluster"] >= 1, c
+PYG
+python3 "$PL" bench lut ex bench --k2a-bin "$B/k2a_strip_eval" --kernel toy/kern --events 5 --repeat 3 --k2a-repeat 3 > G.log \
+  || die "G bench ($(tail -3 G.log))"
+python3 - "$W" <<'PYG' || die "G bench output / frame check"
+import sys, json
+b = json.load(open(f"{sys.argv[1]}/bench/bench.json"))
+assert b["events_both_usable"] >= 1 and b["median_s"]["chain_fast_total"] > 0, b
+assert b["heed_primary_to_segment_median_mm"] < 0.05, b["heed_primary_to_segment_median_mm"]
+PYG
+ok "G bench: Geant4 segment in event.json, cluster model in the LUT, timing table; Heed primaries on the segment in the LUT frame"
 
 # F
 python3 "$HERE/tests/test_primary_lut_synthetic.py" "$W/py" > F.log 2>&1 || die "F python synthetic ($(grep FAIL F.log | head -3))"

@@ -86,6 +86,32 @@ bash $R k2a      "$LUT" "$EXTRACT" "$GEN" 40   # unchanged K2A on true and gener
 What to send back: `LUT/lut.json`, `LUT/coverage.csv`, `REPORT/comparison.csv`, `REPORT/validate.json`, and
 `K2A/strips.json`.
 
+## Speed comparison: Geant4 + Garfield++ vs Geant4 + primary LUT
+
+```bash
+bash $R bench "$LUT" "$EXTRACT" 40        # prints BENCH=...; bench.png, bench.json, bench_events.csv
+```
+
+Per held-out muon (Geant4 is identical in both chains and left out):
+
+| Chain | Stage | Where the time comes from |
+|---|---|---|
+| today | Heed primaries | campaign's own `*_muon_timing.csv` (`heed_wall_seconds`) |
+| today | Garfield++ microscopic avalanche (+ archive output) | same file (`garfield_and_output_wall_seconds`) |
+| today | ions → ten numbers | extraction `batch.json` (read + moments, as `p3_birth_moments`) |
+| today | K2A signal | unchanged `k2a_strip_eval` on the true moments (warm median of `--repeat`) |
+| fast | Poisson clusters (Heed surrogate) | timed here: N_cl ~ Poisson(λ L) along the Geant4 gas segment, electrons per cluster from the empirical table |
+| fast | primary LUT → ten numbers | timed here (Python prototype, single thread) |
+| fast | K2A signal | unchanged `k2a_strip_eval` on the generated moments |
+
+The cluster model is taken from the same archives (`build` stores it in `lut.json` / `heed_cluster_sizes.npy`):
+λ = clusters with at least one primary / summed Geant4 segment length, and the electrons-per-cluster table = primaries
+per Heed cluster of the training events. So the fast primaries are statistically the real Heed primaries of these
+muons, not an external library. The bench also checks the frame: the archived Heed primaries must lie on the Geant4
+segment in the frame the fast generator uses (median distance printed; the stub test requires < 0.05 mm).
+The fast stages are a Python prototype; a C++ port would be faster still. The Garfield++ times are wall seconds of the
+campaign machine, the fast times wall seconds of the machine running the bench.
+
 ## What this does not do yet
 
 * **Track context.** Draws are independent per primary given its start cell. V0 found residual correlations between
