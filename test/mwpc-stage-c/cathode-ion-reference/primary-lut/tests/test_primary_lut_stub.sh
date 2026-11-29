@@ -15,6 +15,7 @@
 #    counts, missing Garfield++ timing counted, frame check enforced, no-usable-event refusal
 # H  ionisation report (archive vs historical calibration, lambda vs beta*gamma, displacements)
 # I  validate-fast: complete fast chain vs held-out archives incl. K2A domain charge fractions
+# K  stage-1 wrapper (run_stage1_lut_only.sh) and runner gates: fail-fast, identity completeness, no K2A
 # J  ionisation model statistical test (test_ionization_synthetic.py)
 # F  python synthetic test (test_primary_lut_synthetic.py)
 set -Eeuo pipefail
@@ -206,6 +207,68 @@ assert {"clusters_per_mm", "electrons_kept", "zero_ion_fraction", "m_wires_hit",
 assert "UV_ratio" not in q, "strip observables without K2A"
 PYG
 ok "I validate-fast --no-k2a: ion-cloud-level fast chain without kernel or evaluator"
+
+# K  stage-1 wrapper + runner gates on the stub archives: fail-fast, completeness, no K2A
+mkdir -p pf/inventory pf/moments_nonsealed/chunk_000 sel
+cp list.txt pf/inventory/events_nonsealed.txt; cp sealed.csv sel/sealed_validation20.csv
+for s in 1 2 3 4 5; do cp "ref_000$s.csv" "pf/moments_nonsealed/chunk_000/muon_000$s.moments.csv"; done
+cp -r pf pf_miss; rm pf_miss/moments_nonsealed/chunk_000/muon_0004.moments.csv
+cp -r pf pf_diff; sed -i '2s/[0-9]$/7/' pf_diff/moments_nonsealed/chunk_000/muon_0002.moments.csv
+cmp -s pf/moments_nonsealed/chunk_000/muon_0002.moments.csv pf_diff/moments_nonsealed/chunk_000/muon_0002.moments.csv && die "K test setup"
+cp -r pf pf_dup; mkdir pf_dup/moments_nonsealed/chunk_001; cp pf/moments_nonsealed/chunk_000/muon_0001.moments.csv pf_dup/moments_nonsealed/chunk_001/
+cp -r pf pf_fail; echo "muon_0006 $W/arch/muon_0006/ion_births.root" >> pf_fail/inventory/events_nonsealed.txt
+S1(){ local st="$1"; shift; env MWPC_SIGNAL40_OUTPUT="$W/sel" MWPC_PRIMARY_LUT_OUT="$W/kout_$(basename "$st" .env)" \
+  MWPC_PRIMARY_LUT_BUILD="$B" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 bash "$HERE/run_stage1_lut_only.sh" "$st" "$@"; }
+RUNR(){ env MWPC_SIGNAL40_OUTPUT="$W/sel" MWPC_PRIMARY_LUT_OUT="$W/kout_direct" MWPC_PRIMARY_LUT_BUILD="$B" \
+  MWPC_K2A_REFERENCE_RUN=/nonexistent bash "$HERE/run_primary_lut.sh" "$@"; }
+has(){ grep -q "^$2=" "$1"; }
+# failures: each stops with non-zero exit and records nothing
+for v in miss diff dup; do
+  S1 "st_$v.env" init "pf_$v" > "K_$v.log" 2>&1; S1 "st_$v.env" extract >> "K_$v.log" 2>&1
+  if S1 "st_$v.env" identity >> "K_$v.log" 2>&1; then die "K identity passed with pf_$v"; fi
+  has "st_$v.env" IDENTITY && die "K identity recorded for pf_$v"
+  if S1 "st_$v.env" build >> "K_$v.log" 2>&1; then die "K build ran without identity ($v)"; fi
+done
+python3 - "$W" <<'PYG' || die "K identity reports"
+import sys, json, glob
+w = sys.argv[1]
+def rep(v):
+    return json.load(open(glob.glob(f"{w}/kout_st_{v}/extract_*/identity.json")[0]))
+r = rep("miss"); assert not r["pass"] and r["problems"]["reference_missing"] == ["muon_0004"], r["problems"]
+r = rep("diff"); assert not r["pass"] and r["problems"]["moments_differ"] == ["muon_0002"], r["problems"]
+r = rep("dup"); assert not r["pass"] and len(r["problems"]["reference_duplicated"]) == 1, r["problems"]
+PYG
+S1 st_fail.env init pf_fail > K_fail.log 2>&1
+if S1 st_fail.env extract >> K_fail.log 2>&1; then die "K extraction with a failed event passed"; fi
+has st_fail.env EXTRACT && die "K partial extraction recorded"
+grep -q "EXTRACT not set" K_fail.log || die "K extraction failure message"
+# the complete stage 1, with gates checked directly on the runner on the way
+S1 st_ok.env init pf > K_ok.log 2>&1
+S1 st_ok.env extract >> K_ok.log 2>&1 || die "K extract ($(tail -3 K_ok.log))"
+if S1 st_ok.env extract >> K_ok.log 2>&1; then die "K extract re-run accepted"; fi
+EXK="$(sed -n 's/^EXTRACT=//p' st_ok.env)"
+if RUNR build "$EXK" --holdout-list holdout.txt --min-records 1 > K_direct.log 2>&1; then die "K runner build without gate 1"; fi
+S1 st_ok.env identity >> K_ok.log 2>&1 || die "K identity ($(tail -3 K_ok.log))"
+if S1 st_ok.env identity >> K_ok.log 2>&1; then die "K passed identity re-run accepted"; fi
+S1 st_ok.env build --holdout-list "$W/holdout.txt" --min-records 1 >> K_ok.log 2>&1 || die "K build ($(tail -3 K_ok.log))"
+LUTK="$(sed -n 's/^LUT=//p' st_ok.env)"
+if RUNR validate "$LUTK" "$EXK" 2 > K_direct2.log 2>&1; then die "K runner validate without gate 2"; fi
+if S1 st_ok.env validate 2 >> K_ok.log 2>&1; then die "K wrapper validate without oracle"; fi
+S1 st_ok.env oracle >> K_ok.log 2>&1 || die "K oracle ($(tail -3 K_ok.log))"
+S1 st_ok.env ionization >> K_ok.log 2>&1 || die "K ionization ($(tail -3 K_ok.log))"
+S1 st_ok.env validate 2 >> K_ok.log 2>&1 || die "K validate ($(tail -3 K_ok.log))"
+S1 st_ok.env validate-fast-ion 0 2 >> K_ok.log 2>&1 || die "K validate-fast-ion ($(tail -3 K_ok.log))"
+for k in EXTRACT IDENTITY LUT ORACLE ION GEN REPORT VFASTION; do has st_ok.env $k || die "K state lacks $k"; done
+[[ -z "$(ls -d kout_st_ok/*/k2a 2>/dev/null)" ]] || die "K stage 1 ran K2A"
+python3 - "$W" <<'PYG' || die "K gate reports"
+import sys, json
+w = sys.argv[1]
+st = dict(l.strip().split("=", 1) for l in open(f"{w}/st_ok.env") if "=" in l and not l.startswith("#"))
+i = json.load(open(st["IDENTITY"])); o = json.load(open(st["ORACLE"]))
+assert i["pass"] and i["byte_identical"] == i["inventory_events"] == 5 and not i["problems"], i
+assert o["pass"] and o["events"] == 5 and not o["missing"] and not o["differ"], o
+PYG
+ok "K stage 1 wrapper: missing/differing/duplicated references and a failed extraction stop with nothing recorded; gates 1-2 enforced by wrapper and runner; complete stage 1 without K2A"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"

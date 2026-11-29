@@ -50,6 +50,8 @@ reaches two wires gives a record with two clouds.
 | `primary_lut.py validate-fast` | complete fast chain vs held-out archives, through the unchanged K2A; domain charge fractions. `--no-k2a`: ion-cloud level only |
 | `primary_lut.py bench` | wall time per muon of the three chains (below), paired ratios, plot |
 | `primary_lut.py strips` | strip observables from `k2a_strip_eval` outputs |
+| `identity_check.py` | gate 1: extraction complete and byte-identical to the preflight moments (no silent exclusions) |
+| `run_stage1_lut_only.sh` | fail-fast stage-1 wrapper (no K2A), one step per call, STATE file of recorded outputs |
 | `run_primary_lut.sh` | WSL runner for all steps; prints `EXTRACT=`, `LUT=`, `GEN=`, `REPORT=`, `K2A=`, `ION=`, `VFAST=`, `BENCH=` |
 | `tests/` | `primary_records_t0.cc`, `test_primary_lut_synthetic.py`, `test_ionization_synthetic.py`, `test_primary_lut_stub.sh` |
 
@@ -174,6 +176,8 @@ Per muon, Geant4 excluded (identical input to all chains):
   no evaluator and reports no strip observable.
 * J: `test_ionization_synthetic.py` (14 checks: λ per βγ bin, K pmf, dispersion, gas-boundary losses, template
   fallbacks, point mode, strict JSON).
+* K: stage-1 wrapper and runner gates: missing, differing and duplicated references and a failed extraction each
+  stop with nothing recorded; build/validate without gates refused; the complete stage 1 runs without K2A.
 * F: `test_primary_lut_synthetic.py` (24 checks: oracle identity, folding signs, held-out means, refusals).
 
 ## Running on the archives (WSL)
@@ -195,21 +199,40 @@ prints the variable to set for the next one.
 **Stage 2, with the unchanged K2A** (kernel and evaluator): `k2a` (LUT-alone strip response), `validate-fast`
 (complete fast chain, strip observables, domain), `bench` (speed).
 
+Stage 1 goes through the fail-fast wrapper `run_stage1_lut_only.sh` (one step per call). Each step refuses to start
+unless the steps before it are recorded in the STATE file, records its output path only after it succeeded, and
+stops with a non-zero exit (STATE unchanged) on any failure. It forces `MWPC_K2A_REFERENCE_RUN` to a non-existent
+path, so stage 1 cannot read the kernel even by accident, and refuses to run uncommitted code.
+
 ```bash
+S1=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_stage1_lut_only.sh
+ST="$MWPC_PRIMARY_LUT_OUT/stage1_$(date -u +%Y%m%dT%H%M%SZ).env"
+bash $S1 "$ST" init "$PF"
+bash $S1 "$ST" extract              # every inventory event must extract; otherwise EXTRACT is not recorded
+bash $S1 "$ST" identity             # gate 1
+bash $S1 "$ST" build
+bash $S1 "$ST" oracle               # gate 2
+bash $S1 "$ST" ionization
+bash $S1 "$ST" validate 5
+bash $S1 "$ST" validate-fast-ion 0 3
+bash $S1 "$ST" status
+# stage 2 (direct runner calls; the runner re-checks gates 1 and 2)
 R=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_primary_lut.sh
-# stage 1
-bash $R extract  "$PF"                              # EXTRACT=...
-bash $R identity "$PF" "$EXTRACT"                   # gate 1
-bash $R build    "$EXTRACT"                         # LUT=...
-bash $R oracle   "$LUT" "$EXTRACT"                  # gate 2
-bash $R ionization "$LUT" "$EXTRACT"                # ION=...
-bash $R validate "$LUT" "$EXTRACT" 5                # GEN=... REPORT=...
-bash $R validate-fast-ion "$LUT" "$EXTRACT" 0 3     # VFASTION=...
-# stage 2
 bash $R k2a      "$LUT" "$EXTRACT" "$GEN" 40        # K2A=...
 bash $R validate-fast "$LUT" "$EXTRACT" 40 3        # VFAST=...
 bash $R bench    "$LUT" "$EXTRACT" 40 $S0DIRS       # BENCH=...  (each S0DIR holds muons/muon_NNNN/outcome.json)
 ```
+
+Gates (also enforced by the runner itself, for direct calls):
+
+* **Extraction**: the extractor exit is checked; if any event fails, `EXTRACT=` is not printed.
+* **Gate 1** (`identity_check.py` → `EXTRACT/../identity.json`): the inventory has unique ids and no sealed slot;
+  `batch.json` lists exactly the inventory, all OK; every event has its four files and exactly one preflight moments
+  file (none missing, none duplicated across chunks), byte-identical. Every failing event is listed by reason.
+  `build` and `oracle` refuse an extraction without a passed gate 1.
+* **Gate 2** (`LUT.oracle.json`): `--oracle` reproduces every extracted event (missing or unexpected files fail).
+  All later steps refuse a LUT/extraction pair without a passed gate 2.
+* A passed gate report is never overwritten; a failed one is renamed aside so a corrected rerun is possible.
 
 Send back: `LUT/lut.json`, `LUT/coverage.csv`, `ION/ionization_report.{md,json}`, `REPORT/validate.json`,
 `VFASTION/validate_fast.json`, then `K2A/strips.json`, `VFAST/validate_fast.json`, `BENCH/bench.{json,png}`.

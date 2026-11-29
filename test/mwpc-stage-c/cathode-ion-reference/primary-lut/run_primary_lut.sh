@@ -7,9 +7,11 @@
 #   bash run_primary_lut.sh selftest WORK                   SYNTHETIC stub chain (no ROOT needed; not physics)
 #   bash run_primary_lut.sh prepare                         cmake build: primary_lut_extract (ROOT), k2a_strip_eval
 #   bash run_primary_lut.sh extract PF                      PF = K2A preflight dir (inventory/events_nonsealed.txt)
-#   bash run_primary_lut.sh identity PF EXTRACT             EXTRACT/*.moments.csv byte-identical to PF/moments_nonsealed
+#   bash run_primary_lut.sh identity PF EXTRACT             gate 1 (identity_check.py): every inventory event extracted,
+#                                                           exactly one preflight moments file each, byte-identical
 #   bash run_primary_lut.sh build EXTRACT [build options]   LUT (default: 20 % hashed holdout, folded 15 x 15 grid)
-#   bash run_primary_lut.sh oracle LUT EXTRACT              generate --oracle for every event == true moments (gate)
+#   bash run_primary_lut.sh oracle LUT EXTRACT              gate 2: --oracle reproduces EVERY extracted event (LUT.oracle.json)
+# Every step after build needs gate 1 of its EXTRACT; every step after oracle needs gate 2 of its LUT and EXTRACT.
 #   bash run_primary_lut.sh validate LUT EXTRACT [REPLICAS] held-out events: generate (default 5 replicas) + validate
 #   bash run_primary_lut.sh k2a LUT EXTRACT GEN [N]         unchanged k2a_strip_eval on true and generated moments of
 #                                                           N held-out events (default 40) + strip-observable comparison
@@ -46,6 +48,29 @@ fail(){ echo "PRIMARY LUT FAILED: $*" >&2; exit 2; }
 stamp(){ date -u +%Y%m%dT%H%M%SZ; }
 newdir(){ local d="$OUT/$1_$(stamp)"; mkdir -p "$OUT"; [[ ! -e "$d" ]] || fail "$d exists"; echo "$d"; }
 note(){ { echo "commit $(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"; echo "date_utc $(stamp)"; echo "step $*"; } ; }
+absdir(){ [[ -d "$1" ]] || fail "not a directory: $1"; (cd "$1" && pwd); }
+# gate FILE [key=path ...]: FILE is a JSON report with "pass": true whose recorded paths equal the given ones
+gate(){
+  [[ -s "$1" ]] || fail "gate report $1 missing: run the step that writes it first"
+  python3 - "$@" <<'PY' || fail "gate $1 not passed for these inputs"
+import json, os, sys
+j = json.load(open(sys.argv[1]))
+assert j.get("pass") is True, "pass is not true"
+for kv in sys.argv[2:]:
+    k, v = kv.split("=", 1)
+    assert os.path.realpath(j[k]) == os.path.realpath(v), f"{k}: report has {j[k]}, given {v}"
+PY
+}
+identity_gate(){ gate "$(dirname "$1")/identity.json" extract="$1"; }           # gate 1 for EXTRACT = $1
+oracle_gate(){ gate "${1%/}.oracle.json" lut="$1" extract="$2"; }              # gate 2 for LUT = $1, EXTRACT = $2
+# a passed gate report is never overwritten; a failed one is kept aside (renamed) so a corrected rerun is possible
+fresh_gate(){
+  [[ -e "$1" ]] || return 0
+  if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("pass") is True else 1)' "$1"; then
+    fail "$1 already passed; nothing to redo"
+  fi
+  mv -n "$1" "$1.failed_$(stamp)"; echo "previous failed report kept as $1.failed_*"
+}
 
 case "${1:-}" in
   selftest)
@@ -62,45 +87,64 @@ case "${1:-}" in
     [[ -x "$BUILD/primary_lut_extract" ]] || fail "run prepare first"
     D="$(newdir extract)"; mkdir -p "$D"; note extract "$PF" > "$D.provenance.txt"
     sha256sum "$L" "$SEALED" >> "$D.provenance.txt"
-    nice -n 10 "$BUILD/primary_lut_extract" --batch "$L" "$D/events" --sealed "$SEALED" --keep-going | tee "$D/extract.log" | tail -3
+    set +e; nice -n 10 "$BUILD/primary_lut_extract" --batch "$L" "$D/events" --sealed "$SEALED" --keep-going > "$D/extract.log" 2>&1
+    rc=$?; set -e; tail -3 "$D/extract.log"
+    # every event must extract: with failures EXTRACT is NOT printed, so no later step can use a partial extraction
+    [[ $rc == 0 ]] || fail "extractor exit $rc; failed events: $(grep -c ': FAILED ' "$D/extract.log" || true) (see $D/extract.log and $D/events/*.error.txt); EXTRACT not set"
     echo "EXTRACT=$D/events" ;;
   identity)
-    PF="${2:?usage: identity PF EXTRACT}"; E="${3:?}"; n=0; bad=0; miss=0
-    for f in "$E"/*.moments.csv; do
-      id="$(basename "$f" .moments.csv)"; ref="$(ls "$PF"/moments_nonsealed/chunk_*/"$id".moments.csv 2>/dev/null | head -1)"
-      if [[ -z "$ref" ]]; then miss=$((miss+1)); continue; fi
-      n=$((n+1)); cmp -s "$f" "$ref" || { bad=$((bad+1)); echo "DIFFERS $id"; }
-    done
-    echo "identity: $n compared, $bad differ, $miss without a preflight file"
-    [[ $bad == 0 && $n -gt 0 ]] && echo "PASS identity (extracted moments == preflight moments, byte for byte)" || fail "identity" ;;
+    PF="$(absdir "${2:?usage: identity PF EXTRACT}")"; E="$(absdir "${3:?usage: identity PF EXTRACT}")"
+    [[ -s "$SEALED" ]] || fail "missing sealed list $SEALED"
+    G="$(dirname "$E")/identity.json"; fresh_gate "$G"
+    # complete AND byte-identical: every inventory event extracted OK, exactly one reference each, all identical
+    python3 "$HERE/identity_check.py" "$PF" "$E" "$SEALED" "$G" || fail "identity (details in $G)"
+    echo "IDENTITY=$G" ;;
   build)
-    E="${2:?usage: build EXTRACT [options]}"; shift 2; D="$(newdir lut)"
+    E="$(absdir "${2:?usage: build EXTRACT [options]}")"; shift 2; identity_gate "$E"; D="$(newdir lut)"
     python3 "$PL" build "$E" "$D" "$@" | tee "$D.log"; note build "$E" "$@" > "$D.provenance.txt"; echo "LUT=$D" ;;
   oracle)
-    LUT="${2:?usage: oracle LUT EXTRACT}"; E="${3:?}"; D="$(newdir oracle)"
+    LUT="$(absdir "${2:?usage: oracle LUT EXTRACT}")"; E="$(absdir "${3:?usage: oracle LUT EXTRACT}")"; identity_gate "$E"
+    G="$LUT.oracle.json"; fresh_gate "$G"
+    D="$(newdir oracle)"
     python3 "$PL" generate "$LUT" "$E" "$D" --events all --oracle | tail -1
-    python3 - "$E" "$D" <<'PY' || fail "oracle identity"
-import sys, numpy as np, pandas as pd
+    # every event of the (complete, identity-checked) extraction must be reproduced; a missing file is a failure
+    python3 - "$E" "$D" "$LUT" "$G" <<'PY' || fail "oracle identity"
+import sys, json, numpy as np, pandas as pd
 from pathlib import Path
-e, d = Path(sys.argv[1]), Path(sys.argv[2]); worst, n = 0.0, 0
-for g in sorted(d.glob("*.moments.csv")):
+e, d, lut, gate = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
+ids = sorted(x["id"] for x in json.loads((e / "batch.json").read_text())["events"] if x.get("status") == "OK")
+missing, bad, worst = [], [], 0.0
+for i in ids:
+    g = d / f"{i}.moments.csv"
+    if not g.exists():
+        missing.append(i); continue
     t = pd.read_csv(e / g.name); h = pd.read_csv(g)
-    assert list(t.columns) == list(h.columns) and len(t) == len(h), g.name
+    if list(t.columns) != list(h.columns) or len(t) != len(h):
+        bad.append(i); continue
     if len(t):
-        worst = max(worst, float(np.max(np.abs(t.to_numpy(float) - h.to_numpy(float)) / np.maximum(1, np.abs(t.to_numpy(float))))))
-    n += 1
-print(f"oracle: {n} events, max relative |diff| {worst:.2e}")
-assert worst < 1e-9
-print("PASS oracle identity (records + frame reproduce every true moments file)")
+        r = float(np.max(np.abs(t.to_numpy(float) - h.to_numpy(float)) / np.maximum(1, np.abs(t.to_numpy(float)))))
+        worst = max(worst, r)
+        if not r < 1e-9:
+            bad.append(i)
+extra = sorted({p.name[:-len(".moments.csv")] for p in d.glob("*.moments.csv")} - set(ids))
+ok = bool(ids) and not missing and not bad and not extra
+print(f"oracle: {len(ids)} extracted events, {len(ids) - len(missing) - len(bad)} reproduced, {len(missing)} missing "
+      f"{missing[:5]}, {len(bad)} differ {bad[:5]}, {len(extra)} unexpected; max relative |diff| {worst:.2e}")
+gate.write_text(json.dumps({"pass": ok, "lut": lut, "extract": str(e), "oracle_dir": str(d), "events": len(ids),
+                            "missing": missing, "differ": bad, "unexpected": extra, "max_rel_diff": worst}, indent=1) + "\n")
+assert ok
+print("PASS oracle identity (records + frame reproduce every extracted event)")
 PY
-    ;;
+    echo "ORACLE=$G" ;;
   validate)
     LUT="${2:?usage: validate LUT EXTRACT [REPLICAS]}"; E="${3:?}"; R="${4:-5}"
+    oracle_gate "$LUT" "$E"
     G="$(newdir gen)"; python3 "$PL" generate "$LUT" "$E" "$G" --replicas "$R" --seed 1 | tail -1
     V="$(newdir validate)"; python3 "$PL" validate "$LUT" "$E" "$G" "$V" | tee "$V.log"
     echo "GEN=$G"; echo "REPORT=$V" ;;
   k2a)
     LUT="${2:?usage: k2a LUT EXTRACT GEN [N]}"; E="${3:?}"; G="${4:?}"; N="${5:-40}"
+    oracle_gate "$LUT" "$E"
     [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD"
     [[ -x "$BUILD/k2a_strip_eval" ]] || fail "run prepare first"
     D="$(newdir k2a)"; mkdir -p "$D/true" "$D/gen"; note k2a "$LUT" "$G" "$KD" > "$D/provenance.txt"
@@ -116,16 +160,19 @@ PY
     python3 "$PL" strips "$D/true" "$D/gen" "$D/strips.json" | tee "$D/strips.log"; echo "K2A=$D" ;;
   ionization)
     LUT="${2:?usage: ionization LUT EXTRACT [HISTDIR]}"; E="${3:?}"; H="${4:-}"
+    oracle_gate "$LUT" "$E"
     D="$(newdir ionization)"; note ionization "$LUT" "$E" "$H" > "$D.provenance.txt"
     python3 "$PL" ionization "$LUT" "$E" "$D" ${H:+--historical-dir "$H"} | tee "$D.log"
     echo "ION=$D  (ionization_report.md, ionization_report.json)" ;;
   validate-fast-ion)
     LUT="${2:?usage: validate-fast-ion LUT EXTRACT [N [REPLICAS]]}"; E="${3:?}"; N="${4:-0}"; R="${5:-3}"
+    oracle_gate "$LUT" "$E"
     D="$(newdir validate_fast_ion)"; note validate-fast-ion "$LUT" "$E" "$N" "$R" > "$D.provenance.txt"
     nice -n 10 python3 "$PL" validate-fast "$LUT" "$E" "$D" --no-k2a --events "$N" --replicas "$R" | tee "$D.log"
     echo "VFASTION=$D  (validate_fast.json, fast_chain_events.csv, moments/; no K2A)" ;;
   validate-fast)
     LUT="${2:?usage: validate-fast LUT EXTRACT [N [REPLICAS]]}"; E="${3:?}"; N="${4:-0}"; R="${5:-3}"
+    oracle_gate "$LUT" "$E"
     [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD"
     [[ -x "$BUILD/k2a_strip_eval" ]] || fail "run prepare first"
     D="$(newdir validate_fast)"; note validate-fast "$LUT" "$E" "$KD" "$N" "$R" > "$D.provenance.txt"
@@ -134,6 +181,7 @@ PY
     echo "VFAST=$D  (validate_fast.json, fast_chain_events.csv, k2a/, moments/)" ;;
   bench)
     LUT="${2:?usage: bench LUT EXTRACT [N [S0DIR ...]]}"; E="${3:?}"; N="${4:-40}"; shift $(( $# < 4 ? $# : 4 ))
+    oracle_gate "$LUT" "$E"
     [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD"
     [[ -x "$BUILD/k2a_strip_eval" ]] || fail "run prepare first"
     for s0 in "$@"; do [[ -d "$s0/muons" ]] || fail "S0DIR $s0 has no muons/ (expected a k2a validation output)"; done
@@ -141,5 +189,5 @@ PY
     python3 "$PL" bench "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" \
       ${1:+--s0-outcomes "$@"} | tee "$D.log"
     echo "BENCH=$D  (bench.png, bench.json, bench_events.csv)" ;;
-  *) sed -n 2,28p "$0"; exit 2 ;;
+  *) sed -n 2,31p "$0"; exit 2 ;;
 esac
