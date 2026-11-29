@@ -13,8 +13,15 @@
 #   bash run_primary_lut.sh validate LUT EXTRACT [REPLICAS] held-out events: generate (default 5 replicas) + validate
 #   bash run_primary_lut.sh k2a LUT EXTRACT GEN [N]         unchanged k2a_strip_eval on true and generated moments of
 #                                                           N held-out events (default 40) + strip-observable comparison
-#   bash run_primary_lut.sh bench LUT EXTRACT [N]           speed per muon, N held-out events: Garfield++ chain (campaign
-#                                                           timing files) vs Poisson clusters + primary LUT + unchanged K2A
+#   bash run_primary_lut.sh ionization LUT EXTRACT [HISTDIR] Heed cluster/electron statistics of the archive (train,
+#                                                           holdout, all) vs the historical 20k-track calibration; no K2A
+#   bash run_primary_lut.sh validate-fast LUT EXTRACT [N [REPLICAS]]  COMPLETE fast chain (chord -> Poisson clusters ->
+#                                                           empirical electrons -> primary LUT -> unchanged K2A) vs the
+#                                                           held-out archive events (N = 0: all held-out events)
+#   bash run_primary_lut.sh bench LUT EXTRACT [N [S0DIR ...]] wall time per muon of three chains (README "Benchmark"):
+#                                                           1 Heed+Garfield++ avalanche+S0, 2 Heed+Garfield++ avalanche+K2A,
+#                                                           3 Poisson clusters+primary LUT+K2A. S0DIR = k2a validation
+#                                                           output(s) holding muons/muon_NNNN/outcome.json (measured S0)
 # Environment: MWPC_SIGNAL40_OUTPUT (selection dir, sealed_validation20.csv), MWPC_K2A_REFERENCE_RUN / MWPC_K2A_TAG
 #   (validated kernel), MWPC_PRIMARY_LUT_BUILD (build dir), MWPC_PRIMARY_LUT_OUT (output root)
 set -Eeo pipefail
@@ -105,12 +112,27 @@ PY
     done < "$D/events.txt"
     echo "evaluated: $(ls -d "$D"/true/*/ 2>/dev/null | wc -l) true, $(ls -d "$D"/gen/*/ 2>/dev/null | wc -l) generated (blocked events have no waveforms)"
     python3 "$PL" strips "$D/true" "$D/gen" "$D/strips.json" | tee "$D/strips.log"; echo "K2A=$D" ;;
-  bench)
-    LUT="${2:?usage: bench LUT EXTRACT [N]}"; E="${3:?}"; N="${4:-40}"
+  ionization)
+    LUT="${2:?usage: ionization LUT EXTRACT [HISTDIR]}"; E="${3:?}"; H="${4:-}"
+    D="$(newdir ionization)"; note ionization "$LUT" "$E" "$H" > "$D.provenance.txt"
+    python3 "$PL" ionization "$LUT" "$E" "$D" ${H:+--historical-dir "$H"} | tee "$D.log"
+    echo "ION=$D  (ionization_report.md, ionization_report.json)" ;;
+  validate-fast)
+    LUT="${2:?usage: validate-fast LUT EXTRACT [N [REPLICAS]]}"; E="${3:?}"; N="${4:-0}"; R="${5:-3}"
     [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD"
     [[ -x "$BUILD/k2a_strip_eval" ]] || fail "run prepare first"
-    D="$(newdir bench)"
-    python3 "$PL" bench "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" | tee "$D.log"
+    D="$(newdir validate_fast)"; note validate-fast "$LUT" "$E" "$KD" "$N" "$R" > "$D.provenance.txt"
+    nice -n 10 python3 "$PL" validate-fast "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" \
+      --events "$N" --replicas "$R" | tee "$D.log"
+    echo "VFAST=$D  (validate_fast.json, fast_chain_events.csv, k2a/, moments/)" ;;
+  bench)
+    LUT="${2:?usage: bench LUT EXTRACT [N [S0DIR ...]]}"; E="${3:?}"; N="${4:-40}"; shift $(( $# < 4 ? $# : 4 ))
+    [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD"
+    [[ -x "$BUILD/k2a_strip_eval" ]] || fail "run prepare first"
+    for s0 in "$@"; do [[ -d "$s0/muons" ]] || fail "S0DIR $s0 has no muons/ (expected a k2a validation output)"; done
+    D="$(newdir bench)"; note bench "$LUT" "$E" "$KD" "$N" "$@" > "$D.provenance.txt"
+    python3 "$PL" bench "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" \
+      ${1:+--s0-outcomes "$@"} | tee "$D.log"
     echo "BENCH=$D  (bench.png, bench.json, bench_events.csv)" ;;
-  *) sed -n 2,19p "$0"; exit 2 ;;
+  *) sed -n 2,26p "$0"; exit 2 ;;
 esac

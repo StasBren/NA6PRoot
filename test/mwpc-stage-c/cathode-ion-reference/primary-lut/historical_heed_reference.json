@@ -1,0 +1,40 @@
+{
+ "description": "Historical Heed primary-ionisation calibrations (Ar/CO2 70:30), transcribed as documented. Not recomputed here.",
+ "library_20k": {
+  "provenance": [
+   "test/mwpc-stage-c/LOCAL_DATA_INVENTORY.md section 4 (tracks, clusters, means, density 3.719475/mm)",
+   "test/mwpc-stage-c/run_c_heed_library_2p4.sh + test/mwpc-avalanche/phaseA_heed_statistics.cxx (settings)",
+   "user message 2026-11-29 (variances, K pmf, tail, largest cluster); source files on Google Drive: summary 1z4690m7dL4xxZi-Jzm32gpvDU2WzrcdU, clusters 1CExNyzHi-U_q6dguWNAtSEeJr-8k0hjf, tracks 1IavAFM-fSKL69hSWyt3QZRTSOkU7pDgt"
+  ],
+  "settings": {
+   "particle": "mu-", "momentum_GeV": 10.0, "beta_gamma": 94.64, "theta_deg": 0, "phi_deg": 0,
+   "gas": "Ar/CO2 70:30, 293.15 K, 760 Torr", "heed": "TrackHeed, EnableDeltaElectronTransport, B = 0",
+   "geometry": "PI 2+4 mm gap, 4 mm pitch, 1800 V (field irrelevant for Heed); track starts 0.1 mm inside the +v cathode",
+   "sampled_path_mm": 5.9,
+   "cluster_counting": "every TrackHeed::GetCluster cluster of the track; electrons counted as nc (no gas-boundary cut)"
+  },
+  "tracks": 20000,
+  "clusters": 438898,
+  "mean_clusters_per_track": 21.9449,
+  "cluster_variance_over_mean": 1.00399,
+  "mean_electrons_per_cluster": 2.48002953,
+  "mean_electrons_per_track": 54.424,
+  "electron_variance_over_mean_per_track": 60.05,
+  "cluster_rate_per_mm_on_sampled_path_5p9": 3.719475,
+  "cluster_rate_per_mm_if_divided_by_6p0": 3.65748333,
+  "note_on_rate": "3.65748333/mm divides by 6.0 mm, but the sampled Heed path is 5.9 mm (run_c_heed_library_2p4.sh); the documented density used by the PI generator is 21.9449/5.9 = 3.719475/mm. The two differ by 1.7 %.",
+  "K_additional_electrons_pmf": {"0": 0.815164, "1": 0.068068, "2": 0.027455, "3": 0.013675, "4": 0.007724, "5": 0.005341},
+  "P_total_electrons_ge_10": 0.04399,
+  "max_cluster_electrons": 1369
+ },
+ "geometry_study_36k": {
+  "provenance": ["user message 2026-11-29; Google Drive 1pDJExcPkgS9owmeIYACRRZXDkNJciPAx"],
+  "crossings": 36000,
+  "mean_path_mm": 6.0944,
+  "mean_clusters_per_crossing": 22.63875,
+  "mean_electrons_per_crossing": 55.99867,
+  "derived_cluster_rate_per_mm": 3.714684,
+  "derived_electrons_per_cluster": 2.473571,
+  "note": "settings (momentum spectrum, angles, cluster counting) not documented in the repository; derived values assume clusters and path were averaged over the same crossings"
+ }
+}
