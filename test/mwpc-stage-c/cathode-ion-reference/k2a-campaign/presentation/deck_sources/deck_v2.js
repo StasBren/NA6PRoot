@@ -149,6 +149,17 @@ pres.addSection({ title: "Main" });
   s.addText("Development validation on non-sealed events; the sealed holdout is still closed · November 2026", { x: X0, y: 6.367, w: 11.9, h: 0.272, fontSize: 13, color: MUTED, margin: 0, isTextBox: true });
   N(s, "This talk continues the avalanche study. That study gave us where the positive ions are born; today is about the signal those ions induce on the U and V cathode strips.\n\nThe plan: first, how one ion makes a strip signal. Second, how the full Garfield++ calculation does this for a whole muon, and how far we can trust it. Third, the fast model K2A, which replaces the full calculation by ten numbers per ion cloud and a table, and how well it reproduces the full calculation.\n\nEverything is at one setup, 2100 V without magnetic field, and it is a development test: the sealed holdout events have not been opened.");
 }
+// 1b geometry
+{
+  const s = content("THE DETECTOR", "The cell: nine anode wires between two strip cathodes", "Main");
+  img(s, "geometry", X0, 1.75, 11.556, 3.6, "center");
+  rows(s, X0, 5.48, 11.556, 1.3, [
+    ["Anodes", "9 wires along w, 30 µm diameter, 3 mm apart, at v = 0, +2100 V; gas Ar/CO₂ 70:30, B = 0"],
+    ["Cathodes", "grounded planes at v = ±3 mm, cut into 1.7 mm strips: U on the upper plane, V on the lower"],
+    ["Stereo", "strips almost perpendicular to the wires, tilted ±5.7°: U = w − 0.1u, V = w + 0.1u → w = (U + V)/2, u = (V − U)/0.2"],
+  ], { rh: 0.43, fs: 11.5, lfs: 12 });
+  N(s, "Before the signal, the geometry, because everything later refers to it. The coordinates: w runs along the anode wires, u across them in the wire plane, and v perpendicular to the planes.\n\nIn the middle, the cross-section: nine anode wires, 30 µm thick (drawn much bigger here), 3 mm apart, held at +2100 V, halfway between two grounded cathode planes 3 mm above and below. The upper cathode carries the U strips, the lower one the V strips. Ions born above a wire drift up to U, ions born below drift down to V. The three red wires, −1, 0 and +1, are the ones the K2A response table currently covers; clouds on the other wires are refused. This nine-wire cell is a simulation model; the real chamber has many more wires, and the outermost wires of the model feel its artificial edge.\n\nOn the right, the view from above. The strips are 1.7 mm wide and run almost perpendicular to the wires, so a strip number measures the position along the wire, w. The U strips are tilted by +5.7° and the V strips by −5.7°: tan of the angle is 0.1. Because of the opposite tilts, the same point has slightly different U and V strip coordinates, U = w − 0.1u and V = w + 0.1u. Adding them gives w, subtracting them gives u: that is how the two planes together measure both coordinates. The difference is small, 0.2 times u, which is why the position across the wires is less precise than along them.\n\nOn the left, the same in 3D, with five of the nine wires.");
+}
 // 2 one ion
 {
   const s = content("THE SIGNAL", "One ion: the strip signal is induced while the ion drifts", "Main");
