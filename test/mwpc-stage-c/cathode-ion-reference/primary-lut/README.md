@@ -50,6 +50,7 @@ reaches two wires gives a record with two clouds.
 | `primary_lut.py validate-fast` | complete fast chain vs held-out archives, through the unchanged K2A; domain charge fractions. `--no-k2a`: ion-cloud level only |
 | `primary_lut.py bench` | wall time per muon of the three chains (below), paired ratios, plot |
 | `primary_lut.py strips` | strip observables from `k2a_strip_eval` outputs |
+| `stage0_check.py` | read-only input check before stage 1 (run by `init`; also standalone with S0 and kernel reports) |
 | `identity_check.py` | gate 1: extraction complete and byte-identical to the preflight moments (no silent exclusions) |
 | `run_stage1_lut_only.sh` | fail-fast stage-1 wrapper (no K2A), one step per call, STATE file of recorded outputs |
 | `run_primary_lut.sh` | WSL runner for all steps; prints `EXTRACT=`, `LUT=`, `GEN=`, `REPORT=`, `K2A=`, `ION=`, `VFAST=`, `BENCH=` |
@@ -202,7 +203,11 @@ prints the variable to set for the next one.
 Stage 1 goes through the fail-fast wrapper `run_stage1_lut_only.sh` (one step per call). Each step refuses to start
 unless the steps before it are recorded in the STATE file, records its output path only after it succeeded, and
 stops with a non-zero exit (STATE unchanged) on any failure. It forces `MWPC_K2A_REFERENCE_RUN` to a non-existent
-path, so stage 1 cannot read the kernel even by accident, and refuses to run uncommitted code.
+path, so stage 1 cannot read the kernel even by accident, and refuses to run uncommitted code. `init` runs
+`stage0_check.py` (read-only) and creates nothing unless it passes: preflight inventory passed; the selection is the one
+the preflight recorded (`inventory/inventory_check.json`; used automatically when `MWPC_SIGNAL40_OUTPUT` is not
+exported); sealed list readable and consistent with the recorded count; every inventory archive present; exactly one
+preflight moments file per inventory event. It also reports the Heed CSVs and timing files next to the archives.
 
 ```bash
 S1=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_stage1_lut_only.sh

@@ -8,8 +8,10 @@
 #   * a step's output path is appended to STATE only after the step exited 0 and printed its path;
 #   * any failure stops THIS script with a non-zero exit and leaves STATE unchanged; the calling shell keeps running.
 #
-#   bash run_stage1_lut_only.sh STATE init PF          new STATE file (refused if it exists); needs MWPC_SIGNAL40_OUTPUT
-#                                                      and MWPC_PRIMARY_LUT_OUT exported (recorded and re-used)
+#   bash run_stage1_lut_only.sh STATE init PF          new STATE file (refused if it exists); runs stage0_check.py and
+#                                                      refuses unless it passes. Needs MWPC_PRIMARY_LUT_OUT exported.
+#                                                      Selection: MWPC_SIGNAL40_OUTPUT if exported, else the one the
+#                                                      preflight recorded; it must BE the recorded one.
 #   bash run_stage1_lut_only.sh STATE extract
 #   bash run_stage1_lut_only.sh STATE identity         gate 1
 #   bash run_stage1_lut_only.sh STATE build [build options]
@@ -41,9 +43,14 @@ clean
 if [[ "$STEP" == init ]]; then
   PF="${1:?usage: STATE init PF}"
   [[ ! -e "$STATE" ]] || refuse "$STATE exists"
-  [[ -n "${MWPC_SIGNAL40_OUTPUT:-}" && -n "${MWPC_PRIMARY_LUT_OUT:-}" ]] || refuse "export MWPC_SIGNAL40_OUTPUT and MWPC_PRIMARY_LUT_OUT first"
-  [[ -s "$PF/inventory/events_nonsealed.txt" ]] || refuse "no $PF/inventory/events_nonsealed.txt"
-  [[ -s "$MWPC_SIGNAL40_OUTPUT/sealed_validation20.csv" ]] || refuse "no $MWPC_SIGNAL40_OUTPUT/sealed_validation20.csv"
+  [[ -n "${MWPC_PRIMARY_LUT_OUT:-}" ]] || refuse "export MWPC_PRIMARY_LUT_OUT first"
+  [[ -s "$PF/inventory/inventory_check.json" ]] || refuse "no $PF/inventory/inventory_check.json"
+  if [[ -z "${MWPC_SIGNAL40_OUTPUT:-}" ]]; then
+    MWPC_SIGNAL40_OUTPUT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["selection"])' "$PF/inventory/inventory_check.json")"
+    echo "selection taken from the preflight inventory: $MWPC_SIGNAL40_OUTPUT"
+  fi
+  python3 "$HERE/stage0_check.py" "$PF" "$MWPC_SIGNAL40_OUTPUT" || refuse "stage 0 check failed (see above); nothing created"
+  [[ -d "$MWPC_SIGNAL40_OUTPUT" ]] || refuse "selection $MWPC_SIGNAL40_OUTPUT missing"
   mkdir -p "$(dirname "$STATE")" "$MWPC_PRIMARY_LUT_OUT"
   {
     echo "# primary LUT stage 1 (no K2A), created $(date -u +%Y-%m-%dT%H:%M:%SZ)"

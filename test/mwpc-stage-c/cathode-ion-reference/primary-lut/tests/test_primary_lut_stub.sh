@@ -211,36 +211,47 @@ ok "I validate-fast --no-k2a: ion-cloud-level fast chain without kernel or evalu
 # K  stage-1 wrapper + runner gates on the stub archives: fail-fast, completeness, no K2A
 mkdir -p pf/inventory pf/moments_nonsealed/chunk_000 sel
 cp list.txt pf/inventory/events_nonsealed.txt; cp sealed.csv sel/sealed_validation20.csv
+printf '{"pass": true, "selection": "%s", "n_sealed": 1, "archive": "%s", "problems": []}\n' "$W/sel" "$W/arch" > pf/inventory/inventory_check.json
 for s in 1 2 3 4 5; do cp "ref_000$s.csv" "pf/moments_nonsealed/chunk_000/muon_000$s.moments.csv"; done
 cp -r pf pf_miss; rm pf_miss/moments_nonsealed/chunk_000/muon_0004.moments.csv
 cp -r pf pf_diff; sed -i '2s/[0-9]$/7/' pf_diff/moments_nonsealed/chunk_000/muon_0002.moments.csv
 cmp -s pf/moments_nonsealed/chunk_000/muon_0002.moments.csv pf_diff/moments_nonsealed/chunk_000/muon_0002.moments.csv && die "K test setup"
 cp -r pf pf_dup; mkdir pf_dup/moments_nonsealed/chunk_001; cp pf/moments_nonsealed/chunk_000/muon_0001.moments.csv pf_dup/moments_nonsealed/chunk_001/
-cp -r pf pf_fail; echo "muon_0006 $W/arch/muon_0006/ion_births.root" >> pf_fail/inventory/events_nonsealed.txt
+cp -r pf pf_fail; echo "muon_0006 $W/arch_bad/muon_0006/ion_births.root" >> pf_fail/inventory/events_nonsealed.txt
+mkdir -p arch_bad/muon_0006; head -c 4096 /dev/urandom > arch_bad/muon_0006/ion_births.root   # present but unreadable
+cp ref_0001.csv pf_fail/moments_nonsealed/chunk_000/muon_0006.moments.csv
 S1(){ local st="$1"; shift; env MWPC_SIGNAL40_OUTPUT="$W/sel" MWPC_PRIMARY_LUT_OUT="$W/kout_$(basename "$st" .env)" \
   MWPC_PRIMARY_LUT_BUILD="$B" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 bash "$HERE/run_stage1_lut_only.sh" "$st" "$@"; }
 RUNR(){ env MWPC_SIGNAL40_OUTPUT="$W/sel" MWPC_PRIMARY_LUT_OUT="$W/kout_direct" MWPC_PRIMARY_LUT_BUILD="$B" \
   MWPC_K2A_REFERENCE_RUN=/nonexistent bash "$HERE/run_primary_lut.sh" "$@"; }
 has(){ grep -q "^$2=" "$1"; }
+# stage 0 / init: a selection other than the preflight's is refused, the recorded one is found without exporting it
+mkdir -p sel_other; cp sealed.csv sel_other/sealed_validation20.csv
+if env MWPC_SIGNAL40_OUTPUT="$W/sel_other" MWPC_PRIMARY_LUT_OUT="$W/kout_other" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 \
+   bash "$HERE/run_stage1_lut_only.sh" st_other.env init pf > K_other.log 2>&1; then die "K init with a foreign selection"; fi
+[[ ! -e st_other.env ]] && grep -q "is the one the preflight used" K_other.log || die "K foreign selection message / STATE created"
+env -u MWPC_SIGNAL40_OUTPUT MWPC_PRIMARY_LUT_OUT="$W/kout_rec" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 \
+  bash "$HERE/run_stage1_lut_only.sh" st_rec.env init pf > K_rec.log 2>&1 || die "K init from recorded selection ($(tail -3 K_rec.log))"
+grep -q "^SELECTION=$W/sel$" st_rec.env || die "K recorded selection not used"
+python3 "$HERE/stage0_check.py" pf > K_s0.log 2>&1 || die "K stage0_check ($(tail -3 K_s0.log))"
 # failures: each stops with non-zero exit and records nothing
-for v in miss diff dup; do
-  S1 "st_$v.env" init "pf_$v" > "K_$v.log" 2>&1; S1 "st_$v.env" extract >> "K_$v.log" 2>&1
-  if S1 "st_$v.env" identity >> "K_$v.log" 2>&1; then die "K identity passed with pf_$v"; fi
-  has "st_$v.env" IDENTITY && die "K identity recorded for pf_$v"
-  if S1 "st_$v.env" build >> "K_$v.log" 2>&1; then die "K build ran without identity ($v)"; fi
+for v in miss dup; do                       # stage 0 inside init already sees missing / duplicated references
+  if S1 "st_$v.env" init "pf_$v" > "K_$v.log" 2>&1; then die "K init accepted pf_$v"; fi
+  [[ ! -e "st_$v.env" ]] && grep -q "STAGE 0 FAIL" "K_$v.log" || die "K pf_$v: STATE created or no stage-0 message"
 done
-python3 - "$W" <<'PYG' || die "K identity reports"
+S1 st_diff.env init pf_diff > K_diff.log 2>&1 || die "K init pf_diff ($(tail -3 K_diff.log))"
+S1 st_diff.env extract >> K_diff.log 2>&1 || die "K extract pf_diff"
+if S1 st_diff.env identity >> K_diff.log 2>&1; then die "K identity passed with a changed reference"; fi
+if has st_diff.env IDENTITY; then die "K identity recorded for pf_diff"; fi
+if S1 st_diff.env build >> K_diff.log 2>&1; then die "K build ran without identity"; fi
+python3 - "$W" <<'PYG' || die "K identity report (changed reference)"
 import sys, json, glob
-w = sys.argv[1]
-def rep(v):
-    return json.load(open(glob.glob(f"{w}/kout_st_{v}/extract_*/identity.json")[0]))
-r = rep("miss"); assert not r["pass"] and r["problems"]["reference_missing"] == ["muon_0004"], r["problems"]
-r = rep("diff"); assert not r["pass"] and r["problems"]["moments_differ"] == ["muon_0002"], r["problems"]
-r = rep("dup"); assert not r["pass"] and len(r["problems"]["reference_duplicated"]) == 1, r["problems"]
+r = json.load(open(glob.glob(f"{sys.argv[1]}/kout_st_diff/extract_*/identity.json")[0]))
+assert not r["pass"] and r["problems"] == {"moments_differ": ["muon_0002"]}, r["problems"]
 PYG
-S1 st_fail.env init pf_fail > K_fail.log 2>&1
+S1 st_fail.env init pf_fail > K_fail.log 2>&1 || die "K init pf_fail ($(tail -3 K_fail.log))"
 if S1 st_fail.env extract >> K_fail.log 2>&1; then die "K extraction with a failed event passed"; fi
-has st_fail.env EXTRACT && die "K partial extraction recorded"
+if has st_fail.env EXTRACT; then die "K partial extraction recorded"; fi
 grep -q "EXTRACT not set" K_fail.log || die "K extraction failure message"
 # the complete stage 1, with gates checked directly on the runner on the way
 S1 st_ok.env init pf > K_ok.log 2>&1
@@ -248,6 +259,19 @@ S1 st_ok.env extract >> K_ok.log 2>&1 || die "K extract ($(tail -3 K_ok.log))"
 if S1 st_ok.env extract >> K_ok.log 2>&1; then die "K extract re-run accepted"; fi
 EXK="$(sed -n 's/^EXTRACT=//p' st_ok.env)"
 if RUNR build "$EXK" --holdout-list holdout.txt --min-records 1 > K_direct.log 2>&1; then die "K runner build without gate 1"; fi
+# identity itself (runner, same extraction): missing and duplicated references fail; failed reports are kept aside
+for v in miss dup; do
+  if RUNR identity "pf_$v" "$EXK" > "K_id_$v.log" 2>&1; then die "K runner identity passed with pf_$v"; fi
+done
+python3 - "$EXK" <<'PYG' || die "K identity reports (missing / duplicated)"
+import sys, json, glob, os
+d = os.path.dirname(sys.argv[1])
+reps = [json.load(open(f)) for f in sorted(glob.glob(f"{d}/identity.json*"))]
+probs = [r["problems"] for r in reps]
+assert len(reps) == 2 and not any(r["pass"] for r in reps), probs
+assert {"reference_missing": ["muon_0004"]} in probs, probs
+assert any(list(p) == ["reference_duplicated"] and len(p["reference_duplicated"]) == 1 for p in probs), probs
+PYG
 S1 st_ok.env identity >> K_ok.log 2>&1 || die "K identity ($(tail -3 K_ok.log))"
 if S1 st_ok.env identity >> K_ok.log 2>&1; then die "K passed identity re-run accepted"; fi
 S1 st_ok.env build --holdout-list "$W/holdout.txt" --min-records 1 >> K_ok.log 2>&1 || die "K build ($(tail -3 K_ok.log))"

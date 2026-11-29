@@ -69,7 +69,8 @@ fresh_gate(){
   if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("pass") is True else 1)' "$1"; then
     fail "$1 already passed; nothing to redo"
   fi
-  mv -n "$1" "$1.failed_$(stamp)"; echo "previous failed report kept as $1.failed_*"
+  local keep="$1.failed_$(stamp)_$$"; mv -n "$1" "$keep"; [[ ! -e "$1" && -e "$keep" ]] || fail "could not keep $1 aside"
+  echo "previous failed report kept as $keep"
 }
 
 case "${1:-}" in
