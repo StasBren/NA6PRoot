@@ -777,6 +777,19 @@ PAIR_COLS = ["variant", "replica", "event", "cluster", "primary_a", "primary_b",
              "same_record"]
 
 
+def read_pairs(path):
+    """pairs.csv.gz with fixed types: read in chunks, pandas would turn a chunk of variant 'true' into booleans."""
+    P = pd.read_csv(path, dtype={"variant": str, "event": str, "same_wire": str, "same_record": str}, low_memory=False)
+    tf = {"True": True, "False": False}
+    P["same_wire"] = P.same_wire.map(tf)
+    P["same_record"] = P.same_record.map(tf)          # NaN for true pairs
+    return P
+
+
+def read_events_table(path):
+    return pd.read_csv(path, dtype={"variant": str, "event": str}, low_memory=False)
+
+
 def recording_draw(lut, rng, recs):
     """lut.draw as a cloud source that also records the drawn record of each primary (same random numbers as lut.draw)."""
     def src(p):
@@ -1653,7 +1666,7 @@ def cmd_diagnose(a):
     vj = json.loads((vf / "validate_fast.json").read_text())
     out = new_dir(a.report)
     rng = np.random.default_rng(7)
-    fe = pd.read_csv(vf / "fast_chain_events.csv")
+    fe = read_events_table(vf / "fast_chain_events.csv")
     events = sorted(fe[fe.variant == "true"].event.unique())
     if Path(vj["lut"]).resolve() != lut.dir.resolve():
         print(f"NOTE: {vf} was made with LUT {vj['lut']}; the record decomposition uses {lut.dir}")
@@ -1694,7 +1707,7 @@ def cmd_diagnose(a):
                       "position-conditional draw its rms is sqrt(2) x the stochastic rms (floor); the excess is positional"}
     # 3 same-cluster pairs
     pp = vf / "pairs.csv.gz"
-    P = pd.read_csv(pp) if pp.exists() else pairs_from_moments(T, G)
+    P = read_pairs(pp) if pp.exists() else pairs_from_moments(T, G)
     rep["same_cluster_pairs"] = {"source": "pairs.csv.gz" if pp.exists() else "moments (older output: no pairs.csv.gz; "
                                  "dominant = largest-charge cloud, lut_real_heed only)", **pair_stats(P, events, a.bootstrap, rng)}
     # 4 A_event and S1_event: event level and charge-weighted cloud level

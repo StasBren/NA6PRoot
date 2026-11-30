@@ -498,12 +498,13 @@ VK="$(sed -n 's/^VKNN=\([^ ]*\).*/\1/p' M_vk.log)"; [[ -d "$VK" ]] || die "M no 
 for f in M_vf_cell/moments/*/*.moments.csv; do                  # the cell draw: same seed, same LUT -> same draws
   cmp -s "$f" "$VK/vf_cell/${f#M_vf_cell/}" || die "M cell draw not reproducible ($f)"
 done
-python3 - "$VK" <<'PYG' || die "M validate-knn content"
+python3 - "$VK" "$HERE" <<'PYG' || die "M validate-knn content"
 import json, sys, pandas as pd
 vk = sys.argv[1]
 t = json.load(open(f"{vk}/table.json"), parse_constant=lambda c: 1 / 0)
 assert [r["draw"] for r in t["rows"]] == ["cell", "knn"] and t["rows"][1]["k"] == 3 and "chosen" not in t
-p = pd.read_csv(f"{vk}/vf_3/pairs.csv.gz")
+sys.path.insert(0, sys.argv[2]); import primary_lut as pl
+p = pl.read_pairs(f"{vk}/vf_3/pairs.csv.gz")
 assert {"true", "lut_real_heed", "fast_empirical", "fast_point"} <= set(p.variant), set(p.variant)
 assert p[p.variant == "true"].same_record.isna().all() and p[p.variant != "true"].same_record.notna().all()
 assert (p.d_uv_mm >= 0).all() and (p.d_mm >= p.d_uv_mm - 1e-12).all()

@@ -69,5 +69,19 @@ for qd, qv in np.c_[rng.random(200) * 3 - 1.5, rng.random(200) * 6 - 3]:
 check(ok, "kNN draw: the record is one of the 7 nearest to the FOLDED start; fold signs as the cell draw")
 info = Lk.draw_info()
 check(info["draw"] == "knn" and info["k"] == 7 and info["knn_queries"] == 200 and info["kth_distance_um"]["q50"] > 0, "draw_info")
+import tempfile
+import pandas as pd
+with tempfile.TemporaryDirectory() as td:                 # large file: pandas reads it in chunks
+    n = 300000
+    rows = [("true", -1, f"muon_{i % 200:04d}", 1, 1, 2, 0.1, 0.1, 0.5, True, None) for i in range(n)] + \
+           [("lut_real_heed", 0, f"muon_{i % 200:04d}", 1, 1, 2, 0.1, 0.1, 0.5, i % 3 == 0, i % 7 == 0) for i in range(n)]
+    f = Path(td) / "pairs.csv.gz"
+    pd.DataFrame(rows, columns=pl.PAIR_COLS).to_csv(f, index=False)
+    P = pl.read_pairs(f)
+    check(set(P.variant) == {"true", "lut_real_heed"} and (P.variant == "true").sum() == n
+          and P[P.variant == "true"].same_record.isna().all() and P[P.variant != "true"].same_record.notna().all()
+          and abs(P[P.variant != "true"].same_record.astype(float).mean() - 1 / 7) < 1e-3
+          and abs(P[P.variant != "true"].same_wire.astype(float).mean() - 1 / 3) < 1e-3,
+          "read_pairs: a large pairs.csv.gz keeps variant 'true' as text and same_wire / same_record as booleans")
 print(("FAIL" if FAIL else "PASS") + f" kNN synthetic test ({len(FAIL)} failures)")
 sys.exit(1 if FAIL else 0)
