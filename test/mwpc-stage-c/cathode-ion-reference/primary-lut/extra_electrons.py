@@ -33,7 +33,13 @@ OUT/chunks/cNNNN/{seeds.csv, input.csv, placement.csv}. Writes nothing else; rea
       survival, multi-wire fraction and the main-cloud quantities (charge, delay, dw, r_eff, folded C1, S1, A); global
       means with the extras reweighted to the archive's cell occupancy; per-cell KS / two-proportion tests; and the
       folding test inside the extras (the four start quadrants of each folded cell). Writes OUT/compare.json,
-      OUT/compare.md, OUT/cells.csv. A review aid: the verdict thresholds are written into the report.
+      OUT/compare.md, OUT/cells.csv. Archive uncertainties from a bootstrap over whole generator events; extras also
+      position-matched (reweighted to the archive's 2 x 2 sub-cell occupancy inside each cell). A review aid, not a gate:
+      the verdict thresholds are written into the report.
+
+  python3 extra_electrons.py recount PLAN
+      after a repair by an earlier version: recount cells.csv and the plan's coverage from the current placement files,
+      and write the old -> new index / Garfield-seed mapping of each repair. Changes no seed list and no output.
 """
 import argparse
 import hashlib
@@ -58,6 +64,44 @@ WIRE_RADIUS_MM, WIRE_MARGIN_MM = 0.015, 0.0005      # 30 um anode; starts closer
 
 def sha256(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def write_json_atomic(path, obj):
+    tmp = Path(str(path) + f".tmp_{os.getpid()}")
+    tmp.write_text(json.dumps(obj, indent=1) + "\n")
+    os.replace(tmp, path)
+
+
+def garfield_seed(heed, i):
+    """frozen per-electron rule of the generator: 1 + (heed_seed + 104729 (i + 1)) mod 2e9"""
+    return 1 + (heed + 104729 * (i + 1)) % 2_000_000_000
+
+
+def recount(plan_dir, p, stamp):
+    """cells.csv and the plan's coverage numbers from the CURRENT placement files (after repairs); old cells.csv kept."""
+    lut = Path(p["lut"])
+    cov = pd.read_csv(lut / "coverage.csv")
+    q = pd.concat([pd.read_csv(plan_dir / c["dir"] / "placement.csv") for c in p["chunks"]], ignore_index=True)
+    per = q.groupby(["iu", "iv"]).size().rename("extra").reset_index()
+    cells = cov.merge(per, on=["iu", "iv"], how="left").fillna({"extra": 0})
+    cells["extra"] = cells.extra.astype(int)
+    cells["total"] = cells.own_records + cells.extra
+    old = plan_dir / "cells.csv"
+    if old.exists():
+        prev = pd.read_csv(old)
+        if not (len(prev) == len(cells) and (prev.extra.to_numpy() == cells.extra.to_numpy()).all()):
+            old.rename(plan_dir / f"cells.orig_{stamp}.csv")
+            cells.to_csv(old, index=False)
+    else:
+        cells.to_csv(old, index=False)
+    p["electrons"] = int(len(q))
+    p["cells_with_extra"] = int((cells.extra > 0).sum())
+    p["min_total_per_cell"] = int(cells.total.min())
+    p["quadrants"] = {f"su{su:+d}_sv{sv:+d}": int(((q.su == su) & (q.sv == sv)).sum()) for su in (-1, 1) for sv in (-1, 1)}
+    short = cells[cells.total < p["target_per_folded_cell"]]
+    p["cells_below_target"] = [{"iu": int(r.iu), "iv": int(r.iv), "total": int(r.total), "extra": int(r.extra)}
+                               for r in short.itertuples()]
+    return p
 
 
 def heed_seed(chunk):
@@ -144,9 +188,13 @@ def cmd_plan(a):
 def cmd_repair(a):
     """Chunks whose generator output contains an unsuccessful primary (Garfield refused the start) cannot be read by the
     frozen archive reader. Such a chunk is re-planned WITHOUT those electrons and re-run: its output is kept aside
-    (out_failed_<stamp>), DONE removed, the original seed files kept (*.orig_<stamp>.csv), plan.json updated (electrons,
-    sha256), every step logged in repairs.json. Refused if a failed start is NOT inside the anode (unknown failure)."""
+    (out_failed_<stamp>), DONE renamed, the original seed files kept (*.orig_<stamp>.csv), plan.json updated after each
+    chunk (atomic write), old -> new index and Garfield-seed mapping written (repair_mapping_<stamp>.csv), cells.csv
+    recounted, every step logged in repairs.json. A journal (repair.pending.json) exists while a repair is in progress;
+    run and extract refuse while it exists. Refused if a failed start is NOT inside the anode (unknown failure)."""
     plan_dir = Path(a.plan).resolve()
+    if (plan_dir / "repair.pending.json").exists():
+        sys.exit(f"an interrupted repair left {plan_dir}/repair.pending.json: inspect it (README 'Repair') before continuing")
     p = json.loads((plan_dir / "plan.json").read_text())
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     found, other = [], []
@@ -172,43 +220,104 @@ def cmd_repair(a):
     if a.dry_run or not (found or other):
         print("nothing changed" + (" (dry run)" if a.dry_run else ""))
         return
-    log = {"stamp": stamp, "reason": "Garfield refused the start (AvalancheElectron false); starts inside the 30 um anode",
-           "plan_json_sha256_before": sha256(plan_dir / "plan.json"), "removed": found + other, "chunks": []}
     by_chunk = {}
     for x in found + other:
         by_chunk.setdefault(x["chunk"], []).append(x["seed_index"])
+    journal = plan_dir / "repair.pending.json"
+    write_json_atomic(journal, {"stamp": stamp, "chunks": sorted(by_chunk), "done": []})
+    log = {"stamp": stamp, "reason": "Garfield refused the start (AvalancheElectron false); starts inside the 30 um anode",
+           "plan_json_sha256_before": sha256(plan_dir / "plan.json"), "removed": found + other, "chunks": [],
+           "note": "repaired chunks are a NEW stochastic realisation: Garfield seeds follow the new electron index"}
+    maps = []
     for c in p["chunks"]:
         if c["dir"] not in by_chunk:
             continue
         d, drop = plan_dir / c["dir"], set(by_chunk[c["dir"]])
-        seeds = pd.read_csv(d / "seeds.csv", float_precision="round_trip"); place = pd.read_csv(d / "placement.csv", float_precision="round_trip")
-        for f in ("seeds.csv", "placement.csv"):
-            (d / f).rename(d / f"{f[:-4]}.orig_{stamp}.csv")
-        (d / "out").rename(d / f"out_failed_{stamp}")
-        (d / "DONE").rename(d / f"DONE.before_repair_{stamp}")
+        seeds = pd.read_csv(d / "seeds.csv", float_precision="round_trip")
+        place = pd.read_csv(d / "placement.csv", float_precision="round_trip")
         keep = ~seeds.seed_index.isin(drop)
+        old_idx = seeds.seed_index.to_numpy()
+        new_of = {int(o): k for k, o in enumerate(old_idx[keep.to_numpy()])}
+        for o in old_idx:
+            n = new_of.get(int(o), -1)
+            maps.append({"chunk": c["dir"], "old_seed_index": int(o), "new_seed_index": n,
+                         "old_garfield_seed": garfield_seed(c["heed_seed"], int(o)),
+                         "new_garfield_seed": garfield_seed(c["heed_seed"], n) if n >= 0 else -1})
         seeds = seeds[keep].reset_index(drop=True)
         seeds["seed_index"] = np.arange(len(seeds)); seeds["cluster_index"] = np.arange(len(seeds))
         place = place[~place.seed_index.isin(drop)].reset_index(drop=True)
         place["seed_index"] = np.arange(len(place))
-        with (d / "seeds.csv").open("w") as f:
+        # new files first (*.new), then the renames, then the plan entry: an interruption leaves the journal and at most
+        # one chunk in between; its originals are never deleted
+        with (d / "seeds.csv.new").open("w") as f:
             f.write(SEED_HEADER + "\n")
             for r in seeds.itertuples(index=False):
                 f.write(f"{int(r.seed_index)},{int(r.cluster_index)},{float(r.u_rel_cm)!r},{float(r.v_abs_cm)!r},"
                         f"{float(r.w_rel_cm)!r},{float(r.t_ns)!r}\n")
-        place.to_csv(d / "placement.csv", index=False)
+        place.to_csv(d / "placement.csv.new", index=False)
+        (d / "out").rename(d / f"out_failed_{stamp}")
+        (d / "DONE").rename(d / f"DONE.before_repair_{stamp}")
+        for f in ("seeds.csv", "placement.csv"):
+            (d / f).rename(d / f"{f[:-4]}.orig_{stamp}.csv")
+            (d / f"{f}.new").rename(d / f)
         log["chunks"].append({"dir": c["dir"], "removed_seed_indices": sorted(drop), "electrons_before": c["electrons"],
                               "electrons_after": int(len(seeds)), "seeds_sha256_before": c["seeds_sha256"]})
         c["electrons"] = int(len(seeds)); c["seeds_sha256"] = sha256(d / "seeds.csv")
-    p["electrons"] = int(sum(c["electrons"] for c in p["chunks"]))
+        p["electrons"] = int(sum(x["electrons"] for x in p["chunks"]))
+        write_json_atomic(plan_dir / "plan.json", p)
+        jj = json.loads(journal.read_text()); jj["done"].append(c["dir"]); write_json_atomic(journal, jj)
+    pd.DataFrame(maps).to_csv(plan_dir / f"repair_mapping_{stamp}.csv", index=False)
+    p = recount(plan_dir, p, stamp)
     p.setdefault("repairs", []).append(stamp)
-    (plan_dir / "plan.json").write_text(json.dumps(p, indent=1) + "\n")
+    write_json_atomic(plan_dir / "plan.json", p)
     log["plan_json_sha256_after"] = sha256(plan_dir / "plan.json")
+    log["mapping"] = f"repair_mapping_{stamp}.csv"
     rp = plan_dir / "repairs.json"
     hist = json.loads(rp.read_text()) if rp.exists() else []
-    rp.write_text(json.dumps(hist + [log], indent=1) + "\n")
+    write_json_atomic(rp, hist + [log])
+    journal.unlink()
     print(f"PASS repair: {len(log['chunks'])} chunks re-planned without {len(found) + len(other)} electrons "
-          f"(old outputs kept as out_failed_{stamp}); now run: run PLAN JOBS")
+          f"(old outputs kept as out_failed_{stamp}); cells below target: {len(p['cells_below_target'])}; now run: run PLAN JOBS")
+
+
+def cmd_recount(a):
+    """For a plan repaired by an earlier version: recount cells.csv / plan coverage from the current placement files and
+    write the old -> new index and Garfield-seed mapping of every earlier repair (from its *.orig_<stamp>.csv files).
+    Changes no seed list and no chunk output."""
+    plan_dir = Path(a.plan).resolve()
+    p = json.loads((plan_dir / "plan.json").read_text())
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    for c in p["chunks"]:
+        if sha256(plan_dir / c["dir"] / "seeds.csv") != c["seeds_sha256"]:
+            sys.exit(f"{c['dir']}: seeds.csv does not match plan.json: inconsistent plan, nothing changed")
+    rp = plan_dir / "repairs.json"
+    hist = json.loads(rp.read_text()) if rp.exists() else []
+    for h in hist:
+        mp = plan_dir / f"repair_mapping_{h['stamp']}.csv"
+        if mp.exists():
+            continue
+        maps = []
+        for ch in h["chunks"]:
+            c = next(x for x in p["chunks"] if x["dir"] == ch["dir"])
+            orig = pd.read_csv(plan_dir / ch["dir"] / f"seeds.orig_{h['stamp']}.csv")
+            drop = set(ch["removed_seed_indices"]); k = 0
+            for o in orig.seed_index:
+                n = -1 if int(o) in drop else k
+                k += n >= 0
+                maps.append({"chunk": ch["dir"], "old_seed_index": int(o), "new_seed_index": n,
+                             "old_garfield_seed": garfield_seed(c["heed_seed"], int(o)),
+                             "new_garfield_seed": garfield_seed(c["heed_seed"], n) if n >= 0 else -1})
+        pd.DataFrame(maps).to_csv(mp, index=False)
+        h["mapping"] = mp.name
+        h.setdefault("note", "repaired chunks are a NEW stochastic realisation: Garfield seeds follow the new electron index")
+    if hist:
+        write_json_atomic(rp, hist)
+    before = p.get("min_total_per_cell")
+    p = recount(plan_dir, p, stamp)
+    p.setdefault("recounts", []).append(stamp)
+    write_json_atomic(plan_dir / "plan.json", p)
+    print(f"PASS recount: {p['electrons']} electrons; min total per folded cell {before} -> {p['min_total_per_cell']}; "
+          f"cells below the target {p['target_per_folded_cell']}: {p['cells_below_target']}")
 
 
 # ------------------------------------------------------------------------------------------------- check (gate)
@@ -216,6 +325,8 @@ def cmd_check(a):
     plan_dir, ex = Path(a.plan).resolve(), Path(a.extract).resolve()
     p = json.loads((plan_dir / "plan.json").read_text())
     problems, n_rec, zero, multi = [], 0, 0, 0
+    if (plan_dir / "repair.pending.json").exists():
+        problems.append("an interrupted repair (repair.pending.json) is not resolved")
     batch = {e["id"]: e for e in json.loads((ex / "batch.json").read_text())["events"]}
     for c in p["chunks"]:
         d, cid = plan_dir / c["dir"], c["extract_id"]
@@ -313,8 +424,10 @@ def records(extract, ids, grid):
         iv = np.clip(np.floor((vf - grid["v_lo_mm"]) / grid["v_bin_mm"]).astype(int), 0, grid["n_v"] - 1)
         alive = (m.n_clouds > 0).to_numpy()
         f = lambda x: np.where(alive, x, np.nan)
+        jsu = np.clip(np.floor((duf - grid["du_lo_mm"]) / grid["du_bin_mm"] * 2).astype(int) - 2 * iu, 0, 1)
+        jsv = np.clip(np.floor((vf - grid["v_lo_mm"]) / grid["v_bin_mm"] * 2).astype(int) - 2 * iv, 0, 1)
         out.append(pd.DataFrame({
-            "event": e, "primary": m.primary.to_numpy(), "cell": iu * grid["n_v"] + iv, "su": su, "sv": sv,
+            "event": e, "primary": m.primary.to_numpy(), "cell": iu * grid["n_v"] + iv, "sub": jsu * 2 + jsv, "su": su, "sv": sv,
             "zero": ~alive, "multi": (m.n_clouds > 1).to_numpy(), "n_clouds": m.n_clouds.to_numpy(),
             "N_tot_fC": np.where(alive, tot.reindex(m.primary).fillna(0).to_numpy(), 0.0),
             "delay_ns": f(m.delay_ns.to_numpy()), "dw_mm": f(m.dw_mm.to_numpy()), "r_eff_um": f(m.r_eff_um.to_numpy()),
@@ -349,20 +462,47 @@ def cmd_compare(a):
     ex_ids = [c["extract_id"] for c in p["chunks"]]
     A = records(a.archive_extract, train, grid)
     E = records(a.extract, ex_ids, grid)
+    n_arch_all = len(A)
+    A = A[A.cell.isin(set(E.cell))].reset_index(drop=True)      # compare where both exist (cells without extras: none planned)
     out.mkdir(parents=True)
     na, ne = A.groupby("cell").size(), E.groupby("cell").size()
     cells = sorted(set(na.index) | set(ne.index))
     wcell = (na / na.sum()).reindex(cells).fillna(0) / (ne / ne.sum()).reindex(cells).replace(0, np.nan)
     E["w"] = E.cell.map(wcell).fillna(0).to_numpy()
     A["w"] = 1.0
+    # position-matched weights: inside each cell, extras reweighted to the archive's occupancy of its 2 x 2 sub-cells
+    # (extras are uniform in the cell, archive starts follow the tracks)
+    def sub_share(T):
+        ns = T.groupby(["cell", "sub"]).size()
+        return ns / ns.index.get_level_values(0).map(T.groupby("cell").size()).to_numpy()
+    sa_, se_ = sub_share(A), sub_share(E)
+    ratio = (sa_.reindex(se_.index).fillna(0) / se_).to_dict()
+    E["wp"] = E.w * np.array([ratio.get((c, b), 0.0) for c, b in zip(E.cell, E["sub"])])
+    # archive uncertainty from a bootstrap over whole GENERATOR EVENTS (electrons of one muon / Heed cluster are correlated)
+    rng = np.random.default_rng(a.seed)
+    evs = A.event.to_numpy(); ue, inv = np.unique(evs, return_inverse=True)
     glob_rows = []
     for k in ["zero", "multi"] + FEAT_CONT:
         xa, xe = A[k].to_numpy(float), E[k].to_numpy(float)
         ma, sa, nea = wmean_se(xa, A.w.to_numpy())
-        me, se_, nee = wmean_se(xe, E.w.to_numpy())
-        pull = (me - ma) / np.hypot(sa, se_) if None not in (ma, me) and np.hypot(sa, se_) > 0 else None
-        glob_rows.append({"quantity": k, "archive_mean": ma, "archive_se": sa, "extra_mean_reweighted": me, "extra_se": se_,
-                          "extra_neff": nee, "diff": None if None in (ma, me) else me - ma, "pull": pull})
+        okk = np.isfinite(xa)
+        s_e = np.bincount(inv[okk], weights=xa[okk], minlength=len(ue)); n_e = np.bincount(inv[okk], minlength=len(ue))
+        bs = []
+        for _ in range(a.bootstrap):
+            pick = np.bincount(rng.integers(0, len(ue), len(ue)), minlength=len(ue))
+            bs.append((pick * s_e).sum() / max((pick * n_e).sum(), 1))
+        sa_b = float(np.std(bs)) if bs else None
+        me, se_e, nee = wmean_se(xe, E.w.to_numpy())
+        mp, sp_, nep = wmean_se(xe, E.wp.to_numpy())
+        sab = sa_b if sa_b is not None else sa
+        pull = (me - ma) / np.hypot(sab, se_e) if None not in (ma, me) and np.hypot(sab, se_e) > 0 else None
+        pull_p = (mp - ma) / np.hypot(sab, sp_) if None not in (ma, mp) and np.hypot(sab, sp_) > 0 else None
+        rel = lambda m: None if None in (m, ma) or ma == 0 else (m - ma) / abs(ma)
+        glob_rows.append({"quantity": k, "archive_mean": ma, "archive_se_independent": sa, "archive_se_event_bootstrap": sa_b,
+                          "extra_mean_reweighted": me, "extra_se": se_e, "extra_neff": nee,
+                          "diff": None if None in (ma, me) else me - ma, "rel_diff": rel(me), "pull": pull,
+                          "extra_mean_position_matched": mp, "extra_se_position_matched": sp_,
+                          "rel_diff_position_matched": rel(mp), "pull_position_matched": pull_p})
     # per-cell tests (archive vs extras) and folding tests inside the extras
     crow, rej = [], {}
     for c in cells:
@@ -389,30 +529,37 @@ def cmd_compare(a):
             tests.append({"test": col, "cells_tested": int(len(v)), "fraction_p_below_0.01": float(np.mean(v < 0.01)),
                           "expected_if_identical": 0.01, "median_p": float(np.median(v))})
     thr = {"max_abs_pull": a.max_pull, "max_fraction_p_below_0.01": a.max_reject}
-    bad_g = [g["quantity"] for g in glob_rows if g["pull"] is not None and abs(g["pull"]) > a.max_pull]
+    bad_g = [g["quantity"] for g in glob_rows if g["pull_position_matched"] is not None and abs(g["pull_position_matched"]) > a.max_pull]
     bad_t = [t["test"] for t in tests if t["fraction_p_below_0.01"] > a.max_reject]
     verdict = "CONSISTENT" if not bad_g and not bad_t else "DIFFERENT"
     rep = {"tool": VERSION + " compare", "verdict": verdict, "thresholds": thr, "global_outside": bad_g, "tests_outside": bad_t,
            "plan": str(plan_dir), "extra_extract": str(Path(a.extract).resolve()),
            "archive_extract": str(Path(a.archive_extract).resolve()), "lut": str(lut),
-           "archive_records": int(len(A)), "extra_records": int(len(E)), "cells": len(cells),
+           "archive_records": int(len(A)), "archive_records_in_cells_without_extras": int(n_arch_all - len(A)),
+           "extra_records": int(len(E)), "cells": len(cells), "bootstrap_events": a.bootstrap,
            "global": glob_rows, "per_cell_tests": tests,
            "notes": ["archive = training events of the plan's LUT only (held-out events not read)",
                      "extra means reweighted to the archive's occupancy of the folded cells",
                      "KS p-values asymptotic; A is nearly discrete (+-1) and is compared by its mean only",
-                     "per-cell p < 0.01 happens in 1 % of cells for identical distributions"]}
+                     "per-cell p < 0.01 happens in 1 % of cells for identical distributions",
+                     "the verdict uses the position-matched pulls with the event-bootstrap archive uncertainty; it is a "
+                     "diagnostic, not a gate and not a proof of equivalence",
+                     "per-cell KS tests compare extras (uniform in the cell) with archive starts as they come: a "
+                     "position dependence inside a cell can reject them even if both follow the same physics"]}
     (out / "compare.json").write_text(json.dumps(rep, indent=1, allow_nan=False, default=lambda x: None) + "\n")
     L = [f"# Extra electrons vs archive records: {verdict}", "",
          f"archive (training events of {lut.name}): {len(A)} records; extras: {len(E)} records; {len(cells)} folded cells", "",
-         "| quantity | archive | extras (reweighted) | difference | pull |", "|---|---|---|---|---|"]
+         "| quantity | archive (± event bootstrap) | extras, cell-reweighted | rel. diff | pull | extras, position-matched | rel. diff | pull |",
+         "|---|---|---|---|---|---|---|---|"]
     fm = lambda x, f=".4g": "n/a" if x is None else format(x, f)
     for g in glob_rows:
-        L.append(f"| {g['quantity']} | {fm(g['archive_mean'])} ± {fm(g['archive_se'], '.2g')} | {fm(g['extra_mean_reweighted'])} ± "
-                 f"{fm(g['extra_se'], '.2g')} | {fm(g['diff'])} | {fm(g['pull'], '.2f')} |")
+        L.append(f"| {g['quantity']} | {fm(g['archive_mean'])} ± {fm(g['archive_se_event_bootstrap'], '.2g')} | "
+                 f"{fm(g['extra_mean_reweighted'])} | {fm(g['rel_diff'], '+.2%')} | {fm(g['pull'], '.2f')} | "
+                 f"{fm(g['extra_mean_position_matched'])} | {fm(g['rel_diff_position_matched'], '+.2%')} | {fm(g['pull_position_matched'], '.2f')} |")
     L += ["", "| per-cell test | cells | fraction p < 0.01 (1 % if identical) | median p |", "|---|---|---|---|"]
     for t in tests:
         L.append(f"| {t['test']} | {t['cells_tested']} | {t['fraction_p_below_0.01']:.3f} | {t['median_p']:.2f} |")
-    L += ["", f"Thresholds (review aid): |pull| <= {a.max_pull}, fraction p < 0.01 <= {a.max_reject}. "
+    L += ["", f"Thresholds (review aid, not a gate): position-matched |pull| <= {a.max_pull}, fraction p < 0.01 <= {a.max_reject}. "
           f"Outside: {bad_g + bad_t if bad_g + bad_t else 'none'}."]
     (out / "compare.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))
@@ -428,14 +575,17 @@ def main():
     p.add_argument("--seed", type=int, default=20261129)
     r = sp.add_parser("repair")
     r.add_argument("plan"); r.add_argument("--dry-run", action="store_true"); r.add_argument("--allow-other", action="store_true")
+    rc = sp.add_parser("recount")
+    rc.add_argument("plan")
     c = sp.add_parser("check")
     c.add_argument("plan"); c.add_argument("extract"); c.add_argument("report")
     m = sp.add_parser("compare")
     m.add_argument("plan"); m.add_argument("extract"); m.add_argument("archive_extract"); m.add_argument("out")
     m.add_argument("--min-per-cell", type=int, default=20); m.add_argument("--max-pull", type=float, default=4.0)
-    m.add_argument("--max-reject", type=float, default=0.03)
+    m.add_argument("--max-reject", type=float, default=0.03); m.add_argument("--bootstrap", type=int, default=200)
+    m.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
-    {"plan": cmd_plan, "repair": cmd_repair, "check": cmd_check, "compare": cmd_compare}[a.cmd](a)
+    {"plan": cmd_plan, "repair": cmd_repair, "recount": cmd_recount, "check": cmd_check, "compare": cmd_compare}[a.cmd](a)
 
 
 if __name__ == "__main__":

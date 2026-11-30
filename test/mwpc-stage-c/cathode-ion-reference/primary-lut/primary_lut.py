@@ -1171,6 +1171,45 @@ def cmd_strips(a):
           .to_string(index=False, float_format=lambda x: f"{x:.4g}"))
 
 
+def cmd_same_split(a):
+    """LUT1 vs LUT2 comparability: identical train / holdout lists and split, identical ionisation model (array content
+    and meta), identical grid; reports what differs in the avalanche records (sources, records per cell)."""
+    A, B = Path(a.lut1), Path(a.lut2)
+    ja, jb = json.loads((A / "lut.json").read_text()), json.loads((B / "lut.json").read_text())
+    probs = []
+    for f in ("train_events.txt", "holdout_events.txt"):
+        if (A / f).read_text() != (B / f).read_text():
+            probs.append(f"{f} differs")
+    for k in ("split", "grid", "max_start_wire", "inputs_sha256"):
+        if ja.get(k) != jb.get(k):
+            probs.append(f"lut.json {k} differs")
+    ia, ib = ja.get("ionization"), jb.get("ionization")
+    if (ia is None) != (ib is None):
+        probs.append("ionisation model present in only one LUT")
+    elif ia is not None:
+        za, zb = np.load(A / "ionization.npz"), np.load(B / "ionization.npz")
+        if set(za.files) != set(zb.files) or any(not np.array_equal(za[k], zb[k]) for k in za.files):
+            probs.append("ionization.npz content differs")
+        if ia != ib:
+            probs.append("ionisation meta in lut.json differs")
+    ca, cb = pd.read_csv(A / "coverage.csv"), pd.read_csv(B / "coverage.csv")
+    rep = {"pass": not probs, "lut1": str(A.resolve()), "lut2": str(B.resolve()), "problems": probs,
+           "records": [ja["records"], jb["records"]], "records_extra": [ja.get("records_extra", 0), jb.get("records_extra", 0)],
+           "own_records_per_cell_median": [float(ca.own_records.median()), float(cb.own_records.median())],
+           "own_records_per_cell_min": [int(ca.own_records.min()), int(cb.own_records.min())],
+           "pooled_cells": [int((ca.pool_radius > 0).sum()), int((cb.pool_radius > 0).sum())],
+           "note": "LUT2 changes the training POSITION distribution inside cells (extras are uniform in each cell), not only "
+                   "the number of records; validate with the same events, seeds, replicas and settings as LUT1"}
+    jwrite(Path(a.report), rep)
+    for x in probs:
+        print("  DIFFERS:", x)
+    print(("PASS" if not probs else "FAIL") + f" same-split: records {rep['records'][0]} -> {rep['records'][1]} "
+          f"(extra {rep['records_extra'][1]}); own records per cell median {rep['own_records_per_cell_median'][0]:.0f} -> "
+          f"{rep['own_records_per_cell_median'][1]:.0f}, min {rep['own_records_per_cell_min'][0]} -> {rep['own_records_per_cell_min'][1]}")
+    if probs:
+        sys.exit(1)
+
+
 def main():
     here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1206,10 +1245,12 @@ def main():
     bn.add_argument("--k2a-repeat", type=int, default=5); bn.add_argument("--seed", type=int, default=1)
     bn.add_argument("--spread", default="empirical", choices=["empirical", "point"])
     bn.add_argument("--s0-outcomes", nargs="*", default=[]); bn.add_argument("--frame-tol-mm", type=float, default=0.25)
+    ss = sp.add_parser("same-split")
+    ss.add_argument("lut1"); ss.add_argument("lut2"); ss.add_argument("report")
     s = sp.add_parser("strips")
     s.add_argument("true"); s.add_argument("gen"); s.add_argument("report")
     a = ap.parse_args()
-    {"build": cmd_build, "generate": cmd_generate, "validate": cmd_validate, "strips": cmd_strips, "bench": cmd_bench,
+    {"build": cmd_build, "generate": cmd_generate, "validate": cmd_validate, "strips": cmd_strips, "same-split": cmd_same_split, "bench": cmd_bench,
      "ionization": cmd_ionization, "validate-fast": cmd_validate_fast}[a.cmd](a)
 
 

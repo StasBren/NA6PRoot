@@ -331,9 +331,19 @@ grep -q "PASS all" L_run1.log || die "L run did not finish all chunks"
 XE run "$PLANX" 2 > L_run2.log 2>&1 && grep -q "already DONE" L_run2.log || die "L rerun of a finished plan"
 XE status "$PLANX" > L_status.log 2>&1 || die "L status"
 C1="$(ls -d "$PLANX"/chunks/c* | sed -n 2p)"; rm "$C1/DONE"; cp "$C1/seeds.csv" L_seeds_backup.csv; sed -i '1s/.*/bad,header/' "$C1/seeds.csv"
+if XE run "$PLANX" 2 > L_run3a.log 2>&1 || ! grep -q "changed since planning" L_run3a.log; then die "L seed file changed after planning not refused"; fi
+cp "$PLANX/plan.json" L_plan_backup.json
+python3 - "$PLANX" "$C1" <<'PYG'
+import hashlib, json, os, sys
+plan, c1 = sys.argv[1], sys.argv[2]; p = json.load(open(f"{plan}/plan.json"))
+for c in p["chunks"]:
+    if os.path.realpath(f"{plan}/{c['dir']}") == os.path.realpath(c1):
+        c["seeds_sha256"] = hashlib.sha256(open(f"{c1}/seeds.csv", "rb").read()).hexdigest()
+json.dump(p, open(f"{plan}/plan.json", "w"), indent=1)
+PYG
 if XE run "$PLANX" 2 > L_run3.log 2>&1; then die "L failing chunk not reported"; fi
 ls -d "$C1"/failed_* > /dev/null 2>&1 && [[ ! -e "$C1/DONE" ]] || die "L failed attempt not kept / DONE written"
-cp L_seeds_backup.csv "$C1/seeds.csv"
+cp L_seeds_backup.csv "$C1/seeds.csv"; cp L_plan_backup.json "$PLANX/plan.json"
 XE run "$PLANX" 2 > L_run4.log 2>&1 && grep -q "PASS all" L_run4.log || die "L resume after a fixed chunk ($(tail -2 L_run4.log))"
 # no planned start inside the 30 um anode
 python3 - "$PLANX" <<'PYG' || die "L plan places an electron inside the anode"
@@ -355,6 +365,33 @@ XE repair "$PLANX" --allow-other > L_rep2.log 2>&1 || die "L repair ($(tail -2 L
 XE run "$PLANX" 2 > L_run5.log 2>&1 && grep -q "PASS all" L_run5.log || die "L run after repair ($(tail -2 L_run5.log))"
 python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["electrons"] == int(sys.argv[2]) - 1, (p["electrons"], sys.argv[2])' "$PLANX/plan.json" "$NE0" \
   || die "L plan electrons after repair"
+ls "$PLANX"/repair_mapping_*.csv > /dev/null 2>&1 && [[ ! -e "$PLANX/repair.pending.json" ]] || die "L repair mapping / journal"
+python3 - "$PLANX" <<'PYG' || die "L repair mapping / recount content"
+import glob, json, sys, pandas as pd
+plan = sys.argv[1]; p = json.load(open(f"{plan}/plan.json")); m = pd.read_csv(glob.glob(f"{plan}/repair_mapping_*.csv")[0])
+assert (m.new_seed_index == -1).sum() == 1 and "cells_below_target" in p
+c0 = next(c for c in p["chunks"] if c["dir"] == "chunks/c0000")
+r = m[m.new_seed_index >= 0]; assert (r.new_garfield_seed == 1 + (c0["heed_seed"] + 104729 * (r.new_seed_index + 1)) % 2000000000).all()
+cells = pd.read_csv(f"{plan}/cells.csv"); assert cells.extra.sum() == p["electrons"], (cells.extra.sum(), p["electrons"])
+PYG
+XE recount "$PLANX" > L_recount.log 2>&1 && grep -q "PASS recount" L_recount.log || die "L recount ($(tail -2 L_recount.log))"
+echo '{}' > "$PLANX/repair.pending.json"
+if XE run "$PLANX" 2 > L_run6.log 2>&1; then die "L run with an unresolved repair journal"; fi
+rm "$PLANX/repair.pending.json"
+# read-only anode scan of the (stub) archive: none in the real stub archives; an injected one is found
+python3 "$HERE/anode_scan.py" pf L_anode.json > L_anode.log 2>&1 || die "L anode scan ($(tail -2 L_anode.log))"
+python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["slots_scanned"] >= 5 and j["slots_with_unsuccessful"] == 0, j' L_anode.json \
+  || die "L anode scan content"
+cp -r arch arch_anode; cp -r pf pf_anode
+sed -i "s#\"archive\": \"$W/arch\"#\"archive\": \"$W/arch_anode\"#" pf_anode/inventory/inventory_check.json
+python3 - arch_anode/muon_0002/m_seed.csv <<'PYG'
+import pandas as pd, sys
+d = pd.read_csv(sys.argv[1], dtype=str); d.loc[d.primary_index == "0", ["seed_u_mm", "seed_v_mm", "successful"]] = ["3.004", "0.003", "0"]
+d.to_csv(sys.argv[1], index=False)
+PYG
+python3 "$HERE/anode_scan.py" pf_anode L_anode2.json > L_anode2.log 2>&1 || die "L anode scan 2"
+python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["slots_with_unsuccessful_inside_anode_only"] == 1 and j["affected_slots"][0]["slot"] == "muon_0002", j["affected_slots"]' L_anode2.json \
+  || die "L anode scan: injected start inside the anode not found"
 XS(){ env MWPC_SIGNAL40_OUTPUT="$W/sel" MWPC_PRIMARY_LUT_BUILD="$B" MWPC_PRIMARY_LUT_OUT="$W/xout" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 bash "$HERE/run_extra_electrons.sh" "$@"; }
 # extraction through the runner + check gate (one record per planned electron at its planned start)
 XS extract "$PLANX" > L_ex.log 2>&1 || die "L extract extra ($(tail -3 L_ex.log))"
@@ -402,8 +439,11 @@ assert jb["split"] == ja["split"] and jb["inputs_sha256"] == ja["inputs_sha256"]
 PYG
 if python3 "$PL" build ex lut_xx --holdout-list holdout.txt --min-records 1 --extra ex > L_build2.log 2>&1; then die "L --extra = archive extraction accepted"; fi
 python3 "$PL" generate lut_x ex oracle_x --events all --oracle > L_or.log || die "L oracle with extra LUT"
+python3 "$PL" same-split lut lut_x L_same.json > L_same.log 2>&1 || die "L same-split ($(tail -2 L_same.log))"
+cp -r lut_x lut_y; echo muon_0009 >> lut_y/holdout_events.txt
+if python3 "$PL" same-split lut lut_y L_same2.json > L_same2.log 2>&1; then die "L same-split accepted a different holdout"; fi
 for f in oracle/*.moments.csv; do cmp -s "$f" "oracle_x/$(basename "$f")" || die "L oracle differs with the extra LUT"; done
-ok "L extra electrons: seeded copy differs from the frozen generator only in marked blocks (tampering refused) and reproduces a frozen run exactly from its own Heed primaries; plan, smoke gate, parallel run, resume, failure kept; runner extraction + check gate (wrong placement / changed output refused), comparison report, build --extra (training only, split and archive records unchanged, oracle unchanged)"
+ok "L extra electrons: seeded copy differs from the frozen generator only in marked blocks (tampering refused) and reproduces a frozen run exactly from its own Heed primaries; plan, smoke gate, parallel run, resume, failure kept; runner extraction + check gate (wrong placement / changed output refused), repair (journal, index/seed mapping, recount), anode scan, comparison report, build --extra (training only, split and archive records unchanged, oracle unchanged)"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"

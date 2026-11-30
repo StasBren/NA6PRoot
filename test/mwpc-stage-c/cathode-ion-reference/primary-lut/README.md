@@ -270,7 +270,16 @@ the position inside a 0.1 x 0.2 mm cell) and to test the folding with full stati
   by Garfield (`successful = 0`), and the frozen archive reader then refuses the whole chunk. `repair` re-plans each such
   chunk without those electrons (old output kept as `out_failed_<stamp>`, original seed files kept, `plan.json` updated,
   `repairs.json` written); `run PLAN JOBS` then re-runs only those chunks. Failures with the start outside the anode are
-  refused (inspect first). New plans no longer place starts within 15.5 µm of the wire axis.
+  refused (inspect first). New plans no longer place starts within 15.5 µm of the wire axis. The repair writes a journal
+  (`repair.pending.json`; `run` / `extract` / `check` refuse while it exists), updates `plan.json` atomically after each
+  chunk, writes the old -> new electron index and Garfield-seed mapping (`repair_mapping_<stamp>.csv`; repaired chunks
+  are a NEW random realisation) and recounts `cells.csv` / the plan's coverage (`cells_below_target`). `recount PLAN`
+  does the mapping and the recount for a plan repaired by the first version. `run` refuses a chunk whose seed or
+  input file no longer matches `plan.json`.
+* **Anode scan** (`anode_scan.py PF OUT.json`, read-only, sealed slots skipped before any file is opened): the frozen
+  generator draws Heed primaries in a wire-free volume, so a Heed start can lie inside an anode; Garfield refuses it
+  and the frozen reader refuses that whole archive. The scan counts, over all non-sealed slot directories, primaries
+  inside the anode and unsuccessful primaries, and lists the affected and the non-usable slots.
 * **Extraction + check gate** (`run_extra_electrons.sh extract PLAN`): refuses unless every chunk is DONE; runs the
   unchanged `primary_lut_extract` (sealed list as always; extra ids are `extra_1000NN`) into `PLAN/extract_<stamp>/events`,
   then `extra_electrons.py check` writes `extra_check.json`: chunk outputs intact (`SHA256SUMS`), seed files unchanged
@@ -281,7 +290,9 @@ the position inside a 0.1 x 0.2 mm cell) and to test the folding with full stati
   multi-wire fraction, main-cloud charge, delay, dw, r_eff, folded C1, S1, A. Global means with the extras reweighted to
   the archive's cell occupancy (pulls), per-cell KS / two-proportion tests (fraction of cells with p < 0.01; 1 % if
   identical) and the folding test inside the extras (the start quadrants of each folded cell). Verdict CONSISTENT /
-  DIFFERENT with the thresholds written into `compare.json`.
+  DIFFERENT with the thresholds written into `compare.json`. Archive uncertainties from a bootstrap over whole generator
+  events; extras also position-matched (reweighted to the archive's 2 x 2 sub-cell occupancy in each cell); relative
+  differences reported. Exploratory: not a gate and not a proof of equivalence.
 * **Build** (`run_primary_lut.sh build EXTRACT ... --extra EXTRA_EXTRACT`): gated on `extra_check.json`. The extra
   records join the training pool only; the split, the held-out events, the archive records and the ionisation model are
   unchanged (`lut.json`: `records_archive`, `records_extra`, `extra.inputs_sha256`; `coverage.csv`: own records per
@@ -297,6 +308,7 @@ bash $X repair "$PLAN" --dry-run && bash $X repair "$PLAN" && bash $X run "$PLAN
 bash $X extract "$PLAN"                # EXTRA_EXTRACT=...  (check gate)
 bash $X compare "$PLAN" "$EXTRA_EXTRACT" "$EXTRACT"            # review compare.md before building
 bash $R build "$EXTRACT" --extra "$EXTRA_EXTRACT"              # LUT2=... (same split as the first LUT)
+python3 $P/primary_lut.py same-split "$LUT" "$LUT2" lut1_vs_lut2.json    # same train/holdout/split/ionisation model
 bash $R oracle "$LUT2" "$EXTRACT"; bash $R validate "$LUT2" "$EXTRACT"; bash $R validate-fast-ion "$LUT2" "$EXTRACT"
 ```
 

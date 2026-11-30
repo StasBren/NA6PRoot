@@ -9,6 +9,8 @@
 #   bash run_extra_electrons.sh status PLAN                 done / failed / running chunks, estimated time left
 #   bash run_extra_electrons.sh repair PLAN [--dry-run]     chunks with a failed start (inside the anode) re-planned
 #                                                           without those electrons; then 'run PLAN JOBS' again
+#   bash run_extra_electrons.sh recount PLAN                cells.csv / coverage and the repair index+seed mapping
+#                                                           from the current placement files (no outputs changed)
 #   bash run_extra_electrons.sh extract PLAN                all chunks DONE -> primary_lut_extract (new dir in PLAN) ->
 #                                                           check gate (extra_check.json): one record per planned
 #                                                           electron at its planned start, outputs intact
@@ -98,6 +100,18 @@ PY
     [[ "$J" =~ ^[0-9]+$ && "$J" -ge 1 ]] || fail "JOBS must be a positive integer"
     [[ -s "$PLAN/plan.json" ]] || fail "no $PLAN/plan.json"; binary_ok
     [[ -s "$PLAN/smoke.json" && "$(jget "$PLAN/smoke.json" pass)" == True ]] || fail "run 'smoke PLAN' first"
+    [[ ! -e "$PLAN/repair.pending.json" ]] || fail "an interrupted repair left $PLAN/repair.pending.json: resolve it first"
+    python3 - "$PLAN" <<'PY' || fail "seed files do not match plan.json (see above)"
+import hashlib, json, os, sys
+plan = sys.argv[1]; p = json.load(open(f"{plan}/plan.json")); bad = []
+h = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()
+for c in p["chunks"]:
+    d = f"{plan}/{c['dir']}"
+    if not os.path.exists(f"{d}/DONE") and (h(f"{d}/seeds.csv") != c["seeds_sha256"] or h(f"{d}/input.csv") != c["input_sha256"]):
+        bad.append(c["dir"])
+if bad:
+    print("seed / input files changed since planning:", bad[:10]); sys.exit(1)
+PY
     exec 9> "$PLAN/run.lock"; flock -n 9 || fail "another run of this plan is active"
     mapfile -t TODO < <(for d in "$PLAN"/chunks/c*; do [[ -e "$d/DONE" ]] || echo "chunks/$(basename "$d")"; done)
     N="$(ls -d "$PLAN"/chunks/c* | wc -l)"
@@ -169,6 +183,10 @@ if walls:
           f"about {eta:.1f} h left with {jobs} jobs")
 PY
     ;;
+  recount)
+    PLAN="$(cd "${2:?usage: recount PLAN}" && pwd)"
+    exec 9> "$PLAN/run.lock"; flock -n 9 || fail "a run of this plan is active"
+    python3 "$HERE/extra_electrons.py" recount "$PLAN" ;;
   repair)
     PLAN="$(cd "${2:?usage: repair PLAN [--dry-run]}" && pwd)"; shift 2
     exec 9> "$PLAN/run.lock"; flock -n 9 || fail "a run of this plan is active"
@@ -180,6 +198,7 @@ PY
     SEALED="$SELECTION/sealed_validation20.csv"; [[ -s "$SEALED" ]] || fail "missing sealed list $SEALED"
     N="$(ls -d "$PLAN"/chunks/c* | wc -l)"; ND="$(ls "$PLAN"/chunks/c*/DONE 2>/dev/null | wc -l)"
     [[ "$N" == "$ND" ]] || fail "$ND of $N chunks DONE: finish the run first"
+    [[ ! -e "$PLAN/repair.pending.json" ]] || fail "an interrupted repair left $PLAN/repair.pending.json: resolve it first"
     D="$PLAN/extract_$(stamp)"; [[ ! -e "$D" ]] || fail "$D exists"; mkdir -p "$D"
     python3 - "$PLAN" > "$D/list.txt" <<'PY' || fail "list"
 import json, sys
@@ -202,5 +221,5 @@ j = json.load(open(sys.argv[1])); assert j["pass"] is True and os.path.realpath(
 PY
     D="$(dirname "$XE")/compare_$(stamp)"
     nice -n 10 python3 "$HERE/extra_electrons.py" compare "$PLAN" "$XE" "$AE" "$D" ;;
-  *) sed -n 2,20p "$0"; exit 2 ;;
+  *) sed -n 2,22p "$0"; exit 2 ;;
 esac
