@@ -58,7 +58,10 @@ def main():
         r = {"slot": d.name, "usable": d.name in usable, "seed_table": f[0].name if f else None}
         if not f:
             rows.append({**r, "primaries": None}); continue
-        s = pd.read_csv(f[0], usecols=["primary_index", "seed_u_mm", "seed_v_mm", "successful"])
+        try:
+            s = pd.read_csv(f[0], usecols=["primary_index", "seed_u_mm", "seed_v_mm", "successful"])
+        except (pd.errors.EmptyDataError, ValueError) as x:     # empty or truncated table (e.g. a failed slot)
+            rows.append({**r, "primaries": None, "seed_table_problem": type(x).__name__ + ": " + str(x)[:120]}); continue
         g = s.groupby("primary_index").agg(u=("seed_u_mm", "first"), v=("seed_v_mm", "first"), ok=("successful", "min"))
         rr = np.hypot(g.u - PITCH_MM * np.rint(g.u / PITCH_MM), g.v)
         inside, bad = rr < R_WIRE_MM, g.ok != 1
@@ -69,6 +72,7 @@ def main():
     have = D[D.primaries.notna()].copy()
     rep = {"tool": "anode_scan.py", "archive": str(root), "selection": str(sel), "pf": str(pf.resolve()),
            "sealed_slots_skipped": len(sealed), "slots_scanned": len(slots), "slots_without_seed_table": int(D.primaries.isna().sum()),
+           "slots_with_unreadable_seed_table": clean(D[D.get("seed_table_problem", pd.Series(dtype=object)).notna()]) if "seed_table_problem" in D else [],
            "primaries": int(have.primaries.sum()), "primaries_inside_anode": int(have.inside_anode.sum()),
            "fraction_primaries_inside_anode": float(have.inside_anode.sum() / max(have.primaries.sum(), 1)),
            "slots_with_unsuccessful": int((have.unsuccessful > 0).sum()),
@@ -85,6 +89,8 @@ def main():
     for r in rep["affected_slots"][:20]:
         print(f"  {r['slot']}: usable={r['usable']} primaries={r['primaries']} unsuccessful={r['unsuccessful']} "
               f"(inside anode {r['unsuccessful_inside']}, outside {r['unsuccessful_outside']})")
+    for r in rep["slots_with_unreadable_seed_table"][:20]:
+        print(f"  unreadable seed table: {r['slot']} usable={r['usable']} {r['seed_table_problem']}")
     for r in rep["not_usable_slots"][:20]:
         print(f"  not usable: {r['slot']} seed_table={r['seed_table']} primaries={r.get('primaries')} unsuccessful={r.get('unsuccessful')}")
     print(f"REPORT={out}")
