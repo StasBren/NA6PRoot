@@ -7,6 +7,11 @@
 #   bash run_extra_electrons.sh smoke PLAN                  5 electrons: wall time, max memory, disk per electron, records
 #   bash run_extra_electrons.sh run PLAN JOBS               every chunk not yet DONE, JOBS in parallel, nice 10; resumable
 #   bash run_extra_electrons.sh status PLAN                 done / failed / running chunks, estimated time left
+#   bash run_extra_electrons.sh extract PLAN                all chunks DONE -> primary_lut_extract (new dir in PLAN) ->
+#                                                           check gate (extra_check.json): one record per planned
+#                                                           electron at its planned start, outputs intact
+#   bash run_extra_electrons.sh compare PLAN EXTRA_EXTRACT ARCHIVE_EXTRACT   extras vs the plan LUT's archive training
+#                                                           records, per folded cell + folding test (review report)
 # Environment: MWPC_PRIMARY_LUT_BUILD (build dir, default ./build), MWPC_PRIMARY_LUT_OUT (output root),
 #   MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 (stub test only)
 set -Eeuo pipefail
@@ -162,5 +167,34 @@ if walls:
           f"about {eta:.1f} h left with {jobs} jobs")
 PY
     ;;
-  *) sed -n 2,13p "$0"; exit 2 ;;
+  extract)
+    PLAN="$(cd "${2:?usage: extract PLAN}" && pwd)"; [[ -s "$PLAN/plan.json" ]] || fail "no $PLAN/plan.json"
+    [[ -x "$BUILD/primary_lut_extract" ]] || fail "no $BUILD/primary_lut_extract: run 'bash run_primary_lut.sh prepare' first"
+    SELECTION="${MWPC_SIGNAL40_OUTPUT:-$HOME/NA6PRoot-signal40-2100/test_runs/mwpc_stage_c/phase_space_2100_signal40_v1}"
+    SEALED="$SELECTION/sealed_validation20.csv"; [[ -s "$SEALED" ]] || fail "missing sealed list $SEALED"
+    N="$(ls -d "$PLAN"/chunks/c* | wc -l)"; ND="$(ls "$PLAN"/chunks/c*/DONE 2>/dev/null | wc -l)"
+    [[ "$N" == "$ND" ]] || fail "$ND of $N chunks DONE: finish the run first"
+    D="$PLAN/extract_$(stamp)"; [[ ! -e "$D" ]] || fail "$D exists"; mkdir -p "$D"
+    python3 - "$PLAN" > "$D/list.txt" <<'PY' || fail "list"
+import json, sys
+p = json.load(open(f"{sys.argv[1]}/plan.json"))
+for c in p["chunks"]:
+    print(c["extract_id"], f"{sys.argv[1]}/{c['dir']}/out/ion_births.root")
+PY
+    { echo "commit $(git -C "$HERE" rev-parse HEAD)"; echo "date_utc $(stamp)"; sha256sum "$PLAN/plan.json" "$SEALED"; } > "$D/provenance.txt"
+    set +e; nice -n 10 "$BUILD/primary_lut_extract" --batch "$D/list.txt" "$D/events" --sealed "$SEALED" > "$D/extract.log" 2>&1
+    rc=$?; set -e; tail -2 "$D/extract.log"
+    [[ $rc == 0 ]] || fail "extractor exit $rc (see $D/extract.log); EXTRA_EXTRACT not set"
+    python3 "$HERE/extra_electrons.py" check "$PLAN" "$D/events" "$D/extra_check.json" \
+      || fail "check (details in $D/extra_check.json); EXTRA_EXTRACT not set"
+    echo "EXTRA_EXTRACT=$D/events" ;;
+  compare)
+    PLAN="$(cd "${2:?usage: compare PLAN EXTRA_EXTRACT ARCHIVE_EXTRACT}" && pwd)"; XE="$(cd "${3:?}" && pwd)"; AE="$(cd "${4:?}" && pwd)"
+    python3 - "$(dirname "$XE")/extra_check.json" "$XE" <<'PY' || fail "check gate of $XE not passed (run 'extract PLAN')"
+import json, os, sys
+j = json.load(open(sys.argv[1])); assert j["pass"] is True and os.path.realpath(j["extract"]) == os.path.realpath(sys.argv[2])
+PY
+    D="$(dirname "$XE")/compare_$(stamp)"
+    nice -n 10 python3 "$HERE/extra_electrons.py" compare "$PLAN" "$XE" "$AE" "$D" ;;
+  *) sed -n 2,18p "$0"; exit 2 ;;
 esac

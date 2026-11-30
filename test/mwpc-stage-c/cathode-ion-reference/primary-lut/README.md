@@ -50,7 +50,7 @@ reaches two wires gives a record with two clouds.
 | `primary_lut.py validate-fast` | complete fast chain vs held-out archives, through the unchanged K2A; domain charge fractions. `--no-k2a`: ion-cloud level only |
 | `primary_lut.py bench` | wall time per muon of the three chains (below), paired ratios, plot |
 | `primary_lut.py strips` | strip observables from `k2a_strip_eval` outputs |
-| `extra_electrons.py`, `run_extra_electrons.sh` | extra single-electron Garfield++ runs (plan, smoke, parallel run, status) |
+| `extra_electrons.py`, `run_extra_electrons.sh` | extra single-electron Garfield++ runs (plan, smoke, parallel run, status, extraction + check gate, comparison with the archive) |
 | `check_seeded_generator_diff.py` | the seeded generator copy differs from the frozen one only in marked blocks |
 | `stage0_check.py` | read-only input check before stage 1 (run by `init`; also standalone with S0 and kernel reports) |
 | `identity_check.py` | gate 1: extraction complete and byte-identical to the preflight moments (no silent exclusions) |
@@ -266,15 +266,33 @@ the position inside a 0.1 x 0.2 mm cell) and to test the folding with full stati
   points) gates `run`; `run PLAN JOBS` checks memory (1.3 x measured per job), disk (1.5 x) and CPUs, runs chunks with
   `nice 10`, is resumable (only chunks without DONE), keeps failed attempts, refuses a stale or uncommitted binary.
 
+* **Extraction + check gate** (`run_extra_electrons.sh extract PLAN`): refuses unless every chunk is DONE; runs the
+  unchanged `primary_lut_extract` (sealed list as always; extra ids are `extra_1000NN`) into `PLAN/extract_<stamp>/events`,
+  then `extra_electrons.py check` writes `extra_check.json`: chunk outputs intact (`SHA256SUMS`), seed files unchanged
+  since planning, every chunk extracted from its own archive, one record per planned electron with start
+  (u0, v0) = placement (1e-9 mm), w0 = t0 = 0, start wire 0. `EXTRA_EXTRACT=` is printed only if it passes.
+* **Comparison** (`run_extra_electrons.sh compare PLAN EXTRA_EXTRACT ARCHIVE_EXTRACT`, review report, not a gate):
+  extras vs the archive TRAINING records of the plan's LUT (held-out events are not read), per folded cell: survival,
+  multi-wire fraction, main-cloud charge, delay, dw, r_eff, folded C1, S1, A. Global means with the extras reweighted to
+  the archive's cell occupancy (pulls), per-cell KS / two-proportion tests (fraction of cells with p < 0.01; 1 % if
+  identical) and the folding test inside the extras (the start quadrants of each folded cell). Verdict CONSISTENT /
+  DIFFERENT with the thresholds written into `compare.json`.
+* **Build** (`run_primary_lut.sh build EXTRACT ... --extra EXTRA_EXTRACT`): gated on `extra_check.json`. The extra
+  records join the training pool only; the split, the held-out events, the archive records and the ionisation model are
+  unchanged (`lut.json`: `records_archive`, `records_extra`, `extra.inputs_sha256`; `coverage.csv`: own records per
+  cell from each source). Then the usual oracle gate and validations on the archive's held-out events.
+
 ```bash
 X=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_extra_electrons.sh
+R=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_primary_lut.sh
 bash $X plan "$LUT" 1000 1000          # PLAN=...  (186k electrons for the folded 2100 V LUT)
 bash $X smoke "$PLAN"
 bash $X run "$PLAN" 16                 # resumable; status: bash $X status "$PLAN"
+bash $X extract "$PLAN"                # EXTRA_EXTRACT=...  (check gate)
+bash $X compare "$PLAN" "$EXTRA_EXTRACT" "$EXTRACT"            # review compare.md before building
+bash $R build "$EXTRACT" --extra "$EXTRA_EXTRACT"              # LUT2=... (same split as the first LUT)
+bash $R oracle "$LUT2" "$EXTRACT"; bash $R validate "$LUT2" "$EXTRACT"; bash $R validate-fast-ion "$LUT2" "$EXTRACT"
 ```
-
-Not yet done (next): extraction of the chunk archives, record-by-record check against the plan, comparison with the
-archive records cell by cell, and building the LUT with the extra records (the held-out muons stay the archive's).
 
 ## Open physics questions
 

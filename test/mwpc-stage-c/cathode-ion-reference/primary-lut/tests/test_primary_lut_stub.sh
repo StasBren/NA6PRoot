@@ -16,7 +16,7 @@
 # H  ionisation report (archive vs historical calibration, lambda vs beta*gamma, displacements)
 # I  validate-fast: complete fast chain vs held-out archives incl. K2A domain charge fractions
 # K  stage-1 wrapper (run_stage1_lut_only.sh) and runner gates: fail-fast, identity completeness, no K2A
-# L  extra electrons (seeded generator copy, plan, smoke, run, resume, failure, extraction)
+# L  extra electrons (seeded generator copy, plan, smoke, run, resume, failure, extraction + check, compare, build --extra)
 # J  ionisation model statistical test (test_ionization_synthetic.py)
 # F  python synthetic test (test_primary_lut_synthetic.py)
 set -Eeuo pipefail
@@ -335,14 +335,11 @@ if XE run "$PLANX" 2 > L_run3.log 2>&1; then die "L failing chunk not reported";
 ls -d "$C1"/failed_* > /dev/null 2>&1 && [[ ! -e "$C1/DONE" ]] || die "L failed attempt not kept / DONE written"
 cp L_seeds_backup.csv "$C1/seeds.csv"
 XE run "$PLANX" 2 > L_run4.log 2>&1 && grep -q "PASS all" L_run4.log || die "L resume after a fixed chunk ($(tail -2 L_run4.log))"
-python3 - "$PLANX" > L_list.txt <<'PYG'
-import json, sys
-p = json.load(open(f"{sys.argv[1]}/plan.json"))
-for c in p["chunks"]:
-    print(c["extract_id"], f"{sys.argv[1]}/{c['dir']}/out/ion_births.root")
-PYG
-"$B/primary_lut_extract" --batch L_list.txt L_ex --sealed sealed.csv > L_ex.log 2>&1 || die "L extract extra ($(tail -2 L_ex.log))"
-python3 - "$PLANX" "$W/L_ex" <<'PYG' || die "L extra records vs plan"
+XS(){ env MWPC_SIGNAL40_OUTPUT="$W/sel" MWPC_PRIMARY_LUT_BUILD="$B" MWPC_PRIMARY_LUT_OUT="$W/xout" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 bash "$HERE/run_extra_electrons.sh" "$@"; }
+# extraction through the runner + check gate (one record per planned electron at its planned start)
+XS extract "$PLANX" > L_ex.log 2>&1 || die "L extract extra ($(tail -3 L_ex.log))"
+LEX="$(sed -n 's/^EXTRA_EXTRACT=//p' L_ex.log)"; [[ -d "$LEX" ]] || die "L no EXTRA_EXTRACT"
+python3 - "$PLANX" "$LEX" <<'PYG' || die "L extra records vs plan"
 import json, sys, numpy as np, pandas as pd
 plan, ex = sys.argv[1], sys.argv[2]
 p = json.load(open(f"{plan}/plan.json")); n = 0
@@ -353,8 +350,40 @@ for c in p["chunks"]:
     assert np.allclose(r.u0_mm, q.u_mm, atol=1e-9, rtol=0) and np.allclose(r.v0_mm, q.v_mm, atol=1e-9, rtol=0)
     n += len(r)
 assert n == p["electrons"], (n, p["electrons"])
+j = json.load(open(f"{ex}/../extra_check.json")); assert j["pass"] is True and j["records"] == n, j
 PYG
-ok "L extra electrons: seeded copy differs from the frozen generator only in marked blocks (tampering refused) and reproduces a frozen run exactly from its own Heed primaries; plan, smoke gate, parallel run, resume, failure kept, every planned electron extracted on wire 0 at its start point"
+# the check refuses a placement that does not match the records, and an output changed after the run
+cp -r "$PLANX" L_plan_bad; python3 - L_plan_bad <<'PYG'
+import pandas as pd, sys
+f = f"{sys.argv[1]}/chunks/c0000/placement.csv"; q = pd.read_csv(f); q.loc[0, "u_mm"] += 0.01; q.to_csv(f, index=False)
+PYG
+if python3 "$HERE/extra_electrons.py" check L_plan_bad "$LEX" L_bad_check.json > L_bad.log 2>&1; then die "L wrong placement accepted"; fi
+cp -r "$PLANX" L_plan_bad2; echo x >> L_plan_bad2/chunks/c0000/out/physics.log
+if python3 "$HERE/extra_electrons.py" check L_plan_bad2 "$LEX" L_bad_check2.json > L_bad2.log 2>&1; then die "L changed output accepted"; fi
+# comparison with the plan LUT's archive training records (runs; verdict written)
+XS compare "$PLANX" "$LEX" "$W/ex" > L_cmp.log 2>&1 || die "L compare ($(tail -3 L_cmp.log))"
+CMP="$(sed -n 's/^COMPARE=//p' L_cmp.log)"
+python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); assert j["verdict"] in ("CONSISTENT","DIFFERENT") and j["extra_records"] > 0 and j["archive_records"] > 0' \
+  "$CMP/compare.json" || die "L compare report"
+# build with the extra records: they join training only; split, holdout and archive records unchanged; oracle unchanged
+python3 "$PL" build ex lut_x --holdout-list holdout.txt --min-records 1 --extra "$LEX" > L_build.log 2>&1 || die "L build --extra ($(tail -2 L_build.log))"
+python3 - lut lut_x "$LEX" <<'PYG' || die "L build --extra content"
+import json, sys, numpy as np
+from pathlib import Path
+a, b, ex = (Path(x) for x in sys.argv[1:])
+ja, jb = json.loads((a / "lut.json").read_text()), json.loads((b / "lut.json").read_text())
+nx = sum(1 for f in ex.glob("extra_*.primaries.csv") for _ in [0])
+assert jb["records_archive"] == ja["records"], (jb["records_archive"], ja["records"])
+assert jb["records_extra"] > 0 and jb["records"] == ja["records"] + jb["records_extra"]
+assert (a / "holdout_events.txt").read_text() == (b / "holdout_events.txt").read_text()
+assert (a / "train_events.txt").read_text() == (b / "train_events.txt").read_text()
+assert len((b / "extra_events.txt").read_text().split()) == nx == jb["extra"]["events"]
+assert jb["split"] == ja["split"] and jb["inputs_sha256"] == ja["inputs_sha256"]
+PYG
+if python3 "$PL" build ex lut_xx --holdout-list holdout.txt --min-records 1 --extra ex > L_build2.log 2>&1; then die "L --extra = archive extraction accepted"; fi
+python3 "$PL" generate lut_x ex oracle_x --events all --oracle > L_or.log || die "L oracle with extra LUT"
+for f in oracle/*.moments.csv; do cmp -s "$f" "oracle_x/$(basename "$f")" || die "L oracle differs with the extra LUT"; done
+ok "L extra electrons: seeded copy differs from the frozen generator only in marked blocks (tampering refused) and reproduces a frozen run exactly from its own Heed primaries; plan, smoke gate, parallel run, resume, failure kept; runner extraction + check gate (wrong placement / changed output refused), comparison report, build --extra (training only, split and archive records unchanged, oracle unchanged)"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"

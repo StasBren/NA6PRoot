@@ -9,7 +9,8 @@
 #   bash run_primary_lut.sh extract PF                      PF = K2A preflight dir (inventory/events_nonsealed.txt)
 #   bash run_primary_lut.sh identity PF EXTRACT             gate 1 (identity_check.py): every inventory event extracted,
 #                                                           exactly one preflight moments file each, byte-identical
-#   bash run_primary_lut.sh build EXTRACT [build options]   LUT (default: 20 % hashed holdout, folded 15 x 15 grid)
+#   bash run_primary_lut.sh build EXTRACT [build options]   LUT (default: 20 % hashed holdout, folded 15 x 15 grid);
+#                                                           --extra EXTRA_EXTRACT adds the checked extra records
 #   bash run_primary_lut.sh oracle LUT EXTRACT              gate 2: --oracle reproduces EVERY extracted event (LUT.oracle.json)
 # Every step after build needs gate 1 of its EXTRACT; every step after oracle needs gate 2 of its LUT and EXTRACT.
 #   bash run_primary_lut.sh validate LUT EXTRACT [REPLICAS] held-out events: generate (default 5 replicas) + validate
@@ -102,7 +103,16 @@ case "${1:-}" in
     python3 "$HERE/identity_check.py" "$PF" "$E" "$SEALED" "$G" || fail "identity (details in $G)"
     echo "IDENTITY=$G" ;;
   build)
-    E="$(absdir "${2:?usage: build EXTRACT [options]}")"; shift 2; identity_gate "$E"; D="$(newdir lut)"
+    E="$(absdir "${2:?usage: build EXTRACT [options]}")"; shift 2; identity_gate "$E"
+    # --extra EXTRA_EXTRACT: the extra single-electron records must have passed their check gate (run_extra_electrons.sh extract)
+    args=("$@"); for ((i = 0; i < ${#args[@]}; i++)); do
+      if [[ "${args[$i]}" == --extra ]]; then
+        [[ $((i + 1)) -lt ${#args[@]} ]] || fail "--extra needs a directory"
+        X="$(absdir "${args[$((i + 1))]}")"; args[$((i + 1))]="$X"
+        gate "$(dirname "$X")/extra_check.json" extract="$X"
+      fi
+    done
+    set -- ${args[@]+"${args[@]}"}; D="$(newdir lut)"
     python3 "$PL" build "$E" "$D" "$@" | tee "$D.log"; note build "$E" "$@" > "$D.provenance.txt"; echo "LUT=$D" ;;
   oracle)
     LUT="$(absdir "${2:?usage: oracle LUT EXTRACT}")"; E="$(absdir "${3:?usage: oracle LUT EXTRACT}")"; identity_gate "$E"
@@ -191,5 +201,5 @@ PY
     python3 "$PL" bench "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" \
       ${1:+--s0-outcomes "$@"} | tee "$D.log"
     echo "BENCH=$D  (bench.png, bench.json, bench_events.csv)" ;;
-  *) sed -n 2,31p "$0"; exit 2 ;;
+  *) sed -n 2,32p "$0"; exit 2 ;;
 esac

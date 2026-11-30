@@ -8,7 +8,9 @@ The fast chain adds a primary-ionisation model (ionization.py): Poisson clusters
 archives' own Heed cluster rate (per beta*gamma bin), cluster sizes and electron displacements.
 
   build          EXTRACT LUT [--holdout-fraction 0.2 | --holdout-list FILE] [--no-fold] [--du-bin 0.1] [--v-bin 0.2]
-                 [--min-records 20] [--max-start-wire 1]          split by GENERATOR EVENT (source|chunk|event)
+                 [--min-records 20] [--max-start-wire 1] [--extra EXTRA_EXTRACT]   split by GENERATOR EVENT
+                 --extra: records of the dedicated single-electron runs (extra_electrons.py) join the TRAINING pool;
+                 the split, the held-out events and the ionisation model use the archive events only
   generate       LUT EXTRACT OUT [--events holdout|all|FILE] [--seed 1] [--replicas 1] [--oracle]
                  LUT draws for the REAL archived Heed primaries (tests the avalanche LUT alone)
   validate       LUT EXTRACT GEN REPORT                 generated vs true moments of the held-out events
@@ -42,7 +44,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ionization as ION  # noqa: E402
 
-VERSION = "primary-lut v2"
+VERSION = "primary-lut v2.1"
 PITCH_WIRE_MM = 3.0
 MOM_COLS = ["primary", "wire", "t_ns", "t_rms_ns", "N_fC", "r_eff_um", "D_U_mm", "D_V_mm", "C1", "S1", "C2", "S2", "A",
             "min_clearance_um", "base_U", "base_V", "t_raw_rms_ns", "rows"]
@@ -249,7 +251,15 @@ def cmd_build(a):
         die("empty training or holdout set")
     out = new_dir(a.lut)
     grid = Grid(not a.no_fold, a.du_bin, a.v_bin)
-    rows = pd.concat([read_primaries(a.extract, e) for e in train], ignore_index=True)
+    extra = []
+    if a.extra:
+        if Path(a.extra).resolve() == Path(a.extract).resolve():
+            die("--extra must be a separate extraction")
+        extra = event_ids(a.extra)
+        if not all(e.startswith("extra_") for e in extra) or set(extra) & set(ids):
+            die("--extra holds events that are not extra_* records or that are also archive events")
+    rows = pd.concat([read_primaries(a.extract, e) for e in train] + [read_primaries(a.extra, e) for e in extra],
+                     ignore_index=True)
     prim = rows.drop_duplicates(["event", "primary"])
     sel_prim = prim[np.abs(prim.k0) <= a.max_start_wire]
     n_excl = len(prim) - len(sel_prim)
@@ -302,6 +312,9 @@ def cmd_build(a):
     cov["v_lo_mm"] = grid.v_lo + cov.iv * grid.v_bin
     zero = np.bincount(recs.cell, weights=(n_cl == 0), minlength=ncell)
     cov["zero_ion_fraction_own"] = np.where(own > 0, zero / np.maximum(own, 1), np.nan)
+    is_x = recs.event.str.startswith("extra_").to_numpy()
+    cov["own_records_archive"] = np.bincount(recs.cell[~is_x], minlength=ncell)
+    cov["own_records_extra"] = np.bincount(recs.cell[is_x], minlength=ncell)
     cov.to_csv(out / "coverage.csv", index=False)
     # primary-ionisation model of the fast chain, from the TRAINING events' own Heed records
     ion_meta = None
@@ -318,9 +331,15 @@ def cmd_build(a):
             "multi_cloud_records": int((n_cl > 1).sum()), "primaries_excluded_start_wire": int(n_excl),
             "cells": ncell, "cells_empty_own": int((own == 0).sum()), "cells_pooled": int((radius > 0).sum()),
             "max_pool_radius": int(radius.max()), "own_records_median": float(np.median(own)), "ionization": ion_meta,
+            "records_archive": int((~is_x).sum()), "records_extra": int(is_x.sum()),
+            "extra": None if not a.extra else {"extract": str(Path(a.extra).resolve()), "events": len(extra),
+                                                "inputs_sha256": {e: sha256(Path(a.extra) / f"{e}.primaries.csv") for e in extra}},
             "inputs_sha256": {e: sha256(Path(a.extract) / f"{e}.primaries.csv") for e in train}}
     jwrite(out / "lut.json", meta)
-    print(f"PASS build: {len(recs)} records ({meta['zero_ion_records']} without ions, {meta['multi_cloud_records']} "
+    if a.extra:
+        (out / "extra_events.txt").write_text("\n".join(extra) + "\n")
+    print(f"PASS build: {len(recs)} records [{meta['records_archive']} archive + {meta['records_extra']} extra] "
+          f"({meta['zero_ion_records']} without ions, {meta['multi_cloud_records']} "
           f"multi-wire), {len(crec)} clouds from {len(train)} training events; {len(hold)} held out "
           f"({split['groups_holdout']} of {split['groups_total']} generator events); {ncell} cells, median "
           f"{meta['own_records_median']:.0f} own records, {meta['cells_pooled']} pooled (max radius {meta['max_pool_radius']}); "
@@ -1161,7 +1180,7 @@ def main():
     b.add_argument("--holdout-fraction", type=float, default=0.2); b.add_argument("--holdout-list")
     b.add_argument("--no-fold", action="store_true"); b.add_argument("--du-bin", type=float, default=0.1)
     b.add_argument("--v-bin", type=float, default=0.2); b.add_argument("--min-records", type=int, default=20)
-    b.add_argument("--max-start-wire", type=int, default=1)
+    b.add_argument("--max-start-wire", type=int, default=1); b.add_argument("--extra")
     g = sp.add_parser("generate")
     g.add_argument("lut"); g.add_argument("extract"); g.add_argument("out")
     g.add_argument("--events", default="holdout"); g.add_argument("--seed", type=int, default=1)
