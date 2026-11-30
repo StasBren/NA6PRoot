@@ -27,6 +27,17 @@
 #                                                           1 Heed+Garfield++ avalanche+S0, 2 Heed+Garfield++ avalanche+K2A,
 #                                                           3 Poisson clusters+primary LUT+K2A. S0DIR = k2a validation
 #                                                           output(s) holding muons/muon_NNNN/outcome.json (measured S0)
+#   bash run_primary_lut.sh diagnose LUT EXTRACT VFAST      delay decomposition, paired residuals, same-cluster pairs vs
+#                                                           start separation, A_event / S1_event by bin, r_eff tail
+#                                                           (of an existing validate-fast(-ion) output; cheap, no K2A)
+#   bash run_primary_lut.sh tune-k LUT EXTRACT [REPLICAS [K ...]]  choose the draw on TRAINING data only: inner split of
+#                                                           the LUT's training events (generator-event grouped), inner LUT
+#                                                           (same options, outer held-out events excluded), lut_real_heed
+#                                                           for the cell draw and kNN K (default 20 50 100), diagnose each,
+#                                                           pre-declared selection rule (select_k.json); no K2A
+#                                                           (MWPC_TUNE_FRACTION, default 0.2; MWPC_TUNE_SALT, default inner-v1)
+#   bash run_primary_lut.sh validate-knn LUT EXTRACT K [N [REPLICAS]]  held-out events, cell draw and kNN K side by side
+#                                                           (validate-fast --no-k2a, same seeds) + diagnose + table
 # Environment: MWPC_SIGNAL40_OUTPUT (selection dir, sealed_validation20.csv), MWPC_K2A_REFERENCE_RUN / MWPC_K2A_TAG
 #   (validated kernel), MWPC_PRIMARY_LUT_BUILD (build dir), MWPC_PRIMARY_LUT_OUT (output root)
 set -Eeo pipefail
@@ -201,5 +212,51 @@ PY
     python3 "$PL" bench "$LUT" "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" \
       ${1:+--s0-outcomes "$@"} | tee "$D.log"
     echo "BENCH=$D  (bench.png, bench.json, bench_events.csv)" ;;
-  *) sed -n 2,32p "$0"; exit 2 ;;
+  diagnose)
+    LUT="$(absdir "${2:?usage: diagnose LUT EXTRACT VFAST}")"; E="$(absdir "${3:?}")"; V="$(absdir "${4:?}")"
+    oracle_gate "$LUT" "$E"
+    D="$OUT/diagnose_$(stamp)"; [[ ! -e "$D" ]] || fail "$D exists"
+    nice -n 10 python3 "$PL" diagnose "$LUT" "$E" "$V" "$D" > "$D.log" 2>&1 || { tail -5 "$D.log"; fail "diagnose"; }
+    note diagnose "$LUT" "$E" "$V" > "$D.provenance.txt"; cat "$D/diagnose.md"; echo "DIAG=$D" ;;
+  tune-k)
+    LUT="$(absdir "${2:?usage: tune-k LUT EXTRACT [REPLICAS [K ...]]}")"; E="$(absdir "${3:?}")"; R="${4:-3}"
+    shift $(( $# < 4 ? $# : 4 )); KS=("$@"); [[ ${#KS[@]} -gt 0 ]] || KS=(20 50 100)
+    oracle_gate "$LUT" "$E"
+    mapfile -t BO < <(python3 "$PL" build-options "$LUT")
+    for ((i = 0; i < ${#BO[@]}; i++)); do
+      if [[ "${BO[$i]}" == --extra ]]; then gate "$(dirname "${BO[$((i + 1))]}")/extra_check.json" extract="${BO[$((i + 1))]}"; fi
+    done
+    D="$(newdir tune_k)"; mkdir -p "$D"; note tune-k "$LUT" "$E" "$R" "${KS[@]}" > "$D/provenance.txt"
+    python3 "$PL" inner-split "$LUT" "$E" "$D/inner_validation.txt" --fraction "${MWPC_TUNE_FRACTION:-0.2}" \
+      --salt "${MWPC_TUNE_SALT:-inner-v1}" | tee "$D/tune.log"
+    # inner LUT: the LUT's own build options; the inner list held out; the outer held-out events used for nothing
+    python3 "$PL" build "$E" "$D/inner_lut" --holdout-list "$D/inner_validation.txt" --exclude-list "$LUT/holdout_events.txt" \
+      "${BO[@]}" | tee -a "$D/tune.log"
+    for k in cell "${KS[@]}"; do
+      if [[ "$k" == cell ]]; then dr=(--draw cell); else dr=(--draw knn --k "$k"); fi
+      echo "=== draw $k" | tee -a "$D/tune.log"
+      nice -n 10 python3 "$PL" validate-fast "$D/inner_lut" "$E" "$D/vf_$k" --no-k2a --spread none --replicas "$R" "${dr[@]}" \
+        > "$D/vf_$k.log" 2>&1 || { tail -5 "$D/vf_$k.log"; fail "validate-fast draw $k"; }
+      nice -n 10 python3 "$PL" diagnose "$D/inner_lut" "$E" "$D/vf_$k" "$D/diag_$k" > "$D/diag_$k.log" 2>&1 \
+        || { tail -5 "$D/diag_$k.log"; fail "diagnose draw $k"; }
+    done
+    dirs=("$D/diag_cell"); for k in "${KS[@]}"; do dirs+=("$D/diag_$k"); done
+    python3 "$PL" diag-table "$D/select_k.json" "${dirs[@]}" --select | tee -a "$D/tune.log"
+    echo "TUNEK=$D  (select_k.json; diag_*/diagnose.md; inner_lut; vf_*)" ;;
+  validate-knn)
+    LUT="$(absdir "${2:?usage: validate-knn LUT EXTRACT K [N [REPLICAS]]}")"; E="$(absdir "${3:?}")"; K="${4:?K}"; N="${5:-0}"; R="${6:-3}"
+    oracle_gate "$LUT" "$E"
+    D="$(newdir validate_knn)"; mkdir -p "$D"; note validate-knn "$LUT" "$E" "$K" "$N" "$R" > "$D/provenance.txt"
+    for k in cell "$K"; do
+      if [[ "$k" == cell ]]; then dr=(--draw cell); else dr=(--draw knn --k "$k"); fi
+      echo "=== draw $k" | tee -a "$D/validate_knn.log"
+      nice -n 10 python3 "$PL" validate-fast "$LUT" "$E" "$D/vf_$k" --no-k2a --events "$N" --replicas "$R" "${dr[@]}" \
+        > "$D/vf_$k.log" 2>&1 || { tail -5 "$D/vf_$k.log"; fail "validate-fast draw $k"; }
+      grep -A16 "^== lut_real_heed" "$D/vf_$k.log" | tee -a "$D/validate_knn.log"
+      nice -n 10 python3 "$PL" diagnose "$LUT" "$E" "$D/vf_$k" "$D/diag_$k" > "$D/diag_$k.log" 2>&1 \
+        || { tail -5 "$D/diag_$k.log"; fail "diagnose draw $k"; }
+    done
+    python3 "$PL" diag-table "$D/table.json" "$D/diag_cell" "$D/diag_$K" | tee -a "$D/validate_knn.log"
+    echo "VKNN=$D  (table.json; diag_*/diagnose.md; vf_*: validate_fast.json, pairs.csv.gz)" ;;
+  *) sed -n 2,42p "$0"; exit 2 ;;
 esac

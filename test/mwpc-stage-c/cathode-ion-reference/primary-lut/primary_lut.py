@@ -8,18 +8,37 @@ The fast chain adds a primary-ionisation model (ionization.py): Poisson clusters
 archives' own Heed cluster rate (per beta*gamma bin), cluster sizes and electron displacements.
 
   build          EXTRACT LUT [--holdout-fraction 0.2 | --holdout-list FILE] [--no-fold] [--du-bin 0.1] [--v-bin 0.2]
-                 [--min-records 20] [--max-start-wire 1] [--extra EXTRA_EXTRACT]   split by GENERATOR EVENT
+                 [--min-records 20] [--max-start-wire 1] [--extra EXTRA_EXTRACT] [--exclude-list FILE]
+                 split by GENERATOR EVENT; --exclude-list: events used neither for training nor held out (an inner
+                 tuning LUT excludes the outer held-out events this way)
                  --extra: records of the dedicated single-electron runs (extra_electrons.py) join the TRAINING pool;
                  the split, the held-out events and the ionisation model use the archive events only
-  generate       LUT EXTRACT OUT [--events holdout|all|FILE] [--seed 1] [--replicas 1] [--oracle]
+  generate       LUT EXTRACT OUT [--events holdout|all|FILE] [--seed 1] [--replicas 1] [--oracle] [--draw cell|knn --k K]
                  LUT draws for the REAL archived Heed primaries (tests the avalanche LUT alone)
+                 --draw cell (default, unchanged): a record drawn uniformly from the start cell's pool;
+                 --draw knn --k K: uniformly from the K records nearest to the actual start point (LUT frame, across
+                 cell boundaries); every record is a complete joint avalanche outcome either way
   validate       LUT EXTRACT GEN REPORT                 generated vs true moments of the held-out events
   strips         TRUE_EVAL GEN_EVAL REPORT.json          strip observables from k2a_strip_eval outputs
   ionization     LUT EXTRACT REPORT [--historical-json F] [--historical-dir D] [--bootstrap 1000]
                  archive Heed ionisation (train / holdout / momentum bins) vs the historical calibration; electron
                  displacements; clusters spanning cells or wires
-  validate-fast  LUT EXTRACT OUT --k2a-bin BIN --kernel KDIR [--replicas 3] [--events N] [--spread empirical,point]
-                 COMPLETE fast chain (Geant4 segment -> Poisson clusters -> LUT -> unchanged K2A) vs held-out archives
+  validate-fast  LUT EXTRACT OUT --k2a-bin BIN --kernel KDIR [--replicas 3] [--events N] [--spread empirical,point|none]
+                 [--draw cell|knn --k K]
+                 COMPLETE fast chain (Geant4 segment -> Poisson clusters -> LUT -> unchanged K2A) vs held-out archives;
+                 also writes pairs.csv.gz (every same-cluster electron pair: start separation, delay difference, same
+                 wire, same LUT record)
+  inner-split    LUT EXTRACT OUT_LIST [--fraction 0.2] [--salt inner-v1]
+                 a generator-event-grouped validation subset of the LUT's TRAINING events (for choosing draw settings
+                 without the held-out events); build an inner LUT with --holdout-list OUT_LIST --exclude-list
+                 LUT/holdout_events.txt and the LUT's own options (build-options LUT prints them)
+  diagnose       LUT EXTRACT VFAST REPORT [--k-decomp 20] [--bootstrap 500]
+                 decomposition and correlation diagnostics of a validate-fast output (lut_real_heed vs true): delay =
+                 mu(start) + residual on the LUT records; paired per-primary delay residuals; pooled same-cluster delay
+                 differences vs start separation; A_event numerator/denominator and charge-asymmetry correlation by
+                 charge, v, |du|, wire offset, cloud multiplicity; r_eff tail conditional and charge-weighted
+  diag-table     OUT.json DIAG [DIAG ...] [--select]
+                 side-by-side table of diagnose reports; --select applies the pre-declared rule for the draw setting
   bench          LUT EXTRACT OUT --k2a-bin BIN --kernel KDIR [--events 40] [--s0-outcomes DIR ...]
                  speed per muon, three chains (Geant4 excluded): (1) Heed + Garfield++ avalanche + S0, (2) Heed +
                  Garfield++ avalanche + K2A, (3) Poisson clusters + primary LUT + K2A; measured times only
@@ -44,7 +63,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ionization as ION  # noqa: E402
 
-VERSION = "primary-lut v2.1"
+VERSION = "primary-lut v2.2"
 PITCH_WIRE_MM = 3.0
 MOM_COLS = ["primary", "wire", "t_ns", "t_rms_ns", "N_fC", "r_eff_um", "D_U_mm", "D_V_mm", "C1", "S1", "C2", "S2", "A",
             "min_clearance_um", "base_U", "base_V", "t_raw_rms_ns", "rows"]
@@ -246,7 +265,20 @@ def heed_records(extract_dir, ids, batch, strict=True):
 # -------------------------------------------------------------------------------------------------------------- build
 def cmd_build(a):
     ids = event_ids(a.extract)
+    excluded = []
+    if a.exclude_list:
+        excl = set(Path(a.exclude_list).read_text().split())
+        unknown = excl - set(ids)
+        if unknown:
+            die(f"exclude list names events not in the extraction: {sorted(unknown)[:5]}")
+        if a.holdout_list and excl & set(Path(a.holdout_list).read_text().split()):
+            die("an event is both excluded and held out")
+        excluded = sorted(excl)
+        ids = [e for e in ids if e not in excl]
     train, hold, split = make_split(a.extract, ids, a.holdout_fraction, a.holdout_list)
+    if a.exclude_list:
+        split.update({"exclude_list": str(Path(a.exclude_list).resolve()), "excluded_events": len(excluded),
+                      "exclude_list_sha256": sha256(a.exclude_list)})
     if not train or not hold:
         die("empty training or holdout set")
     out = new_dir(a.lut)
@@ -299,8 +331,10 @@ def cmd_build(a):
         radius[c] = r
         pool_idx += sorted(members)
         pool_start.append(len(pool_idx))
+    is_x = recs.event.str.startswith("extra_").to_numpy()
     np.savez_compressed(
         out / "lut.npz", rec_first=first, rec_n=n_cl, rec_cell=recs.cell.to_numpy(), rec_du=recs.du_f.to_numpy(),
+        rec_extra=is_x,
         rec_v=recs.v_f.to_numpy(), rec_n_exact=recs.n_exact.to_numpy(), pool_start=np.array(pool_start),
         pool_idx=np.array(pool_idx, dtype=np.int64), cell_radius=radius, cell_own=own,
         **{"cl_" + k: v for k, v in clouds.items()})
@@ -312,7 +346,6 @@ def cmd_build(a):
     cov["v_lo_mm"] = grid.v_lo + cov.iv * grid.v_bin
     zero = np.bincount(recs.cell, weights=(n_cl == 0), minlength=ncell)
     cov["zero_ion_fraction_own"] = np.where(own > 0, zero / np.maximum(own, 1), np.nan)
-    is_x = recs.event.str.startswith("extra_").to_numpy()
     cov["own_records_archive"] = np.bincount(recs.cell[~is_x], minlength=ncell)
     cov["own_records_extra"] = np.bincount(recs.cell[is_x], minlength=ncell)
     cov.to_csv(out / "coverage.csv", index=False)
@@ -331,6 +364,8 @@ def cmd_build(a):
             "multi_cloud_records": int((n_cl > 1).sum()), "primaries_excluded_start_wire": int(n_excl),
             "cells": ncell, "cells_empty_own": int((own == 0).sum()), "cells_pooled": int((radius > 0).sum()),
             "max_pool_radius": int(radius.max()), "own_records_median": float(np.median(own)), "ionization": ion_meta,
+            "build_options": {"no_fold": bool(a.no_fold), "du_bin": a.du_bin, "v_bin": a.v_bin, "min_records": a.min_records,
+                              "max_start_wire": a.max_start_wire, "extra": str(Path(a.extra).resolve()) if a.extra else None},
             "records_archive": int((~is_x).sum()), "records_extra": int(is_x.sum()),
             "extra": None if not a.extra else {"extract": str(Path(a.extra).resolve()), "events": len(extra),
                                                 "inputs_sha256": {e: sha256(Path(a.extra) / f"{e}.primaries.csv") for e in extra}},
@@ -338,6 +373,8 @@ def cmd_build(a):
     jwrite(out / "lut.json", meta)
     if a.extra:
         (out / "extra_events.txt").write_text("\n".join(extra) + "\n")
+    if excluded:
+        (out / "excluded_events.txt").write_text("\n".join(excluded) + "\n")
     print(f"PASS build: {len(recs)} records [{meta['records_archive']} archive + {meta['records_extra']} extra] "
           f"({meta['zero_ion_records']} without ions, {meta['multi_cloud_records']} "
           f"multi-wire), {len(crec)} clouds from {len(train)} training events; {len(hold)} held out "
@@ -347,8 +384,65 @@ def cmd_build(a):
              if ion_meta else "NO ionisation model (no Heed cluster records next to the archives): fast chain unavailable"))
 
 
+class KNN:
+    """Exact k nearest LUT records to a start point in the LUT frame (folded (du, v) by default), Euclidean in mm, on a
+    bucket grid (numpy only). Folded frame: du = 0, du = 1.5 mm and v = 0 are mirror planes and the records of both sides
+    are already folded onto one side, so a query near a plane sees the folded image of its full physical neighbourhood;
+    no mirror copies are needed (a mirror image is never closer than the record itself)."""
+
+    def __init__(self, x, y, k):
+        self.x, self.y = np.asarray(x, float), np.asarray(y, float)
+        n = len(self.x)
+        if n == 0:
+            die("kNN draw: the LUT has no records")
+        if int(k) < 1:
+            die("kNN draw: k must be >= 1")
+        self.k = min(int(k), n)
+        self.x0, self.y0 = float(self.x.min()), float(self.y.min())
+        area = max((self.x.max() - self.x0) * (self.y.max() - self.y0), 1e-12)
+        # bucket ~ half the mean k-th neighbour distance: a query usually needs 2-3 rings
+        self.h = float(np.clip(0.5 * np.sqrt(max(self.k, 4) * area / (np.pi * n)), 0.002, 0.25))
+        self.nx = int((self.x.max() - self.x0) // self.h) + 1
+        self.ny = int((self.y.max() - self.y0) // self.h) + 1
+        b = self._bucket(self.x, self.y)
+        self.order = np.argsort(b, kind="stable")
+        self.px, self.py = self.x[self.order], self.y[self.order]
+        self.start = np.searchsorted(b[self.order], np.arange(self.nx * self.ny + 1))
+
+    def _bucket(self, x, y):
+        bx = np.clip(((x - self.x0) // self.h).astype(int), 0, self.nx - 1)
+        by = np.clip(((y - self.y0) // self.h).astype(int), 0, self.ny - 1)
+        return by * self.nx + bx
+
+    def query(self, qx, qy):
+        """(record indices of the k nearest, nearest first; k-th distance in mm)."""
+        k, h, nx, ny = self.k, self.h, self.nx, self.ny
+        bx = int(np.clip((qx - self.x0) // h, 0, nx - 1)); by = int(np.clip((qy - self.y0) // h, 0, ny - 1))
+        r = 0
+        while True:
+            ix0, ix1, iy0, iy1 = max(0, bx - r), min(nx - 1, bx + r), max(0, by - r), min(ny - 1, by + r)
+            c = np.concatenate([np.arange(self.start[iy * nx + ix0], self.start[iy * nx + ix1 + 1]) for iy in range(iy0, iy1 + 1)])
+            full = ix0 == 0 and iy0 == 0 and ix1 == nx - 1 and iy1 == ny - 1
+            if len(c) >= k:
+                d2 = (self.px[c] - qx) ** 2 + (self.py[c] - qy) ** 2
+                sel = np.argpartition(d2, k - 1)[:k] if len(c) > k else np.arange(len(c))
+                sel = sel[np.argsort(d2[sel], kind="stable")]
+                dk = float(np.sqrt(d2[sel[-1]]))
+                # explored square [x0 + ix0 h, x0 + (ix1 + 1) h] x [...]: every point outside it is farther than 'inner'
+                inner = min(qx - (self.x0 + ix0 * h) if ix0 > 0 else np.inf,
+                            self.x0 + (ix1 + 1) * h - qx if ix1 < nx - 1 else np.inf,
+                            qy - (self.y0 + iy0 * h) if iy0 > 0 else np.inf,
+                            self.y0 + (iy1 + 1) * h - qy if iy1 < ny - 1 else np.inf)
+                if full or dk <= inner:
+                    return self.order[c[sel]], dk
+            r += 1
+
+
+DRAWS = ("cell", "knn")
+
+
 class LUT:
-    def __init__(self, d):
+    def __init__(self, d, draw="cell", k=None):
         d = Path(d)
         self.meta = json.loads((d / "lut.json").read_text())
         self.grid = Grid.from_json(self.meta["grid"])
@@ -356,6 +450,15 @@ class LUT:
         self.z = {k: z[k] for k in z.files}
         self.dir = d
         self.ion = ION.IonizationModel.load(d, self.meta["ionization"]) if self.meta.get("ionization") else None
+        if draw not in DRAWS:
+            die(f"unknown draw {draw!r} (one of {DRAWS})")
+        if draw == "knn" and not (k and k >= 1):
+            die("--draw knn needs --k >= 1")
+        if draw == "cell" and k:
+            die("--k is only used with --draw knn")
+        self.draw_mode, self.k = draw, (int(k) if draw == "knn" else None)
+        self.knn = KNN(self.z["rec_du"], self.z["rec_v"], self.k) if draw == "knn" else None
+        self.kth_mm = []
 
     def holdout(self):
         return (self.dir / "holdout_events.txt").read_text().split()
@@ -363,9 +466,22 @@ class LUT:
     def train(self):
         return (self.dir / "train_events.txt").read_text().split()
 
+    def draw_info(self):
+        """How records were drawn: 'cell' = uniformly from the start cell's pool (default, unchanged); 'knn' = uniformly
+        from the k records nearest to the actual start point (LUT frame), across cell boundaries."""
+        d = 1e3 * np.asarray(self.kth_mm, float)
+        q = lambda p: float(np.percentile(d, p)) if len(d) else None
+        return {"draw": self.draw_mode, "k": self.k, "bucket_mm": self.knn.h if self.knn else None,
+                "knn_queries": int(len(d)), "kth_distance_um": {f"q{p}": q(p) for p in (5, 50, 95, 99)} if len(d) else None,
+                "kth_distance_um_max": float(d.max()) if len(d) else None}
+
     def draw_rec(self, du0, v0, rng):
         su, sv = fold_signs(np.array([du0]), np.array([v0]), self.grid.fold)
         su, sv = int(su[0]), int(sv[0])
+        if self.knn is not None:
+            ids, dk = self.knn.query(su * du0, sv * v0)
+            self.kth_mm.append(dk)
+            return int(ids[rng.integers(len(ids))]), su, sv
         c = int(self.grid.cell(np.array([su * du0]), np.array([sv * v0]))[0])
         ps, pi = self.z["pool_start"], self.z["pool_idx"]
         return int(pi[ps[c] + rng.integers(ps[c + 1] - ps[c])]), su, sv
@@ -416,7 +532,7 @@ def rng_for(*parts):
 
 
 def cmd_generate(a):
-    lut = LUT(a.lut)
+    lut = LUT(a.lut, a.draw, a.k)
     if a.events == "holdout":
         ids = lut.holdout()
     elif a.events == "all":
@@ -450,6 +566,7 @@ def cmd_generate(a):
             write_moments(m, out / name)
             summary["events"].setdefault(eid, {"primaries": int(len(prims)), "clouds": []})["clouds"].append(int(len(m)))
         jwrite(out / f"{eid}.frame.json", frame)
+    summary["draw"] = lut.draw_info()
     jwrite(out / "generate.json", summary)
     print(f"PASS generate: {len(ids)} events{' (ORACLE: true records)' if a.oracle else ''} -> {out}")
 
@@ -656,6 +773,39 @@ def same_cluster_pairs(per_primary, cluster_of):
             "same_cluster_delay_diff_rms_ns": float(np.sqrt(np.mean(np.square(dts)))) if dts else None}
 
 
+PAIR_COLS = ["variant", "replica", "event", "cluster", "primary_a", "primary_b", "d_uv_mm", "d_mm", "dt_ns", "same_wire",
+             "same_record"]
+
+
+def recording_draw(lut, rng, recs):
+    """lut.draw as a cloud source that also records the drawn record of each primary (same random numbers as lut.draw)."""
+    def src(p):
+        rec, su, sv = lut.draw_rec(p.du0_mm, p.v0_mm, rng)
+        recs[int(p.primary)] = rec
+        return lut.clouds_of(rec, su, sv)
+    return src
+
+
+def pair_table(per_primary, cluster_of, prims, recs=None):
+    """Every same-cluster pair of electrons with ions (dominant cloud of each primary, as same_cluster_pairs): start
+    separation in (u, v) and in 3D [mm], delay difference, same wire, same LUT record (generated only, else None)."""
+    pos = {int(r.primary): (3.0 * r.k0 + r.du0_mm, r.v0_mm, r.w0_mm) for r in prims.itertuples(index=False)}
+    groups = {}
+    for p, c in cluster_of.items():
+        if c >= 0 and per_primary.get(p):
+            groups.setdefault(c, []).append(p)
+    out = []
+    for c, lst in groups.items():
+        for i in range(len(lst)):
+            for j in range(i + 1, len(lst)):
+                a, b = lst[i], lst[j]
+                ca, cb = per_primary[a][0], per_primary[b][0]
+                d = np.subtract(pos[a], pos[b])
+                out.append((int(c), a, b, float(np.hypot(d[0], d[1])), float(np.linalg.norm(d)), ca[1] - cb[1],
+                            bool(ca[0] == cb[0]), None if recs is None else bool(recs[a] == recs[b])))
+    return out
+
+
 def true_per_primary(rows):
     pp, cof = {}, {}
     for p, g in rows.groupby("primary"):
@@ -780,17 +930,17 @@ def cmd_validate_fast(a):
     """Complete fast chain vs held-out archives. With --no-k2a: ion-cloud level only (no kernel, no evaluator)."""
     if not a.no_k2a and not (a.k2a_bin and a.kernel):
         die("validate-fast needs --k2a-bin and --kernel, or --no-k2a for the ion-cloud-level comparison only")
-    lut = LUT(a.lut)
+    lut = LUT(a.lut, a.draw, a.k)
     if lut.ion is None:
         die("LUT has no ionisation model (no Heed cluster records were found at build time)")
     batch = load_batch(a.extract)
     ids = lut.holdout()[: a.events] if a.events else lut.holdout()
-    spreads = [s for s in a.spread.split(",") if s]
+    spreads = [] if a.spread == "none" else [s for s in a.spread.split(",") if s]
     for s in spreads:
         if s not in ("empirical", "point"):
             die(f"unknown --spread {s}")
     out = new_dir(a.out)
-    rows, skipped, frame_failed = [], {}, []
+    rows, skipped, frame_failed, pairs = [], {}, [], []
     for eid in ids:
         ev, frame = read_event(a.extract, eid), read_frame(a.extract, eid)
         if not has_segment(ev) or eid not in batch or not finite(ev.get("momentum_GeV")):
@@ -812,6 +962,7 @@ def cmd_validate_fast(a):
         kt = NO_K2A if a.no_k2a else run_k2a(a.k2a_bin, a.kernel, Path(a.extract) / f"{eid}.moments.csv",
                                              out / "k2a" / "true" / eid, 1)
         base = {"event": eid, "beta_gamma": bg, "chord_mm": L, "frame_check_median_mm": fc}
+        pairs += [("true", -1, eid, *r) for r in pair_table(tpp, tcof, tprims)]
         rows.append({**base, "variant": "true", "replica": -1, **ion_obs_true(cl, ev), **avalanche_obs(tpp, len(tprims), tm),
                      **same_cluster_pairs(tpp, tcof), "k2a_usable": kt["usable"], "k2a_status": kt["status"],
                      **{f"dom_{k}": v for k, v in (domain_charge(kt.get("dir", "")) or {}).items()},
@@ -829,7 +980,9 @@ def cmd_validate_fast(a):
                     prims, st = lut.ion.generate(p0, p1, bg, rng, spread)
                     cof = {int(r.primary): int(r.cluster) for r in prims.itertuples()}
                     ion = ion_obs_fast(st, L)
-                m = moments_rows(prims, frame, lambda p: lut.draw(p.du0_mm, p.v0_mm, rng), pp)
+                recs = {}
+                m = moments_rows(prims, frame, recording_draw(lut, rng, recs), pp)
+                pairs += [(vname, rep, eid, *r) for r in pair_table(pp, cof, prims, recs)]
                 mp = out / "moments" / vname / f"{eid}.r{rep:03d}.moments.csv"
                 mp.parent.mkdir(parents=True, exist_ok=True)
                 write_moments(m, mp)
@@ -843,16 +996,18 @@ def cmd_validate_fast(a):
         die("no held-out event could be processed: " + json.dumps(skipped)[:500])
     df = pd.DataFrame(rows)
     df.to_csv(out / "fast_chain_events.csv", index=False)
+    pd.DataFrame(pairs, columns=PAIR_COLS).to_csv(out / "pairs.csv.gz", index=False)
     rep = summarize_fast(df, a.bootstrap)
     rep.update({"version": VERSION, "lut": str(lut.dir), "kernel": None if a.no_k2a else str(a.kernel),
                 "level": "ion clouds only (--no-k2a): no strip observables, no K2A domain" if a.no_k2a else
                          "ion clouds + unchanged K2A strip response", "events_attempted": len(ids),
                 "events_used": int(df[df.variant == "true"].event.nunique()), "skipped": skipped, "replicas": a.replicas,
-                "spreads": spreads, "scope": "COMPLETE fast chain (Geant4 segment -> Poisson clusters -> primary LUT -> K2A) "
+                "spreads": spreads, "draw": lut.draw_info(), "seed": a.seed, "scope": "COMPLETE fast chain (Geant4 segment -> Poisson clusters -> primary LUT -> K2A) "
                                              "vs held-out real Heed + Garfield++ archives; lut_real_heed isolates the LUT"})
     rep["frame_check"] = {"tolerance_mm": a.frame_tol_mm, "failed_events": frame_failed}
     jwrite(out / "validate_fast.json", rep)
     print_fast(rep)
+    print(f"draw: {json.dumps(jsafe(rep['draw']))}; same-cluster pairs: {len(pairs)} rows in pairs.csv.gz")
     if frame_failed:
         die(f"FRAME CHECK FAILED for {len(frame_failed)} events: {frame_failed[:5]} (results written but not valid)")
 
@@ -971,7 +1126,7 @@ def frame_check(trows, ev):
 
 
 def cmd_bench(a):
-    lut = LUT(a.lut)
+    lut = LUT(a.lut, a.draw, a.k)
     if lut.ion is None:
         die("LUT has no ionisation model (no Heed cluster records were found at build time)")
     batch = load_batch(a.extract)
@@ -1032,6 +1187,7 @@ def cmd_bench(a):
     df = df[df.fast_primaries_s.notna()].copy()
     summ = bench_summary(df, a)
     summ["counts"]["attempted_including_unusable_inputs"] = len(rows)
+    summ["draw"] = lut.draw_info()
     jwrite(out / "bench.json", summ)
     print_bench(summ)
     if summ["frame_check"]["failed_events"]:
@@ -1210,6 +1366,544 @@ def cmd_same_split(a):
         sys.exit(1)
 
 
+# --------------------------------------------------------------------------------------------------- inner split
+def cmd_inner_split(a):
+    """Validation subset of the LUT's TRAINING events, grouped by generator event (salted hash, independent of the
+    outer split). The outer held-out events are never in it."""
+    lut = LUT(a.lut)
+    out = Path(a.out_list)
+    if out.exists():
+        die(f"{out} exists")
+    train, hold = lut.train(), set(lut.holdout())
+    groups = {e: group_key(read_event(a.extract, e), e)[0] for e in train}
+    val = sorted(e for e in train if is_holdout(f"{a.salt}|{groups[e]}", a.fraction))
+    if not val or len(val) == len(train):
+        die(f"inner split gives an empty side ({len(val)} of {len(train)}); change --fraction or --salt")
+    assert not set(val) & hold
+    gv = {groups[e] for e in val}
+    straddle = gv & {groups[e] for e in train if e not in set(val)}
+    assert not straddle, straddle
+    out.write_text("\n".join(val) + "\n")
+    info = {"lut": str(lut.dir.resolve()), "salt": a.salt, "fraction": a.fraction, "train_events": len(train),
+            "inner_validation_events": len(val), "generator_events": len(set(groups.values())),
+            "inner_validation_generator_events": len(gv), "outer_holdout_events_excluded": len(hold),
+            "list_sha256": sha256(out)}
+    jwrite(Path(str(out) + ".json"), info)
+    print(f"PASS inner-split: {len(val)} of {len(train)} training events ({len(gv)} of {len(set(groups.values()))} generator "
+          f"events; salt {a.salt}); the {len(hold)} outer held-out events stay out -> {out}")
+
+
+def cmd_build_options(a):
+    """The build options a LUT was made with (one per line), for an inner LUT built the same way."""
+    j = json.loads((Path(a.lut) / "lut.json").read_text()); g = j["grid"]
+    o = [] if g["fold"] else ["--no-fold"]
+    o += ["--du-bin", repr(float(g["du_bin_mm"])), "--v-bin", repr(float(g["v_bin_mm"])), "--min-records", str(j["min_records"]),
+          "--max-start-wire", str(j["max_start_wire"])]
+    if j.get("extra"):
+        o += ["--extra", j["extra"]["extract"]]
+    print("\n".join(o))
+
+
+# ------------------------------------------------------------------------------------------------------ diagnose
+R_BINS_MM = [0.0, 0.1, 0.3, 0.7, 1.5, 4.0]                 # start distance to the nearest wire
+SEP_BINS_UM = [0, 20, 50, 100, 200, 500, 1000, 1e9]          # start separation of a same-cluster pair
+V_BINS_MM = [-3.0, -1.0, -0.3, -0.1, 0.0, 0.1, 0.3, 1.0, 3.0]
+DU_BINS_MM = [0.0, 0.1, 0.3, 0.7, 1.5]
+R_EFF_TAIL_UM = [22.0, 25.0, 30.0, 40.0, 60.0]
+
+
+def rec_source(lut):
+    """1 = extra single-electron record, 0 = archive record; None if unknown. LUTs built before v2.2 do not store it:
+    their records are sorted by event id, so the 'extra_*' records come first when every archive id sorts after them."""
+    z, m = lut.z, lut.meta
+    if "rec_extra" in z:
+        return z["rec_extra"].astype(int), "stored"
+    n, nx = len(z["rec_n"]), int(m.get("records_extra") or 0)
+    if nx == 0:
+        return np.zeros(n, int), "no extra records"
+    xf = lut.dir / "extra_events.txt"
+    if xf.exists() and min(lut.train()) > max(xf.read_text().split()):
+        s = np.zeros(n, int); s[:nx] = 1
+        return s, "inferred from the build's event-id order"
+    return None, "unknown"
+
+
+def binned(x, edges):
+    return np.clip(np.searchsorted(edges, x, side="right") - 1, 0, len(edges) - 2)
+
+
+def blabel(edges, i, unit=""):
+    hi = edges[i + 1]
+    return f"{edges[i]:g}-{'inf' if hi >= 1e8 else f'{hi:g}'}{unit}"
+
+
+def records_decomposition(lut, k, rng, max_queries=60000):
+    """delay(start) = mu(start) + eps on the LUT records (dominant cloud = first cloud of a record): mu by the
+    leave-one-out mean of the k nearest records; var(eps) = mean(residual^2) k/(k+1). Within-cell variance =
+    positional part (var of mu inside the cell) + var(eps)."""
+    z = lut.z
+    idx = np.flatnonzero(z["rec_n"] > 0)
+    d = z["cl_delay_ns"][z["rec_first"][idx]].astype(float)
+    x, y, cell = z["rec_du"][idx], z["rec_v"][idx], z["rec_cell"][idx]
+    K = KNN(x, y, k + 1)
+    q = np.sort(rng.choice(len(idx), size=min(max_queries, len(idx)), replace=False))
+    mu, kd = np.empty(len(q)), np.empty(len(q))
+    for j, i in enumerate(q):
+        nb, dk = K.query(x[i], y[i])
+        nb = nb[nb != i][:k]
+        mu[j], kd[j] = d[nb].mean(), dk
+    res = d[q] - mu
+    cm = pd.Series(d).groupby(cell).transform("mean").to_numpy()
+    dev2 = (d - cm) ** 2
+    r = np.hypot(x, y)
+    rows = []
+    for name, m_all, m_q in [("all", np.ones(len(idx), bool), np.ones(len(q), bool))] + \
+            [(f"r {blabel(R_BINS_MM, b, ' mm')}", binned(r, R_BINS_MM) == b, binned(r[q], R_BINS_MM) == b)
+             for b in range(len(R_BINS_MM) - 1)]:
+        if m_q.sum() < 20:
+            continue
+        vt = float(np.mean(dev2[m_all])); ve = float(np.mean(res[m_q] ** 2) * k / (k + 1))
+        rows.append({"subset": name, "records": int(m_all.sum()), "within_cell_rms_ns": np.sqrt(vt),
+                     "residual_rms_ns": np.sqrt(ve), "positional_within_cell_rms_ns": np.sqrt(max(vt - ve, 0.0)),
+                     "positional_fraction_of_within_cell_variance": max(vt - ve, 0.0) / vt if vt > 0 else None})
+    src, how = rec_source(lut)
+    if src is not None:
+        for s, nm in ((0, "archive records"), (1, "extra records")):
+            m_all, m_q = src[idx] == s, src[idx][q] == s
+            if m_q.sum() >= 20:
+                vt = float(np.mean(dev2[m_all])); ve = float(np.mean(res[m_q] ** 2) * k / (k + 1))
+                rows.append({"subset": nm, "records": int(m_all.sum()), "within_cell_rms_ns": np.sqrt(vt),
+                             "residual_rms_ns": np.sqrt(ve), "positional_within_cell_rms_ns": np.sqrt(max(vt - ve, 0.0)),
+                             "positional_fraction_of_within_cell_variance": max(vt - ve, 0.0) / vt if vt > 0 else None})
+    return {"k": k, "query_records": int(len(q)), "records_with_ions": int(len(idx)), "record_source": how,
+            "kth_distance_um_median": float(1e3 * np.median(kd)), "rows": rows,
+            "note": "residual = delay - leave-one-out mean of the k nearest records; its variance estimates the stochastic "
+                    "part (k/(k+1) corrects for the mean's own noise; smoothing bias where mu curves inflates it slightly)"}
+
+
+def load_clouds(extract, vfast, events, variant):
+    """True and generated clouds of the events, joined with the start of their primary (event, replica, primary)."""
+    T, G = [], []
+    for eid in events:
+        pr = read_primaries(extract, eid).drop_duplicates("primary")[["primary", "k0", "du0_mm", "v0_mm", "w0_mm", "t0_ns",
+                                                                       "cluster"]]
+        T.append(pd.read_csv(Path(extract) / f"{eid}.moments.csv").merge(pr, on="primary", how="left").assign(event=eid, replica=-1))
+        for gp in sorted((Path(vfast) / "moments" / variant).glob(f"{eid}.r*.moments.csv")):
+            rep = int(gp.name[len(eid) + 2: len(eid) + 5])
+            G.append(pd.read_csv(gp).merge(pr, on="primary", how="left").assign(event=eid, replica=rep))
+    out = []
+    for D in (T, G):
+        D = pd.concat(D, ignore_index=True) if D else pd.DataFrame()
+        if len(D):
+            D["dk"] = D.wire - D.k0
+            D["delay_ns"] = D.t_ns - D.t0_ns
+            D["r_start_mm"] = np.hypot(D.du0_mm, D.v0_mm)
+            D["n_clouds_primary"] = D.groupby(["event", "replica", "primary"]).N_fC.transform("size")
+        out.append(D)
+    return out
+
+
+def dominant(D):
+    i = D.groupby(["event", "replica", "primary"]).N_fC.idxmax()
+    return D.loc[i.to_numpy()].reset_index(drop=True)
+
+
+def boot_sigma(fn, n_events, B, rng):
+    v = [fn(rng.integers(n_events, size=n_events)) for _ in range(B)]
+    v = np.array([x for x in v if x is not None and np.isfinite(x)])
+    sd = float(np.std(v)) if len(v) > 1 else None
+    return sd if sd is not None and sd > 1e-12 * (1.0 + float(np.max(np.abs(v)))) else None   # one event: no spread
+
+
+def per_event_sums(D, ev_index, keys, vals):
+    """sum of vals per (event index, key bin): array [n_events, n_bins] for each val column."""
+    e = D.event.map(ev_index).to_numpy()
+    nb = int(keys.max()) + 1 if len(keys) else 1
+    out = []
+    for v in vals:
+        a = np.zeros((len(ev_index), nb)); np.add.at(a, (e, keys), v); out.append(a)
+    return out
+
+
+def weighted_bins(T, G, ev_index, nrep, label, tkey, gkey, labels, qty, B, rng):
+    """Charge-weighted mean of qty per bin, true vs generated (replicas pooled), with event-bootstrap sigma of the
+    difference and each bin's contribution to the difference of the overall charge-weighted mean."""
+    tq, tn = per_event_sums(T, ev_index, tkey, [T.N_fC.to_numpy(), (T.N_fC * T[qty]).to_numpy()])
+    gq, gn = per_event_sums(G, ev_index, gkey, [G.N_fC.to_numpy(), (G.N_fC * G[qty]).to_numpy()])
+    nb = max(tq.shape[1], gq.shape[1])
+    pad = lambda a: np.pad(a, ((0, 0), (0, nb - a.shape[1])))
+    tq, tn, gq, gn = pad(tq), pad(tn), pad(gq) / nrep, pad(gn) / nrep
+
+    def stats(ix):
+        TQ, TN, GQ, GN = tq[ix].sum(0), tn[ix].sum(0), gq[ix].sum(0), gn[ix].sum(0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return TN / TQ, GN / GQ, GN / GQ.sum() - TN / TQ.sum(), TQ / TQ.sum(), GQ / GQ.sum()
+    allx = np.arange(len(ev_index))
+    mt, mg, contrib, ft, fg = stats(allx)
+    bs = []
+    for _ in range(B):
+        s_ = stats(rng.integers(len(allx), size=len(allx)))
+        bs.append(np.r_[s_[1] - s_[0], s_[2]])
+    sd = np.nanstd(np.array(bs), axis=0)
+    sd = np.where(sd > 1e-12, sd, np.nan)
+    rows = []
+    for b in range(nb):
+        if ft[b] == 0 and fg[b] == 0:
+            continue
+        rows.append({"binning": label, "bin": labels[b] if b < len(labels) else str(b), "charge_share_true": ft[b],
+                     "charge_share_gen": fg[b], f"{qty}_qw_true": mt[b], f"{qty}_qw_gen": mg[b], "diff": mg[b] - mt[b],
+                     "diff_sigma": sd[b], "z": (mg[b] - mt[b]) / sd[b] if np.isfinite(sd[b]) else None,
+                     "contribution_to_overall_diff": contrib[b], "contribution_sigma": sd[nb + b]})
+    return rows
+
+
+def pair_stats(P, events, B, rng):
+    """Pooled same-cluster delay-difference RMS per variant vs true; separation bins; same-record fraction."""
+    ev_index = {e: i for i, e in enumerate(events)}
+    P = P[P.event.isin(ev_index)].copy()
+    P["e"] = P.event.map(ev_index)
+    P["sep"] = binned(1e3 * P.d_uv_mm.to_numpy(), SEP_BINS_UM)
+    nrep = P[P.variant != "true"].groupby("variant").replica.nunique().to_dict()
+    nb = len(SEP_BINS_UM) - 1
+
+    def sums(V):
+        s2 = np.zeros((len(events), nb)); n = np.zeros((len(events), nb))
+        np.add.at(s2, (V.e.to_numpy(), V.sep.to_numpy()), V.dt_ns.to_numpy() ** 2); np.add.at(n, (V.e.to_numpy(), V.sep.to_numpy()), 1)
+        return s2, n
+    ts2, tn = sums(P[P.variant == "true"])
+    tabs = P[P.variant == "true"].dt_ns.abs().to_numpy()
+    out = {"true_pairs": int(tn.sum()), "true_pooled_rms_ns": float(np.sqrt(ts2.sum() / tn.sum())) if tn.sum() else None,
+           "variants": {}}
+    for v in sorted(set(P.variant) - {"true"}):
+        V = P[P.variant == v]
+        gs2, gn = sums(V)
+
+        def diff(ix):
+            a, b = gn[ix].sum(), tn[ix].sum()
+            return np.sqrt(gs2[ix].sum() / a) - np.sqrt(ts2[ix].sum() / b) if a and b else None
+        allx = np.arange(len(events))
+        sd = boot_sigma(diff, len(events), B, rng)
+        rows = []
+        for b in range(nb):
+            if tn[:, b].sum() == 0 and gn[:, b].sum() == 0:
+                continue
+            fb = lambda ix: (np.sqrt(gs2[ix, b].sum() / gn[ix, b].sum()) - np.sqrt(ts2[ix, b].sum() / tn[ix, b].sum())
+                             if gn[ix, b].sum() and tn[ix, b].sum() else None)
+            sdb = boot_sigma(fb, len(events), max(B // 2, 50), rng)
+            rows.append({"separation_um": blabel(SEP_BINS_UM, b), "pairs_true": int(tn[:, b].sum()),
+                         "pairs_gen_per_replica": float(gn[:, b].sum() / nrep[v]),
+                         "rms_true_ns": float(np.sqrt(ts2[:, b].sum() / tn[:, b].sum())) if tn[:, b].sum() else None,
+                         "rms_gen_ns": float(np.sqrt(gs2[:, b].sum() / gn[:, b].sum())) if gn[:, b].sum() else None,
+                         "diff_sigma": sdb})
+        sr = V.same_record.dropna()
+        g_pooled = float(np.sqrt(gs2.sum() / gn.sum())) if gn.sum() else None
+        d = diff(allx)
+        out["variants"][v] = {"replicas": nrep[v], "pairs_per_replica": float(gn.sum() / nrep[v]), "pooled_rms_ns": g_pooled,
+                              "pooled_diff_ns": d, "pooled_diff_sigma": sd, "z": d / sd if (d is not None and sd) else None,
+                              "ks_abs_dt_vs_true": ks(V.dt_ns.abs().to_numpy(), tabs),
+                              "same_record_fraction": float(sr.astype(float).mean()) if len(sr) else None,
+                              "same_wire_fraction": float(V.same_wire.astype(float).mean()) if len(V) else None,
+                              "by_separation": rows}
+    out["true_same_wire_fraction"] = float(P[P.variant == "true"].same_wire.astype(float).mean()) if tn.sum() else None
+    return out
+
+
+def pairs_from_moments(T, G):
+    """Same-cluster pairs from moments (dominant = largest-charge cloud) when pairs.csv.gz is absent (older outputs)."""
+    rows = []
+    for name, D in (("true", T), ("lut_real_heed", G)):
+        if not len(D):
+            continue
+        dd = dominant(D)
+        dd = dd[dd.cluster >= 0]
+        for (e, rp, c), g in dd.groupby(["event", "replica", "cluster"]):
+            if len(g) < 2:
+                continue
+            u = 3.0 * g.k0.to_numpy() + g.du0_mm.to_numpy(); v = g.v0_mm.to_numpy(); w = g.w0_mm.to_numpy()
+            t = g.delay_ns.to_numpy(); wi = g.wire.to_numpy(); p = g.primary.to_numpy()
+            for i in range(len(g)):
+                for j in range(i + 1, len(g)):
+                    rows.append((name, rp, e, c, p[i], p[j], float(np.hypot(u[i] - u[j], v[i] - v[j])),
+                                 float(np.sqrt((u[i] - u[j]) ** 2 + (v[i] - v[j]) ** 2 + (w[i] - w[j]) ** 2)),
+                                 t[i] - t[j], bool(wi[i] == wi[j]), None))
+    return pd.DataFrame(rows, columns=PAIR_COLS)
+
+
+def tail_table(T, G, label, tkey, gkey, labels):
+    rows = []
+    for b in sorted(set(tkey) | set(gkey)):
+        t, g = T[tkey == b], G[gkey == b]
+        r = {"binning": label, "bin": labels[b] if b < len(labels) else str(b), "clouds_true": int(len(t)),
+             "clouds_gen": int(len(g))}
+        for nm, D in (("true", t), ("gen", g)):
+            x, q = D.r_eff_um.to_numpy(), D.N_fC.to_numpy()
+            r[f"rms_{nm}"] = float(np.std(x)) if len(x) else None
+            for th in (25.0, 30.0):
+                r[f"P_gt{th:g}_{nm}"] = float(np.mean(x > th)) if len(x) else None
+                r[f"Pq_gt{th:g}_{nm}"] = float(np.sum(q * (x > th)) / np.sum(q)) if len(x) and np.sum(q) > 0 else None
+        rows.append(r)
+    return rows
+
+
+def cmd_diagnose(a):
+    import warnings
+    warnings.simplefilter("ignore", RuntimeWarning)               # empty bins and one-event bootstraps give NaN / None
+    lut = LUT(a.lut)
+    vf = Path(a.vfast)
+    vj = json.loads((vf / "validate_fast.json").read_text())
+    out = new_dir(a.report)
+    rng = np.random.default_rng(7)
+    fe = pd.read_csv(vf / "fast_chain_events.csv")
+    events = sorted(fe[fe.variant == "true"].event.unique())
+    if Path(vj["lut"]).resolve() != lut.dir.resolve():
+        print(f"NOTE: {vf} was made with LUT {vj['lut']}; the record decomposition uses {lut.dir}")
+    if set(events) - set(lut.holdout()):
+        die("the validate-fast events are not all held-out events of this LUT")
+    rep = {"version": VERSION, "lut": str(lut.dir.resolve()), "vfast": str(vf.resolve()), "events": len(events),
+           "draw": vj.get("draw") or {"draw": "cell", "k": None, "note": "validate-fast output before v2.2 (cell draw)"}}
+    # 1 records
+    rep["records_delay_decomposition"] = records_decomposition(lut, a.k_decomp, rng)
+    T, G = load_clouds(a.extract, vf, events, "lut_real_heed")
+    if not len(G):
+        die(f"no lut_real_heed moments in {vf}/moments")
+    nrep = G.replica.nunique()
+    ev_index = {e: i for i, e in enumerate(events)}
+    # 2 paired per-primary delay residual (dominant clouds of the same real primary)
+    Td, Gd = dominant(T), dominant(G)
+    M = Gd.merge(Td[["event", "primary", "delay_ns", "N_fC", "r_eff_um"]], on=["event", "primary"], suffixes=("", "_true"))
+    M["res"] = M.delay_ns - M.delay_ns_true
+    eps = {r["subset"]: r["residual_rms_ns"] for r in rep["records_delay_decomposition"]["rows"]}
+    e_ix = M.event.map(ev_index).to_numpy()
+    s2 = np.bincount(e_ix, weights=M.res.to_numpy() ** 2, minlength=len(events)); nn = np.bincount(e_ix, minlength=len(events))
+    rows = []
+    for nm, m in [("all", np.ones(len(M), bool))] + [(f"r {blabel(R_BINS_MM, b, ' mm')}", binned(M.r_start_mm.to_numpy(), R_BINS_MM) == b)
+                                                   for b in range(len(R_BINS_MM) - 1)]:
+        x = M.res[m].to_numpy()
+        if len(x) < 10:
+            continue
+        floor = eps.get(nm if nm != "all" else "all")
+        rms = float(np.sqrt(np.mean(x ** 2)))
+        rows.append({"subset": nm, "primaries_x_replicas": int(len(x)), "mean_ns": float(np.mean(x)), "rms_ns": rms,
+                     "robust_sigma_ns": float(1.4826 * np.median(np.abs(x - np.median(x)))),
+                     "frac_abs_gt_5ns": float(np.mean(np.abs(x) > 5)),
+                     "floor_sqrt2_eps_ns": float(np.sqrt(2) * floor) if floor else None,
+                     "positional_mismatch_rms_ns": float(np.sqrt(max(rms ** 2 - 2 * floor ** 2, 0))) if floor else None})
+    rep["paired_delay_residual"] = {"rows": rows, "rms_sigma_event_bootstrap": boot_sigma(
+        lambda ix: np.sqrt(s2[ix].sum() / nn[ix].sum()) if nn[ix].sum() else None, len(events), a.bootstrap, rng),
+        "definition": "delay(gen) - delay(true) of the largest-charge cloud of the SAME real Heed primary; with an exact "
+                      "position-conditional draw its rms is sqrt(2) x the stochastic rms (floor); the excess is positional"}
+    # 3 same-cluster pairs
+    pp = vf / "pairs.csv.gz"
+    P = pd.read_csv(pp) if pp.exists() else pairs_from_moments(T, G)
+    rep["same_cluster_pairs"] = {"source": "pairs.csv.gz" if pp.exists() else "moments (older output: no pairs.csv.gz; "
+                                 "dominant = largest-charge cloud, lut_real_heed only)", **pair_stats(P, events, a.bootstrap, rng)}
+    # 4 A_event and S1_event: event level and charge-weighted cloud level
+    def ev_level(D, q):
+        return D.assign(w=D.N_fC * D[q]).groupby(["event", "replica"]).agg(num=("w", "sum"), den=("N_fC", "sum")).reset_index()
+    rep["event_asymmetry"] = {}
+    for q in ("A", "S1"):
+        te, ge = ev_level(T, q), ev_level(G, q)
+        te["Aev"], ge["Aev"] = te.num / te.den, ge.num / ge.den
+        gm = ge.groupby("event")[["num", "den", "Aev"]].mean()
+        tm = te.set_index("event")[["num", "den", "Aev"]].reindex(events); gm = gm.reindex(events)
+        d = (gm.Aev - tm.Aev).to_numpy()
+        ok = np.isfinite(d)
+        sd = boot_sigma(lambda ix: float(np.nanmean(d[ix])), len(d), a.bootstrap, rng)
+        pr = lambda ix: gm.num.to_numpy()[ix].sum() / gm.den.to_numpy()[ix].sum() - tm.num.to_numpy()[ix].sum() / tm.den.to_numpy()[ix].sum()
+        sdp = boot_sigma(pr, len(events), a.bootstrap, rng)
+        sec = {"event_mean_true": float(np.nanmean(tm.Aev)), "event_mean_gen": float(np.nanmean(gm.Aev)),
+               "paired_diff": float(np.nanmean(d[ok])), "paired_diff_sigma": sd, "z": float(np.nanmean(d[ok]) / sd) if sd else None,
+               "pooled_ratio_true": float(tm.num.sum() / tm.den.sum()), "pooled_ratio_gen": float(gm.num.sum() / gm.den.sum()),
+               "pooled_ratio_diff_sigma": sdp, "numerator_mean_true": float(tm.num.mean()), "numerator_mean_gen": float(gm.num.mean()),
+               "denominator_mean_true": float(tm.den.mean()), "denominator_mean_gen": float(gm.den.mean()),
+               "cloud_mean_true": float(T[q].mean()), "cloud_mean_gen": float(G[q].mean()),
+               "cloud_qweighted_true": float(np.sum(T.N_fC * T[q]) / T.N_fC.sum()),
+               "cloud_qweighted_gen": float(np.sum(G.N_fC * G[q]) / G.N_fC.sum())}
+        sec["charge_correlation_term_true"] = sec["cloud_qweighted_true"] - sec["cloud_mean_true"]
+        sec["charge_correlation_term_gen"] = sec["cloud_qweighted_gen"] - sec["cloud_mean_gen"]
+        qe = np.quantile(T.N_fC, [0, .2, .4, .6, .8, 1.0]); qe[0], qe[-1] = -np.inf, np.inf
+        qlab = [f"N q{20 * i}-{20 * (i + 1)}%" for i in range(5)]
+        dk_t = np.clip(T.dk.to_numpy(), -1, 1) + 1; dk_g = np.clip(G.dk.to_numpy(), -1, 1) + 1
+        mul_t = (T.n_clouds_primary.to_numpy() > 1).astype(int); mul_g = (G.n_clouds_primary.to_numpy() > 1).astype(int)
+        tabs = []
+        for label, tk, gk, labs in (
+                ("cloud charge quintile", binned(T.N_fC.to_numpy(), qe), binned(G.N_fC.to_numpy(), qe), qlab),
+                ("start v [mm] (signed)", binned(T.v0_mm.to_numpy(), V_BINS_MM), binned(G.v0_mm.to_numpy(), V_BINS_MM),
+                 [blabel(V_BINS_MM, i) for i in range(len(V_BINS_MM) - 1)]),
+                ("start |du| [mm]", binned(np.abs(T.du0_mm.to_numpy()), DU_BINS_MM), binned(np.abs(G.du0_mm.to_numpy()), DU_BINS_MM),
+                 [blabel(DU_BINS_MM, i) for i in range(len(DU_BINS_MM) - 1)]),
+                ("collecting wire - start wire", dk_t, dk_g, ["<= -1", "0", ">= +1"]),
+                ("clouds of the primary", mul_t, mul_g, ["1 (single wire)", ">= 2 (shared)"])):
+            tabs += weighted_bins(T, G, ev_index, nrep, label, tk, gk, labs, q, max(a.bootstrap // 2, 100), rng)
+        sec["by_bin"] = tabs
+        rep["event_asymmetry"][q] = sec
+    # 5 r_eff tail
+    def tail_summary(D):
+        x, w = D.r_eff_um.to_numpy(), D.N_fC.to_numpy()
+        r = {"clouds": int(len(x)), "mean": float(np.mean(x)), "rms": float(np.std(x)),
+             **{f"q{p}": float(np.percentile(x, p)) for p in (50, 90, 99, 99.9)}, "max": float(np.max(x)),
+             "rms_without_r_gt_40um": float(np.std(x[x <= 40]))}
+        for th in R_EFF_TAIL_UM:
+            r[f"P_gt{th:g}"] = float(np.mean(x > th)); r[f"Pq_gt{th:g}"] = float(np.sum(w * (x > th)) / np.sum(w))
+        return r
+    tails = {"true": tail_summary(T), "gen": tail_summary(G)}
+    rb_t, rb_g = binned(T.r_start_mm.to_numpy(), R_BINS_MM), binned(G.r_start_mm.to_numpy(), R_BINS_MM)
+    qe = np.quantile(T.N_fC, [0, .2, .4, .6, .8, 1.0]); qe[0], qe[-1] = -np.inf, np.inf
+    tails["by_bin"] = (tail_table(T, G, "start distance to wire [mm]", rb_t, rb_g, [blabel(R_BINS_MM, i) for i in range(len(R_BINS_MM) - 1)])
+                       + tail_table(T, G, "cloud charge quintile", binned(T.N_fC.to_numpy(), qe), binned(G.N_fC.to_numpy(), qe),
+                                    [f"N q{20 * i}-{20 * (i + 1)}%" for i in range(5)])
+                       + tail_table(T, G, "clouds of the primary", (T.n_clouds_primary.to_numpy() > 1).astype(int),
+                                    (G.n_clouds_primary.to_numpy() > 1).astype(int), ["1", ">= 2"]))
+    z = lut.z
+    src, how = rec_source(lut)
+    if src is not None:
+        crec = np.repeat(np.arange(len(z["rec_n"])), z["rec_n"])
+        cs = src[crec]
+        for s, nm in ((0, "lut_archive_records"), (1, "lut_extra_records")):
+            m = cs == s
+            if m.sum():
+                tails[nm] = tail_summary(pd.DataFrame({"r_eff_um": z["cl_r_eff_um"][m], "N_fC": z["cl_N_fC"][m]}))
+        tails["lut_record_source"] = how
+    rep["r_eff_tail"] = tails
+    # 6 cloud-level distributions (KS screening, as validate)
+    rep["cloud_ks"] = [{"quantity": k, "ks": ks(T[k], G[k]),
+                        "ks_crit_95": float(1.36 * np.sqrt((len(T) + len(G)) / (len(T) * len(G))))}
+                       for k in ("N_fC", "delay_ns", "r_eff_um", "C1", "S1", "C2", "S2", "A")]
+    jwrite(out / "diagnose.json", rep)
+    md = diagnose_md(rep)
+    (out / "diagnose.md").write_text(md)
+    print(md)
+    print(f"DIAG={out}")
+
+
+def diagnose_md(r):
+    f = lambda x, n=4: "–" if x is None else (f"{x:.{n}g}" if isinstance(x, float) else str(x))
+    dr = r["draw"]
+    L = [f"# Diagnose: {dr.get('draw')}{'' if not dr.get('k') else ' k=' + str(dr['k'])} ({r['events']} events)", "",
+         f"LUT {r['lut']}  \nvalidate-fast {r['vfast']}", ""]
+    d = r["records_delay_decomposition"]
+    L += [f"## 1. Delay on the LUT records = mu(start) + residual (k = {d['k']}, k-th neighbour median "
+          f"{d['kth_distance_um_median']:.1f} um; {d['query_records']} of {d['records_with_ions']} records; source "
+          f"{d['record_source']})", "", "| subset | records | within-cell rms | residual (stochastic) rms | positional rms | positional share of var |",
+          "|---|---|---|---|---|---|"]
+    for x in d["rows"]:
+        L.append(f"| {x['subset']} | {x['records']} | {f(x['within_cell_rms_ns'])} | {f(x['residual_rms_ns'])} | "
+                 f"{f(x['positional_within_cell_rms_ns'])} | {f(x['positional_fraction_of_within_cell_variance'], 3)} |")
+    p = r["paired_delay_residual"]
+    L += ["", f"## 2. Paired delay residual gen - true, same real primary (rms bootstrap sigma {f(p['rms_sigma_event_bootstrap'], 2)} ns)", "",
+          "| subset | n | mean | rms | robust sigma | floor sqrt2*eps | positional mismatch rms |", "|---|---|---|---|---|---|---|"]
+    for x in p["rows"]:
+        L.append(f"| {x['subset']} | {x['primaries_x_replicas']} | {f(x['mean_ns'], 3)} | {f(x['rms_ns'])} | {f(x['robust_sigma_ns'])} | "
+                 f"{f(x['floor_sqrt2_eps_ns'])} | {f(x['positional_mismatch_rms_ns'])} |")
+    s = r["same_cluster_pairs"]
+    L += ["", f"## 3. Same-cluster pairs (pooled over pairs; source {s['source']}); true pooled rms "
+          f"{f(s['true_pooled_rms_ns'])} ns from {s['true_pairs']} pairs", ""]
+    for v, x in s["variants"].items():
+        L += [f"**{v}**: pooled rms {f(x['pooled_rms_ns'])} ns, diff {f(x['pooled_diff_ns'], 3)} ± {f(x['pooled_diff_sigma'], 2)} "
+              f"(z {f(x['z'], 3)}); KS |dt| {f(x['ks_abs_dt_vs_true'], 3)}; same record {f(x['same_record_fraction'], 3)}; "
+              f"same wire {f(x['same_wire_fraction'], 3)} (true {f(s['true_same_wire_fraction'], 3)})", "",
+              "| separation [um] | pairs true | pairs gen/replica | rms true | rms gen | diff sigma |", "|---|---|---|---|---|---|"]
+        for b in x["by_separation"]:
+            L.append(f"| {b['separation_um']} | {b['pairs_true']} | {f(b['pairs_gen_per_replica'])} | {f(b['rms_true_ns'])} | "
+                     f"{f(b['rms_gen_ns'])} | {f(b['diff_sigma'], 2)} |")
+        L.append("")
+    for q, e in r["event_asymmetry"].items():
+        L += [f"## 4. {q}_event = sum(Q {q}) / sum(Q)", "",
+              f"event mean true {f(e['event_mean_true'])} gen {f(e['event_mean_gen'])}: paired diff {f(e['paired_diff'], 3)} ± "
+              f"{f(e['paired_diff_sigma'], 2)} (z {f(e['z'], 3)}); pooled ratio true {f(e['pooled_ratio_true'])} gen "
+              f"{f(e['pooled_ratio_gen'])} (± {f(e['pooled_ratio_diff_sigma'], 2)}); numerator {f(e['numerator_mean_true'])} / "
+              f"{f(e['numerator_mean_gen'])}, denominator {f(e['denominator_mean_true'])} / {f(e['denominator_mean_gen'])}  ",
+              f"cloud mean {q} true {f(e['cloud_mean_true'])} gen {f(e['cloud_mean_gen'])}; charge-weighted true "
+              f"{f(e['cloud_qweighted_true'])} gen {f(e['cloud_qweighted_gen'])}; charge-correlation term true "
+              f"{f(e['charge_correlation_term_true'], 3)} gen {f(e['charge_correlation_term_gen'], 3)}", "",
+              f"| binning | bin | Q share true | Q share gen | {q} (Q-wt) true | gen | diff ± sigma | contribution to overall diff ± sigma |",
+              "|---|---|---|---|---|---|---|---|"]
+        for b in e["by_bin"]:
+            L.append(f"| {b['binning']} | {b['bin']} | {f(b['charge_share_true'], 3)} | {f(b['charge_share_gen'], 3)} | "
+                     f"{f(b[q + '_qw_true'], 3)} | {f(b[q + '_qw_gen'], 3)} | {f(b['diff'], 2)} ± {f(b['diff_sigma'], 2)} | "
+                     f"{f(b['contribution_to_overall_diff'], 2)} ± {f(b['contribution_sigma'], 2)} |")
+        L.append("")
+    t = r["r_eff_tail"]
+    L += ["## 5. r_eff tail [um]", "", "| sample | clouds | mean | rms | rms (r <= 40) | q99 | q99.9 | max | P>25 | P>30 | P>40 | "
+          "Q-wt P>30 | Q-wt P>40 |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for nm in ("true", "gen", "lut_archive_records", "lut_extra_records"):
+        if nm in t:
+            x = t[nm]
+            L.append(f"| {nm} | {x['clouds']} | {f(x['mean'])} | {f(x['rms'])} | {f(x['rms_without_r_gt_40um'])} | {f(x['q99'])} | "
+                     f"{f(x['q99.9'])} | {f(x['max'])} | {f(x['P_gt25'], 3)} | {f(x['P_gt30'], 3)} | {f(x['P_gt40'], 3)} | "
+                     f"{f(x['Pq_gt30'], 3)} | {f(x['Pq_gt40'], 3)} |")
+    L += ["", "| binning | bin | clouds true | rms true | rms gen | P>30 true | P>30 gen | Q-wt P>30 true | Q-wt P>30 gen |",
+          "|---|---|---|---|---|---|---|---|---|"]
+    for b in t["by_bin"]:
+        L.append(f"| {b['binning']} | {b['bin']} | {b['clouds_true']} | {f(b['rms_true'])} | {f(b['rms_gen'])} | "
+                 f"{f(b['P_gt30_true'], 3)} | {f(b['P_gt30_gen'], 3)} | {f(b['Pq_gt30_true'], 3)} | {f(b['Pq_gt30_gen'], 3)} |")
+    L += ["", "## 6. Cloud-level KS (lut_real_heed vs true; replicas pooled: a screening flag, not a test)", "",
+          " ".join(f"{x['quantity']} {f(x['ks'], 3)}" for x in r["cloud_ks"]) + f" (95% crit {f(r['cloud_ks'][0]['ks_crit_95'], 3)})", ""]
+    return "\n".join(L) + "\n"
+
+
+SELECT_RULE = ("among the draw settings without a cloud-level KS screening flag (lut_real_heed vs true), take the smallest "
+               "|z| of the pooled same-cluster delay-difference RMS (lut_real_heed vs true); among settings within 0.5 of "
+               "that |z|, take the smoothest one (largest k; the cell draw counts as the largest)")
+
+
+def cmd_diag_table(a):
+    rows = []
+    for d in a.diags:
+        r = json.loads((Path(d) / "diagnose.json").read_text())
+        dr = r["draw"]; v = r["same_cluster_pairs"]["variants"].get("lut_real_heed", {})
+        pr = r["paired_delay_residual"]["rows"][0]; ae = r["event_asymmetry"]["A"]; t = r["r_eff_tail"]
+        ksr = max(x["ks"] / x["ks_crit_95"] for x in r["cloud_ks"] if x["ks"] is not None)
+        rows.append({"diag": str(Path(d).resolve()), "draw": dr.get("draw"), "k": dr.get("k"), "events": r["events"],
+                     "pairs_true_rms": r["same_cluster_pairs"]["true_pooled_rms_ns"], "pairs_gen_rms": v.get("pooled_rms_ns"),
+                     "pairs_z": v.get("z"), "pairs_diff": v.get("pooled_diff_ns"), "pairs_ks_abs_dt": v.get("ks_abs_dt_vs_true"), "same_record": v.get("same_record_fraction"),
+                     "residual_rms": pr["rms_ns"], "residual_floor": pr["floor_sqrt2_eps_ns"],
+                     "positional_mismatch": pr["positional_mismatch_rms_ns"], "A_event_diff": ae["paired_diff"], "A_event_z": ae["z"],
+                     "S1_event_z": r["event_asymmetry"]["S1"]["z"], "r_eff_rms_true": t["true"]["rms"], "r_eff_rms_gen": t["gen"]["rms"],
+                     "Pq_r_eff_gt30_true": t["true"]["Pq_gt30"], "Pq_r_eff_gt30_gen": t["gen"]["Pq_gt30"],
+                     "cloud_ks_max_over_crit": ksr})
+    D = pd.DataFrame(rows)
+    for c in ("pairs_z", "pairs_diff", "pairs_true_rms", "cloud_ks_max_over_crit"):
+        D[c] = pd.to_numeric(D[c], errors="coerce")
+    D["k_order"] = [np.inf if x == "cell" else (k or 0) for x, k in zip(D.draw, D.k)]
+    D = D.sort_values("k_order").reset_index(drop=True)
+    res = {"version": VERSION, "rows": rows}
+    if a.select:
+        D["score"], tol, notes = D.pairs_z.abs(), 0.5, []
+        if D.score.isna().any():                      # no bootstrap spread (e.g. a single event): relative difference
+            D["score"], tol = (D.pairs_diff / D.pairs_true_rms).abs(), 0.05
+            notes.append("no bootstrap z for every setting (too few events): score = |pooled diff| / true rms, tolerance 0.05")
+        c = D[(D.cloud_ks_max_over_crit <= 1) & D.score.notna()]
+        if not len(c):
+            c = D[D.score.notna()]
+            notes.append("every setting has a cloud-level KS flag; rule applied to all")
+        if not len(c):
+            die("no setting has a same-cluster pair comparison")
+        best = c.score.min()
+        ch = c[c.score <= best + tol].sort_values("k_order").iloc[-1]
+        res.update({"rule": SELECT_RULE, "select_notes": notes,
+                    "chosen": {"draw": ch.draw, "k": None if ch.draw == "cell" else int(ch.k),
+                               "pairs_z": None if pd.isna(ch.pairs_z) else float(ch.pairs_z), "score": float(ch.score), "diag": ch.diag}})
+    jwrite(Path(a.out), res)
+    f = lambda x, n=4: "–" if x is None or (isinstance(x, float) and not np.isfinite(x)) else (f"{x:.{n}g}" if isinstance(x, float) else str(x))
+    print("| draw | k | events | pairs rms true | gen | z | KS abs dt | same record | residual rms | floor | positional | "
+          "A_event diff (z) | S1_event z | r_eff rms true / gen | Q-wt P(r>30) true / gen | cloud KS/crit max |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for r in D.itertuples():
+        print(f"| {r.draw} | {f(r.k if r.draw == 'knn' else None)} | {r.events} | {f(r.pairs_true_rms)} | {f(r.pairs_gen_rms)} | "
+              f"{f(r.pairs_z, 3)} | {f(r.pairs_ks_abs_dt, 3)} | {f(r.same_record, 3)} | {f(r.residual_rms)} | {f(r.residual_floor)} | "
+              f"{f(r.positional_mismatch)} | {f(r.A_event_diff, 3)} ({f(r.A_event_z, 3)}) | {f(r.S1_event_z, 3)} | "
+              f"{f(r.r_eff_rms_true)} / {f(r.r_eff_rms_gen)} | {f(r.Pq_r_eff_gt30_true, 3)} / {f(r.Pq_r_eff_gt30_gen, 3)} | "
+              f"{f(r.cloud_ks_max_over_crit, 3)} |")
+    if a.select:
+        print(f"rule: {SELECT_RULE}")
+        for n in res["select_notes"]:
+            print("note:", n)
+        print(f"CHOSEN draw={res['chosen']['draw']} k={res['chosen']['k']} (score {res['chosen']['score']:.3g})")
+    print(f"TABLE={a.out}")
+
+
+
 def main():
     here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1219,12 +1913,14 @@ def main():
     b.add_argument("--holdout-fraction", type=float, default=0.2); b.add_argument("--holdout-list")
     b.add_argument("--no-fold", action="store_true"); b.add_argument("--du-bin", type=float, default=0.1)
     b.add_argument("--v-bin", type=float, default=0.2); b.add_argument("--min-records", type=int, default=20)
-    b.add_argument("--max-start-wire", type=int, default=1); b.add_argument("--extra")
+    b.add_argument("--max-start-wire", type=int, default=1); b.add_argument("--extra"); b.add_argument("--exclude-list")
     g = sp.add_parser("generate")
     g.add_argument("lut"); g.add_argument("extract"); g.add_argument("out")
     g.add_argument("--events", default="holdout"); g.add_argument("--seed", type=int, default=1)
     g.add_argument("--replicas", type=int, default=1); g.add_argument("--oracle", action="store_true")
     g.add_argument("--allow-train", action="store_true")
+    for x in (g,):
+        x.add_argument("--draw", default="cell", choices=DRAWS); x.add_argument("--k", type=int)
     v = sp.add_parser("validate")
     v.add_argument("lut"); v.add_argument("extract"); v.add_argument("gen"); v.add_argument("report")
     io = sp.add_parser("ionization")
@@ -1238,6 +1934,7 @@ def main():
     vf.add_argument("--replicas", type=int, default=3); vf.add_argument("--events", type=int, default=0)
     vf.add_argument("--spread", default="empirical,point"); vf.add_argument("--seed", type=int, default=1)
     vf.add_argument("--bootstrap", type=int, default=500); vf.add_argument("--frame-tol-mm", type=float, default=0.25)
+    vf.add_argument("--draw", default="cell", choices=DRAWS); vf.add_argument("--k", type=int)
     bn = sp.add_parser("bench")
     bn.add_argument("lut"); bn.add_argument("extract"); bn.add_argument("out")
     bn.add_argument("--k2a-bin", required=True); bn.add_argument("--kernel", required=True)
@@ -1245,13 +1942,25 @@ def main():
     bn.add_argument("--k2a-repeat", type=int, default=5); bn.add_argument("--seed", type=int, default=1)
     bn.add_argument("--spread", default="empirical", choices=["empirical", "point"])
     bn.add_argument("--s0-outcomes", nargs="*", default=[]); bn.add_argument("--frame-tol-mm", type=float, default=0.25)
+    bn.add_argument("--draw", default="cell", choices=DRAWS); bn.add_argument("--k", type=int)
+    isp = sp.add_parser("inner-split")
+    isp.add_argument("lut"); isp.add_argument("extract"); isp.add_argument("out_list")
+    isp.add_argument("--fraction", type=float, default=0.2); isp.add_argument("--salt", default="inner-v1")
+    bo = sp.add_parser("build-options")
+    bo.add_argument("lut")
+    dg = sp.add_parser("diagnose")
+    dg.add_argument("lut"); dg.add_argument("extract"); dg.add_argument("vfast"); dg.add_argument("report")
+    dg.add_argument("--k-decomp", type=int, default=20); dg.add_argument("--bootstrap", type=int, default=500)
+    dt = sp.add_parser("diag-table")
+    dt.add_argument("out"); dt.add_argument("diags", nargs="+"); dt.add_argument("--select", action="store_true")
     ss = sp.add_parser("same-split")
     ss.add_argument("lut1"); ss.add_argument("lut2"); ss.add_argument("report")
     s = sp.add_parser("strips")
     s.add_argument("true"); s.add_argument("gen"); s.add_argument("report")
     a = ap.parse_args()
     {"build": cmd_build, "generate": cmd_generate, "validate": cmd_validate, "strips": cmd_strips, "same-split": cmd_same_split, "bench": cmd_bench,
-     "ionization": cmd_ionization, "validate-fast": cmd_validate_fast}[a.cmd](a)
+     "ionization": cmd_ionization, "validate-fast": cmd_validate_fast, "inner-split": cmd_inner_split,
+     "build-options": cmd_build_options, "diagnose": cmd_diagnose, "diag-table": cmd_diag_table}[a.cmd](a)
 
 
 if __name__ == "__main__":

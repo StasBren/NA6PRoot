@@ -17,6 +17,7 @@
 # I  validate-fast: complete fast chain vs held-out archives incl. K2A domain charge fractions
 # K  stage-1 wrapper (run_stage1_lut_only.sh) and runner gates: fail-fast, identity completeness, no K2A
 # L  extra electrons (seeded generator copy, plan, smoke, run, resume, failure, extraction + check, compare, build --extra)
+# M  kNN record draw, diagnose, inner split / tune-k (training-only choice of k), validate-knn
 # J  ionisation model statistical test (test_ionization_synthetic.py)
 # F  python synthetic test (test_primary_lut_synthetic.py)
 set -Eeuo pipefail
@@ -444,6 +445,73 @@ cp -r lut_x lut_y; echo muon_0009 >> lut_y/holdout_events.txt
 if python3 "$PL" same-split lut lut_y L_same2.json > L_same2.log 2>&1; then die "L same-split accepted a different holdout"; fi
 for f in oracle/*.moments.csv; do cmp -s "$f" "oracle_x/$(basename "$f")" || die "L oracle differs with the extra LUT"; done
 ok "L extra electrons: seeded copy differs from the frozen generator only in marked blocks (tampering refused) and reproduces a frozen run exactly from its own Heed primaries; plan, smoke gate, parallel run, resume, failure kept; runner extraction + check gate (wrong placement / changed output refused), repair (journal, index/seed mapping, recount), anode scan, comparison report, build --extra (training only, split and archive records unchanged, oracle unchanged)"
+
+# M  kNN draw (position-conditioned record draw), diagnostics, training-only choice of k (inner split), runner steps
+python3 "$HERE/tests/test_knn_synthetic.py" > M0.log 2>&1 || die "M kNN unit test ($(grep FAIL M0.log | head -3))"
+if python3 "$PL" generate lut_x ex M_g1 --draw knn > M_e1.log 2>&1; then die "M --draw knn without --k accepted"; fi
+if python3 "$PL" generate lut_x ex M_g2 --k 5 > M_e2.log 2>&1; then die "M --k with the cell draw accepted"; fi
+python3 "$PL" generate lut_x ex M_g3 --draw knn --k 4 --replicas 2 > M_g3.log 2>&1 || die "M generate knn ($(tail -2 M_g3.log))"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["draw"]; assert d["draw"]=="knn" and d["k"]==4 and d["knn_queries"]>0, d' M_g3/generate.json \
+  || die "M generate.json draw info"
+if python3 "$PL" build ex M_bx --holdout-list holdout.txt --exclude-list holdout.txt --min-records 1 > M_e3.log 2>&1; then die "M excluded = held out accepted"; fi
+echo muon_0099 > M_unknown.txt
+if python3 "$PL" build ex M_bx2 --holdout-list holdout.txt --exclude-list M_unknown.txt --min-records 1 > M_e4.log 2>&1; then die "M unknown excluded event accepted"; fi
+python3 "$PL" bench lut_x ex M_bench --k2a-bin "$B/k2a_strip_eval" --kernel toy/kern --events 5 --repeat 1 --k2a-repeat 1 \
+  --draw knn --k 3 > M_bench.log 2>&1 || die "M bench knn ($(tail -3 M_bench.log))"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["draw"]; assert d["draw"]=="knn" and d["k"]==3 and d["knn_queries"]>0, d' M_bench/bench.json \
+  || die "M bench.json draw info"
+python3 "$PL" validate-fast lut_x ex M_vf_cell --no-k2a --replicas 2 --bootstrap 50 > M_vf.log 2>&1 || die "M validate-fast cell ($(tail -3 M_vf.log))"
+RUNR identity pf "$W/ex" > M_id.log 2>&1 || die "M identity of ex ($(tail -3 M_id.log))"
+RUNR oracle "$W/lut_x" "$W/ex" > M_or.log 2>&1 || die "M runner oracle lut_x ($(tail -3 M_or.log))"
+RUNR diagnose "$W/lut_x" "$W/ex" "$W/M_vf_cell" > M_dg.log 2>&1 || die "M runner diagnose ($(tail -3 M_dg.log))"
+grep -q "^DIAG=" M_dg.log && grep -q "## 1. Delay on the LUT records" M_dg.log || die "M diagnose output"
+cp -r vfast_ion M_old; rm -f M_old/pairs.csv.gz        # an output from before pairs.csv.gz: pairs rebuilt from moments
+python3 "$PL" diagnose lut ex M_old M_dg_old --bootstrap 50 > M_dg_old.log 2>&1 || die "M diagnose of an older output ($(tail -3 M_dg_old.log))"
+grep -q "source moments (older output" M_dg_old.log || die "M older output: pairs not rebuilt from moments"
+export MWPC_TUNE_FRACTION=0.5 MWPC_TUNE_SALT=d        # the stub has 3 training events: a split with both sides
+RUNR tune-k "$W/lut_x" "$W/ex" 2 3 5 > M_tk.log 2>&1 || die "M runner tune-k ($(tail -5 M_tk.log))"
+unset MWPC_TUNE_FRACTION MWPC_TUNE_SALT
+TK="$(sed -n 's/^TUNEK=\([^ ]*\).*/\1/p' M_tk.log)"; [[ -d "$TK" ]] || die "M no TUNEK"
+python3 - "$TK" "$W/lut_x" <<'PYG' || die "M tune-k content"
+import json, sys
+from pathlib import Path
+tk, lut = Path(sys.argv[1]), Path(sys.argv[2])
+inner = (tk / "inner_validation.txt").read_text().split()
+outer = (lut / "holdout_events.txt").read_text().split()
+train = (lut / "train_events.txt").read_text().split()
+il = tk / "inner_lut"
+assert set(inner) <= set(train) and not set(inner) & set(outer)
+assert (il / "holdout_events.txt").read_text().split() == sorted(inner)
+assert not set((il / "train_events.txt").read_text().split()) & (set(outer) | set(inner))
+assert sorted((il / "excluded_events.txt").read_text().split()) == sorted(outer)
+ji, jo = json.loads((il / "lut.json").read_text()), json.loads((lut / "lut.json").read_text())
+assert ji["grid"] == jo["grid"] and ji["extra"]["extract"] == jo["extra"]["extract"] and ji["records_extra"] == jo["records_extra"]
+s = json.loads((tk / "select_k.json").read_text(), parse_constant=lambda c: 1 / 0)
+assert len(s["rows"]) == 3 and s["chosen"]["draw"] in ("cell", "knn") and s["rule"]
+for k in ("cell", "3", "5"):
+    v = json.loads((tk / f"vf_{k}" / "validate_fast.json").read_text())
+    assert set(v["comparisons"]) == {"lut_real_heed"}, v["comparisons"].keys()
+    assert v["draw"]["draw"] == ("cell" if k == "cell" else "knn") and (k == "cell" or v["draw"]["k"] == int(k))
+PYG
+RUNR validate-knn "$W/lut_x" "$W/ex" 3 0 2 > M_vk.log 2>&1 || die "M runner validate-knn ($(tail -5 M_vk.log))"
+VK="$(sed -n 's/^VKNN=\([^ ]*\).*/\1/p' M_vk.log)"; [[ -d "$VK" ]] || die "M no VKNN"
+for f in M_vf_cell/moments/*/*.moments.csv; do                  # the cell draw: same seed, same LUT -> same draws
+  cmp -s "$f" "$VK/vf_cell/${f#M_vf_cell/}" || die "M cell draw not reproducible ($f)"
+done
+python3 - "$VK" <<'PYG' || die "M validate-knn content"
+import json, sys, pandas as pd
+vk = sys.argv[1]
+t = json.load(open(f"{vk}/table.json"), parse_constant=lambda c: 1 / 0)
+assert [r["draw"] for r in t["rows"]] == ["cell", "knn"] and t["rows"][1]["k"] == 3 and "chosen" not in t
+p = pd.read_csv(f"{vk}/vf_3/pairs.csv.gz")
+assert {"true", "lut_real_heed", "fast_empirical", "fast_point"} <= set(p.variant), set(p.variant)
+assert p[p.variant == "true"].same_record.isna().all() and p[p.variant != "true"].same_record.notna().all()
+assert (p.d_uv_mm >= 0).all() and (p.d_mm >= p.d_uv_mm - 1e-12).all()
+d = json.load(open(f"{vk}/diag_3/diagnose.json"), parse_constant=lambda c: 1 / 0)
+assert d["draw"]["draw"] == "knn" and d["same_cluster_pairs"]["source"] == "pairs.csv.gz"
+assert {"A", "S1"} == set(d["event_asymmetry"]) and d["records_delay_decomposition"]["record_source"] == "stored"
+PYG
+ok "M kNN draw: exact neighbours (unit test), argument checks, generate/validate-fast/bench draw option, cell draw reproducible; build --exclude-list (refusals), inner split + inner LUT (outer held-out excluded, same options), tune-k selection on training data only, validate-knn side by side, diagnose (incl. older outputs without pairs.csv.gz)"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"

@@ -69,6 +69,47 @@ strict parser never sees a non-standard token.
 * **Sparse cells**: fewer than `--min-records` (20) records → the smallest square ring of neighbours reaching 20
   (radius per cell in `coverage.csv`).
 * **Training wires**: start wire |k0| ≤ 1 (`--max-start-wire`).
+* **Record draw** (`--draw`, on `generate`, `validate-fast`, `bench`): `cell` (default, unchanged) draws a record
+  uniformly from the start cell's pool; `knn --k K` draws uniformly from the K records nearest to the actual
+  (folded) start point, across cell boundaries (exact search, numpy only). Either way the drawn record is a complete
+  joint avalanche outcome (charge, delay, r_eff, angular moments together); only the conditioning on the start
+  position changes. Electrons of one Heed cluster keep independent draws (no shared random numbers): the shared
+  start position is the only correlation the draw adds. A small K makes nearby electrons reuse the same record
+  (`same_record` in `pairs.csv.gz`), so K is chosen on training data (below), not on the held-out events.
+
+## Choosing the draw without the held-out events (`tune-k`)
+
+The 202 held-out events have been inspected repeatedly and are a development sample now; the 20 sealed events stay
+sealed. `tune-k LUT EXTRACT [REPLICAS [K ...]]`:
+
+1. `inner-split`: about 20 % of the LUT's TRAINING events, grouped by generator event with a salted hash (independent
+   of the outer split); the outer held-out events are never in it.
+2. inner LUT: the same build options (`build-options LUT`, including `--extra`), the inner list held out,
+   `--exclude-list LUT/holdout_events.txt` (the outer held-out events are used for nothing).
+3. `validate-fast --no-k2a --spread none` (lut_real_heed only) for the cell draw and each K, then `diagnose`.
+4. `diag-table --select`, rule fixed in advance: among settings without a cloud-level KS screening flag, the
+   smallest |z| of the pooled same-cluster delay-difference RMS; within 0.5 of it, the smoothest (largest K; the
+   cell draw counts as the largest). The metric is two-sided: too coarse a draw spreads the delays of neighbours
+   (cell draw), too fine a draw reuses records and shrinks them.
+
+`validate-knn LUT EXTRACT K` then compares the cell draw and the chosen K on the held-out events with the same seeds.
+
+## Diagnostics (`diagnose LUT EXTRACT VFAST`)
+
+On a `validate-fast` output (older ones without `pairs.csv.gz` work too; pairs are then rebuilt from the moments):
+
+1. **Delay = mu(start) + residual** on the LUT records: mu by the leave-one-out mean of the k nearest records
+   (`--k-decomp 20`); within-cell variance split into a positional part and the stochastic residual, overall, by
+   start distance to the wire and by record source (archive / extra).
+2. **Paired delay residual**: delay(gen) − delay(true) of the largest cloud of the SAME real Heed primary. With an
+   exact position-conditional draw its rms is √2 × the stochastic rms; the excess is positional mismatch.
+3. **Same-cluster pairs pooled** over pairs (not the mean of per-event RMS values): RMS of delay differences vs the
+   pairs' start separation, KS of |Δt|, same-wire and same-record fractions, event bootstrap.
+4. **A_event and S1_event** = Σ Q·A / Σ Q: numerator and denominator separately, the charge–asymmetry correlation
+   term (charge-weighted minus plain mean), and charge-weighted A by cloud-charge quintile, signed start v, |du|,
+   collecting-wire offset and cloud multiplicity, each with its contribution to the overall difference.
+5. **r_eff tail**: quantiles, tail fractions plain and charge-weighted, by start distance, charge and multiplicity,
+   and the LUT records' tail by source. No clipping: a tail is reported, not removed.
 
 ## Train / holdout split (no leakage)
 
@@ -183,6 +224,10 @@ Per muon, Geant4 excluded (identical input to all chains):
   stop with nothing recorded; build/validate without gates refused; the complete stage 1 runs without K2A.
 * L: seeded generator copy: diff check (tampering refused), equivalence with a frozen run, plan, smoke gate,
   parallel run, resume, failure kept, every planned electron extracted on wire 0 at its start point.
+* M: `test_knn_synthetic.py` (exact neighbours vs brute force at edges, corners, outside the records, around the
+  anode; the cell draw unchanged including its random-number use); draw options on generate/validate-fast/bench;
+  `--exclude-list` refusals; inner split + inner LUT; `tune-k` and `validate-knn` through the runner; `diagnose`,
+  also on an output without `pairs.csv.gz`.
 * F: `test_primary_lut_synthetic.py` (24 checks: oracle identity, folding signs, held-out means, refusals).
 
 ## Running on the archives (WSL)
