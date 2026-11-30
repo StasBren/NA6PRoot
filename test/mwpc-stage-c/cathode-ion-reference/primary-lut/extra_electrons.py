@@ -18,6 +18,11 @@ frozen rule 1 + (heed_seed + 104729 (i + 1)) mod 2e9 and cannot repeat between c
 Writes OUT/plan.json (inputs, counts per cell, chunk list with sha256 of every seed file), OUT/cells.csv, and per chunk
 OUT/chunks/cNNNN/{seeds.csv, input.csv, placement.csv}. Writes nothing else; reads only LUT/lut.json, LUT/coverage.csv.
 
+  python3 extra_electrons.py repair PLAN [--dry-run]
+      chunks with an unsuccessful primary (Garfield refused a start inside the 30 um anode; the frozen archive reader
+      refuses such an archive) are re-planned without those electrons: old output kept aside, DONE removed, plan.json
+      updated, repairs.json written; then 'run PLAN JOBS' re-runs only those chunks. Refused for failures elsewhere.
+
   python3 extra_electrons.py check PLAN EXTRA_EXTRACT REPORT.json
       integrity gate of the extracted extra records: every planned chunk DONE with an intact output (SHA256SUMS), seed
       files unchanged since planning, every chunk extracted OK, and record by record: one record per planned electron,
@@ -36,6 +41,7 @@ import json
 import math
 import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -47,6 +53,7 @@ CROSSING_HEADER = ("source,chunk,event,hit_index,track_id,station,det_id,pdg,u_i
                    "momentum_GeV,heed_seed")
 SEED_HEADER = "seed_index,cluster_index,u_rel_cm,v_abs_cm,w_rel_cm,t_ns"
 PITCH_MM, GAP_HALF_MM = 3.0, 3.0
+WIRE_RADIUS_MM, WIRE_MARGIN_MM = 0.015, 0.0005      # 30 um anode; starts closer than radius + margin are re-drawn
 
 
 def sha256(p):
@@ -83,6 +90,11 @@ def cmd_plan(a):
             continue
         du = c.du_lo_mm + du_bin * rng.random(n)
         v = c.v_lo_mm + v_bin * rng.random(n)
+        bad = np.hypot(du, v) < WIRE_RADIUS_MM + WIRE_MARGIN_MM          # inside the anode: not a gas start
+        while bad.any():
+            du[bad] = c.du_lo_mm + du_bin * rng.random(int(bad.sum()))
+            v[bad] = c.v_lo_mm + v_bin * rng.random(int(bad.sum()))
+            bad = np.hypot(du, v) < WIRE_RADIUS_MM + WIRE_MARGIN_MM
         su = rng.choice([-1, 1], n); sv = rng.choice([-1, 1], n)
         rows.append(pd.DataFrame({"iu": c.iu, "iv": c.iv, "su": su, "sv": sv, "u_mm": su * du, "v_mm": sv * v}))
     seeds = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(columns=["iu", "iv", "su", "sv", "u_mm", "v_mm"])
@@ -126,6 +138,77 @@ def cmd_plan(a):
           f"{plan['cells']} folded cells topped up to >= {a.target} (min total {plan['min_total_per_cell']}); quadrants "
           f"{plan['quadrants']}")
     print(f"PLAN={out.resolve()}")
+
+
+# ------------------------------------------------------------------------------------------------------- repair
+def cmd_repair(a):
+    """Chunks whose generator output contains an unsuccessful primary (Garfield refused the start) cannot be read by the
+    frozen archive reader. Such a chunk is re-planned WITHOUT those electrons and re-run: its output is kept aside
+    (out_failed_<stamp>), DONE removed, the original seed files kept (*.orig_<stamp>.csv), plan.json updated (electrons,
+    sha256), every step logged in repairs.json. Refused if a failed start is NOT inside the anode (unknown failure)."""
+    plan_dir = Path(a.plan).resolve()
+    p = json.loads((plan_dir / "plan.json").read_text())
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    found, other = [], []
+    for c in p["chunks"]:
+        d = plan_dir / c["dir"]
+        if not (d / "DONE").exists():
+            continue
+        sd = pd.read_csv(d / "out" / "m_seed.csv")
+        ok = sd.groupby("primary_index").successful.min()
+        bad = sorted(int(i) for i in ok.index[ok != 1])
+        if not bad:
+            continue
+        q = pd.read_csv(d / "placement.csv").set_index("seed_index")
+        r = np.hypot(q.loc[bad, "u_mm"].to_numpy(), q.loc[bad, "v_mm"].to_numpy())
+        for i, rr in zip(bad, r):
+            (found if rr < WIRE_RADIUS_MM else other).append({"chunk": c["dir"], "seed_index": i, "r_mm": float(rr)})
+    print(f"failed primaries: {len(found)} with the start inside the anode (r < {WIRE_RADIUS_MM} mm), {len(other)} elsewhere; "
+          f"chunks affected: {len({x['chunk'] for x in found + other})}")
+    for x in other[:20]:
+        print("  NOT INSIDE THE ANODE:", x)
+    if other and not a.allow_other:
+        sys.exit("REFUSED: failed starts outside the anode need inspection first (physics.log of those chunks)")
+    if a.dry_run or not (found or other):
+        print("nothing changed" + (" (dry run)" if a.dry_run else ""))
+        return
+    log = {"stamp": stamp, "reason": "Garfield refused the start (AvalancheElectron false); starts inside the 30 um anode",
+           "plan_json_sha256_before": sha256(plan_dir / "plan.json"), "removed": found + other, "chunks": []}
+    by_chunk = {}
+    for x in found + other:
+        by_chunk.setdefault(x["chunk"], []).append(x["seed_index"])
+    for c in p["chunks"]:
+        if c["dir"] not in by_chunk:
+            continue
+        d, drop = plan_dir / c["dir"], set(by_chunk[c["dir"]])
+        seeds = pd.read_csv(d / "seeds.csv", float_precision="round_trip"); place = pd.read_csv(d / "placement.csv", float_precision="round_trip")
+        for f in ("seeds.csv", "placement.csv"):
+            (d / f).rename(d / f"{f[:-4]}.orig_{stamp}.csv")
+        (d / "out").rename(d / f"out_failed_{stamp}")
+        (d / "DONE").rename(d / f"DONE.before_repair_{stamp}")
+        keep = ~seeds.seed_index.isin(drop)
+        seeds = seeds[keep].reset_index(drop=True)
+        seeds["seed_index"] = np.arange(len(seeds)); seeds["cluster_index"] = np.arange(len(seeds))
+        place = place[~place.seed_index.isin(drop)].reset_index(drop=True)
+        place["seed_index"] = np.arange(len(place))
+        with (d / "seeds.csv").open("w") as f:
+            f.write(SEED_HEADER + "\n")
+            for r in seeds.itertuples(index=False):
+                f.write(f"{int(r.seed_index)},{int(r.cluster_index)},{float(r.u_rel_cm)!r},{float(r.v_abs_cm)!r},"
+                        f"{float(r.w_rel_cm)!r},{float(r.t_ns)!r}\n")
+        place.to_csv(d / "placement.csv", index=False)
+        log["chunks"].append({"dir": c["dir"], "removed_seed_indices": sorted(drop), "electrons_before": c["electrons"],
+                              "electrons_after": int(len(seeds)), "seeds_sha256_before": c["seeds_sha256"]})
+        c["electrons"] = int(len(seeds)); c["seeds_sha256"] = sha256(d / "seeds.csv")
+    p["electrons"] = int(sum(c["electrons"] for c in p["chunks"]))
+    p.setdefault("repairs", []).append(stamp)
+    (plan_dir / "plan.json").write_text(json.dumps(p, indent=1) + "\n")
+    log["plan_json_sha256_after"] = sha256(plan_dir / "plan.json")
+    rp = plan_dir / "repairs.json"
+    hist = json.loads(rp.read_text()) if rp.exists() else []
+    rp.write_text(json.dumps(hist + [log], indent=1) + "\n")
+    print(f"PASS repair: {len(log['chunks'])} chunks re-planned without {len(found) + len(other)} electrons "
+          f"(old outputs kept as out_failed_{stamp}); now run: run PLAN JOBS")
 
 
 # ------------------------------------------------------------------------------------------------- check (gate)
@@ -343,6 +426,8 @@ def main():
     p.add_argument("lut"); p.add_argument("out")
     p.add_argument("--target", type=int, default=1000); p.add_argument("--chunk", type=int, default=1000)
     p.add_argument("--seed", type=int, default=20261129)
+    r = sp.add_parser("repair")
+    r.add_argument("plan"); r.add_argument("--dry-run", action="store_true"); r.add_argument("--allow-other", action="store_true")
     c = sp.add_parser("check")
     c.add_argument("plan"); c.add_argument("extract"); c.add_argument("report")
     m = sp.add_parser("compare")
@@ -350,7 +435,7 @@ def main():
     m.add_argument("--min-per-cell", type=int, default=20); m.add_argument("--max-pull", type=float, default=4.0)
     m.add_argument("--max-reject", type=float, default=0.03)
     a = ap.parse_args()
-    {"plan": cmd_plan, "check": cmd_check, "compare": cmd_compare}[a.cmd](a)
+    {"plan": cmd_plan, "repair": cmd_repair, "check": cmd_check, "compare": cmd_compare}[a.cmd](a)
 
 
 if __name__ == "__main__":

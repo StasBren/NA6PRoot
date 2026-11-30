@@ -266,6 +266,11 @@ the position inside a 0.1 x 0.2 mm cell) and to test the folding with full stati
   points) gates `run`; `run PLAN JOBS` checks memory (1.3 x measured per job), disk (1.5 x) and CPUs, runs chunks with
   `nice 10`, is resumable (only chunks without DONE), keeps failed attempts, refuses a stale or uncommitted binary.
 
+* **Repair** (`run_extra_electrons.sh repair PLAN [--dry-run]`): an electron planned inside the 30 µm anode is refused
+  by Garfield (`successful = 0`), and the frozen archive reader then refuses the whole chunk. `repair` re-plans each such
+  chunk without those electrons (old output kept as `out_failed_<stamp>`, original seed files kept, `plan.json` updated,
+  `repairs.json` written); `run PLAN JOBS` then re-runs only those chunks. Failures with the start outside the anode are
+  refused (inspect first). New plans no longer place starts within 15.5 µm of the wire axis.
 * **Extraction + check gate** (`run_extra_electrons.sh extract PLAN`): refuses unless every chunk is DONE; runs the
   unchanged `primary_lut_extract` (sealed list as always; extra ids are `extra_1000NN`) into `PLAN/extract_<stamp>/events`,
   then `extra_electrons.py check` writes `extra_check.json`: chunk outputs intact (`SHA256SUMS`), seed files unchanged
@@ -288,6 +293,7 @@ R=test/mwpc-stage-c/cathode-ion-reference/primary-lut/run_primary_lut.sh
 bash $X plan "$LUT" 1000 1000          # PLAN=...  (186k electrons for the folded 2100 V LUT)
 bash $X smoke "$PLAN"
 bash $X run "$PLAN" 16                 # resumable; status: bash $X status "$PLAN"
+bash $X repair "$PLAN" --dry-run && bash $X repair "$PLAN" && bash $X run "$PLAN" 12   # only if extract reports a failed primary
 bash $X extract "$PLAN"                # EXTRA_EXTRACT=...  (check gate)
 bash $X compare "$PLAN" "$EXTRA_EXTRACT" "$EXTRACT"            # review compare.md before building
 bash $R build "$EXTRACT" --extra "$EXTRA_EXTRACT"              # LUT2=... (same split as the first LUT)

@@ -335,6 +335,26 @@ if XE run "$PLANX" 2 > L_run3.log 2>&1; then die "L failing chunk not reported";
 ls -d "$C1"/failed_* > /dev/null 2>&1 && [[ ! -e "$C1/DONE" ]] || die "L failed attempt not kept / DONE written"
 cp L_seeds_backup.csv "$C1/seeds.csv"
 XE run "$PLANX" 2 > L_run4.log 2>&1 && grep -q "PASS all" L_run4.log || die "L resume after a fixed chunk ($(tail -2 L_run4.log))"
+# no planned start inside the 30 um anode
+python3 - "$PLANX" <<'PYG' || die "L plan places an electron inside the anode"
+import glob, sys, numpy as np, pandas as pd
+q = pd.concat(pd.read_csv(f) for f in glob.glob(f"{sys.argv[1]}/chunks/c*/placement.csv"))
+assert (np.hypot(q.u_mm, q.v_mm) >= 0.0155).all()
+PYG
+# repair: a chunk with an unsuccessful primary is re-planned without it and re-run (here: injected, outside the anode)
+python3 - "$PLANX" <<'PYG'
+import pandas as pd, sys
+f = f"{sys.argv[1]}/chunks/c0000/out/m_seed.csv"; d = pd.read_csv(f, dtype=str); d.loc[d.primary_index == "1", "successful"] = "0"
+d.to_csv(f, index=False)
+PYG
+NE0="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["electrons"])' "$PLANX/plan.json")"
+XE repair "$PLANX" --dry-run > L_rep0.log 2>&1 || true; grep -q "1 elsewhere" L_rep0.log || die "L repair dry run ($(tail -2 L_rep0.log))"
+if XE repair "$PLANX" > L_rep1.log 2>&1; then die "L failure outside the anode repaired without --allow-other"; fi
+XE repair "$PLANX" --allow-other > L_rep2.log 2>&1 || die "L repair ($(tail -2 L_rep2.log))"
+[[ ! -e "$PLANX/chunks/c0000/DONE" ]] && ls -d "$PLANX"/chunks/c0000/out_failed_* > /dev/null && [[ -s "$PLANX/repairs.json" ]] || die "L repair bookkeeping"
+XE run "$PLANX" 2 > L_run5.log 2>&1 && grep -q "PASS all" L_run5.log || die "L run after repair ($(tail -2 L_run5.log))"
+python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert p["electrons"] == int(sys.argv[2]) - 1, (p["electrons"], sys.argv[2])' "$PLANX/plan.json" "$NE0" \
+  || die "L plan electrons after repair"
 XS(){ env MWPC_SIGNAL40_OUTPUT="$W/sel" MWPC_PRIMARY_LUT_BUILD="$B" MWPC_PRIMARY_LUT_OUT="$W/xout" MWPC_PRIMARY_LUT_ALLOW_DIRTY=1 bash "$HERE/run_extra_electrons.sh" "$@"; }
 # extraction through the runner + check gate (one record per planned electron at its planned start)
 XS extract "$PLANX" > L_ex.log 2>&1 || die "L extract extra ($(tail -3 L_ex.log))"

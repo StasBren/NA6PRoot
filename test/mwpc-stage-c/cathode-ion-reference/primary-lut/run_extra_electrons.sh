@@ -7,6 +7,8 @@
 #   bash run_extra_electrons.sh smoke PLAN                  5 electrons: wall time, max memory, disk per electron, records
 #   bash run_extra_electrons.sh run PLAN JOBS               every chunk not yet DONE, JOBS in parallel, nice 10; resumable
 #   bash run_extra_electrons.sh status PLAN                 done / failed / running chunks, estimated time left
+#   bash run_extra_electrons.sh repair PLAN [--dry-run]     chunks with a failed start (inside the anode) re-planned
+#                                                           without those electrons; then 'run PLAN JOBS' again
 #   bash run_extra_electrons.sh extract PLAN                all chunks DONE -> primary_lut_extract (new dir in PLAN) ->
 #                                                           check gate (extra_check.json): one record per planned
 #                                                           electron at its planned start, outputs intact
@@ -167,6 +169,10 @@ if walls:
           f"about {eta:.1f} h left with {jobs} jobs")
 PY
     ;;
+  repair)
+    PLAN="$(cd "${2:?usage: repair PLAN [--dry-run]}" && pwd)"; shift 2
+    exec 9> "$PLAN/run.lock"; flock -n 9 || fail "a run of this plan is active"
+    python3 "$HERE/extra_electrons.py" repair "$PLAN" "$@" ;;
   extract)
     PLAN="$(cd "${2:?usage: extract PLAN}" && pwd)"; [[ -s "$PLAN/plan.json" ]] || fail "no $PLAN/plan.json"
     [[ -x "$BUILD/primary_lut_extract" ]] || fail "no $BUILD/primary_lut_extract: run 'bash run_primary_lut.sh prepare' first"
@@ -184,7 +190,7 @@ PY
     { echo "commit $(git -C "$HERE" rev-parse HEAD)"; echo "date_utc $(stamp)"; sha256sum "$PLAN/plan.json" "$SEALED"; } > "$D/provenance.txt"
     set +e; nice -n 10 "$BUILD/primary_lut_extract" --batch "$D/list.txt" "$D/events" --sealed "$SEALED" > "$D/extract.log" 2>&1
     rc=$?; set -e; tail -2 "$D/extract.log"
-    [[ $rc == 0 ]] || fail "extractor exit $rc (see $D/extract.log); EXTRA_EXTRACT not set"
+    [[ $rc == 0 ]] || fail "extractor exit $rc (see $D/extract.log; a failed primary: run 'repair PLAN'); EXTRA_EXTRACT not set"
     python3 "$HERE/extra_electrons.py" check "$PLAN" "$D/events" "$D/extra_check.json" \
       || fail "check (details in $D/extra_check.json); EXTRA_EXTRACT not set"
     echo "EXTRA_EXTRACT=$D/events" ;;
@@ -196,5 +202,5 @@ j = json.load(open(sys.argv[1])); assert j["pass"] is True and os.path.realpath(
 PY
     D="$(dirname "$XE")/compare_$(stamp)"
     nice -n 10 python3 "$HERE/extra_electrons.py" compare "$PLAN" "$XE" "$AE" "$D" ;;
-  *) sed -n 2,18p "$0"; exit 2 ;;
+  *) sed -n 2,20p "$0"; exit 2 ;;
 esac
