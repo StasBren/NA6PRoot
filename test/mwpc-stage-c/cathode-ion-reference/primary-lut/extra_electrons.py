@@ -427,7 +427,8 @@ def records(extract, ids, grid):
         jsu = np.clip(np.floor((duf - grid["du_lo_mm"]) / grid["du_bin_mm"] * 2).astype(int) - 2 * iu, 0, 1)
         jsv = np.clip(np.floor((vf - grid["v_lo_mm"]) / grid["v_bin_mm"] * 2).astype(int) - 2 * iv, 0, 1)
         out.append(pd.DataFrame({
-            "event": e, "primary": m.primary.to_numpy(), "cell": iu * grid["n_v"] + iv, "sub": jsu * 2 + jsv, "su": su, "sv": sv,
+            "event": e, "primary": m.primary.to_numpy(), "cluster": m.cluster.to_numpy(), "du_f": duf, "v_f": vf,
+            "cell": iu * grid["n_v"] + iv, "sub": jsu * 2 + jsv, "su": su, "sv": sv,
             "zero": ~alive, "multi": (m.n_clouds > 1).to_numpy(), "n_clouds": m.n_clouds.to_numpy(),
             "N_tot_fC": np.where(alive, tot.reindex(m.primary).fillna(0).to_numpy(), 0.0),
             "delay_ns": f(m.delay_ns.to_numpy()), "dw_mm": f(m.dw_mm.to_numpy()), "r_eff_um": f(m.r_eff_um.to_numpy()),
@@ -521,6 +522,36 @@ def cmd_compare(a):
                 r[f"fold_{side}_p_{k}"] = ks_p(x1, x2)[1] if min(len(x1), len(x2)) >= a.min_per_cell else None
         crow.append(r)
     C = pd.DataFrame(crow)
+    # why per-cell tests reject: (1) archive electrons of one Heed cluster start at nearly the same point (not independent:
+    # keep one electron per cluster); (2) position inside the cell (test inside 2 x 2 sub-cells); (3) the delay gradient
+    # inside a cell, measured on the extras
+    A1 = A.drop_duplicates(["event", "cluster"]) if "cluster" in A else A
+    diag = {"archive_records": int(len(A)), "archive_one_per_cluster": int(len(A1))}
+    for k in ("delay_ns", "N_tot_fC"):
+        p_dc, p_sub = [], []
+        for c in cells:
+            xa, xe = A1[A1.cell == c][k].dropna().to_numpy(), E[E.cell == c][k].dropna().to_numpy()
+            if min(len(xa), len(xe)) >= a.min_per_cell:
+                p_dc.append(ks_p(xa, xe)[1])
+            for b_ in range(4):
+                ya = A[(A.cell == c) & (A["sub"] == b_)][k].dropna().to_numpy()
+                ye = E[(E.cell == c) & (E["sub"] == b_)][k].dropna().to_numpy()
+                if min(len(ya), len(ye)) >= 15:
+                    p_sub.append(ks_p(ya, ye)[1])
+        diag[k] = {"one_per_cluster_cells": len(p_dc), "one_per_cluster_fraction_p_below_0.01": float(np.mean(np.array(p_dc) < 0.01)) if p_dc else None,
+                   "subcell_tests": len(p_sub), "subcell_fraction_p_below_0.01": float(np.mean(np.array(p_sub) < 0.01)) if p_sub else None}
+    rng_d, rms_d, slope = [], [], []
+    for c in cells:
+        ge = E[(E.cell == c) & E.delay_ns.notna()]
+        if len(ge) < 100:
+            continue
+        mu = ge.groupby("sub").delay_ns.mean()
+        rng_d.append(float(mu.max() - mu.min())); rms_d.append(float(ge.delay_ns.std()))
+        if ge.v_f.std() > 0:
+            slope.append(float(np.polyfit(ge.v_f, ge.delay_ns, 1)[0]))
+    diag["delay_inside_cell_extras"] = {"median_range_of_subcell_means_ns": float(np.median(rng_d)) if rng_d else None,
+                                        "median_delay_rms_in_cell_ns": float(np.median(rms_d)) if rms_d else None,
+                                        "median_slope_ns_per_mm_vs_v": float(np.median(slope)) if slope else None}
     C.to_csv(out / "cells.csv", index=False)
     tests = []
     for col in [c for c in C.columns if c.startswith(("p_", "fold_"))]:
@@ -537,7 +568,7 @@ def cmd_compare(a):
            "archive_extract": str(Path(a.archive_extract).resolve()), "lut": str(lut),
            "archive_records": int(len(A)), "archive_records_in_cells_without_extras": int(n_arch_all - len(A)),
            "extra_records": int(len(E)), "cells": len(cells), "bootstrap_events": a.bootstrap,
-           "global": glob_rows, "per_cell_tests": tests,
+           "global": glob_rows, "per_cell_tests": tests, "rejection_diagnostics": diag,
            "notes": ["archive = training events of the plan's LUT only (held-out events not read)",
                      "extra means reweighted to the archive's occupancy of the folded cells",
                      "KS p-values asymptotic; A is nearly discrete (+-1) and is compared by its mean only",
@@ -559,6 +590,15 @@ def cmd_compare(a):
     L += ["", "| per-cell test | cells | fraction p < 0.01 (1 % if identical) | median p |", "|---|---|---|---|"]
     for t in tests:
         L.append(f"| {t['test']} | {t['cells_tested']} | {t['fraction_p_below_0.01']:.3f} | {t['median_p']:.2f} |")
+    L += ["", "Why per-cell tests reject (archive vs extras):", "", "| quantity | all archive electrons | one electron per Heed cluster | inside 2 x 2 sub-cells |", "|---|---|---|---|"]
+    for k in ("delay_ns", "N_tot_fC"):
+        t0 = next((t for t in tests if t["test"] == f"p_{k}"), None)
+        L.append(f"| {k} | {fm(t0['fraction_p_below_0.01'] if t0 else None, '.3f')} | {fm(diag[k]['one_per_cluster_fraction_p_below_0.01'], '.3f')} "
+                 f"({diag[k]['one_per_cluster_cells']} cells) | {fm(diag[k]['subcell_fraction_p_below_0.01'], '.3f')} ({diag[k]['subcell_tests']} sub-cells) |")
+    di = diag["delay_inside_cell_extras"]
+    L += ["", f"delay inside a cell (extras): median range of the 4 sub-cell means {fm(di['median_range_of_subcell_means_ns'], '.3g')} ns, "
+          f"median delay rms in a cell {fm(di['median_delay_rms_in_cell_ns'], '.3g')} ns, median slope vs v {fm(di['median_slope_ns_per_mm_vs_v'], '.3g')} ns/mm; "
+          f"archive {diag['archive_records']} electrons, {diag['archive_one_per_cluster']} after one per cluster"]
     L += ["", f"Thresholds (review aid, not a gate): position-matched |pull| <= {a.max_pull}, fraction p < 0.01 <= {a.max_reject}. "
           f"Outside: {bad_g + bad_t if bad_g + bad_t else 'none'}."]
     (out / "compare.md").write_text("\n".join(L) + "\n")
