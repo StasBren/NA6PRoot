@@ -524,7 +524,23 @@ assert abs(f.max() - 0.1805) < 1e-3 and abs(l[f.argmax()] + 0.2228) < 0.02      
 PYG
 try_png() { python3 -c 'import matplotlib' 2>/dev/null || return 0; [[ -s "$LD/landau.png" && -s "$LD/landau.pdf" ]]; }
 try_png || die "M landau figure"
-ok "M kNN draw: exact neighbours (unit test), argument checks, generate/validate-fast/bench draw option, cell draw reproducible; build --exclude-list (refusals), inner split + inner LUT (outer held-out excluded, same options), tune-k selection on training data only, validate-knn side by side, diagnose (incl. older outputs without pairs.csv.gz); landau figure"
+python3 "$PL" mip-chain ex M_mip --k2a-bin "$B/k2a_strip_eval" --kernel toy/kern > M_mip.log 2>&1 || die "M mip-chain ($(tail -3 M_mip.log))"
+python3 - M_mip "$HERE" <<'PYG' || die "M mip-chain content"
+import json, sys, numpy as np, pandas as pd
+sys.path.insert(0, sys.argv[2]); import primary_lut as pl
+r = json.load(open(f"{sys.argv[1]}/mip_chain.json"), parse_constant=lambda c: 1 / 0)
+d = pd.read_csv(f"{sys.argv[1]}/mip_events.csv")
+assert r["usable"] == len(d[d.k2a_usable == True]) > 0 and set(r["landau"]) >= {"electrons", "ion_charge_fC", "U_sum_peak_fC"}
+u = d[d.k2a_usable == True]
+assert (u.U_ion_fC_t7000 >= u.U_ion_fC_t100 - 1e-12).all() and np.allclose(u.U_ion_fC_t7000, u.U_ion_total_fC)
+for tp in (25, 50, 100, 200):                      # shaper: a 2 fC box (10 ns) -> peak ~2 fC, exact vs the step response
+    cur = np.zeros((1, 700)); cur[0, 3] = 0.2
+    t, y = pl.shape_binned(cur, 10.0, tp)
+    tf = np.arange(0.1, 3000, 0.1); yb = 0.2 * (pl.crrc_step(tf - 30, tp) - pl.crrc_step(tf - 40, tp))
+    assert abs(y.max() - yb.max()) < 2e-3 * yb.max() and 1.9 < yb.max() <= 2.0, (tp, y.max(), yb.max())
+PYG
+if python3 -c 'import matplotlib' 2>/dev/null; then ls M_mip/mip_chain_distributions.png M_mip/mip_ion_fraction.png M_mip/mip_example_*.png > /dev/null || die "M mip-chain figures"; fi
+ok "M kNN draw: exact neighbours (unit test), argument checks, generate/validate-fast/bench draw option, cell draw reproducible; build --exclude-list (refusals), inner split + inner LUT (outer held-out excluded, same options), tune-k selection on training data only, validate-knn side by side, diagnose (incl. older outputs without pairs.csv.gz); landau figure; mip-chain (K2A toy kernel, shaper exactness)"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"

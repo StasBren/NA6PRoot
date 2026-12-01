@@ -40,6 +40,9 @@ archives' own Heed cluster rate (per beta*gamma bin), cluster sizes and electron
   landau         EXTRACT OUT [--bg-min 50]
                  primary ionisation per crossing from the archives' Heed clusters: clusters per crossing (Poisson),
                  electrons per cluster (1/n^2 tail), electrons per crossing with a Landau fit; landau.png/.pdf/.json
+  mip-chain      EXTRACT OUT --k2a-bin BIN --kernel KDIR [--events N] [--tp 25,50,100,200] [--example EVENT]
+                 per muon: electrons (Landau), gain per electron (Polya), ion charge, unchanged K2A induced current and
+                 charge per strip vs time, CR-RC^3 stand-in amplifier, ion fraction vs integration time; figures + JSON
   diag-table     OUT.json DIAG [DIAG ...] [--select]
                  side-by-side table of diagnose reports; --select applies the pre-declared rule for the draw setting
   bench          LUT EXTRACT OUT --k2a-bin BIN --kernel KDIR [--events 40] [--s0-outcomes DIR ...]
@@ -1530,6 +1533,304 @@ def cmd_landau(a):
 
 
 
+# ----------------------------------------------------------------------------------------------------- mip chain
+E_FC = 1.602176634e-4                                     # elementary charge in fC
+MIP_CHECK_NS = [25, 50, 100, 200, 500, 1000, 2000, 5000, 7000]
+
+
+def crrc_step(t, tp):
+    """Step response of the CR-RC^3 stand-in (impulse (t/tau)^3 exp(-t/tau), tau = Tp/3, normalised to unit PEAK so a
+    delta charge q gives a peak of q): S(t) = int_0^t h = tau [6 - e^-x (x^3 + 3x^2 + 6x + 6)] / h_max, x = t/tau."""
+    tau = tp / 3.0
+    x = np.maximum(t, 0.0) / tau
+    hmax = 27.0 * np.exp(-3.0)
+    return tau * (6.0 - np.exp(-x) * (x ** 3 + 3 * x ** 2 + 6 * x + 6.0)) / hmax
+
+
+def shape_binned(cur, dt, tp, fine=1.0):
+    """CR-RC^3 output of bin-averaged currents cur[strip, bin] (fC/ns over bins of dt ns), exactly for piecewise-
+    constant current: y(t) = sum_b I_b [S(t - t_b) - S(t - t_b - dt)], sampled every 'fine' ns; FFT convolution of the
+    upsampled current with the impulse response gives the same to O(fine); here the exact box form is used via the
+    response to one box, convolved on the fine grid."""
+    nb = cur.shape[1]
+    up = int(round(dt / fine))
+    T = nb * up
+    t = np.arange(T) * fine
+    box = crrc_step(t + fine, tp) - crrc_step(t + fine - dt, tp)          # response at the END of each fine step
+    x = np.zeros((cur.shape[0], T)); x[:, ::up] = cur                     # one impulse per bin start, weight I_b
+    n = 1 << int(np.ceil(np.log2(2 * T)))
+    y = np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(box, n), n)[:, :T]
+    return t + fine, y
+
+
+def read_wave(d, sub, name):
+    w = pd.read_csv(Path(d) / sub / name)
+    t = w["time_center_ns"].to_numpy()
+    planes = {}
+    for pl in "UV":
+        cols = [c for c in w.columns if c.startswith(pl + "_")]
+        planes[pl] = (np.array([int(c.split("_", 1)[1]) for c in cols]), w[cols].to_numpy().T if cols else np.zeros((0, len(t))))
+    return t, planes
+
+
+def mip_event(eval_dir, tps):
+    """Per plane: ion and electron induced charge vs time (summed over strips), CR-RC^3 peaks (lead strip, plane sum)."""
+    t, ion = read_wave(eval_dir, "replay", "waveforms.csv")
+    _, ele = read_wave(eval_dir, "prompt", "prompt_waveforms.csv")
+    dt = float(np.median(np.diff(t)))
+    edges_hi = t + dt / 2
+    out = {}
+    for pl in "UV":
+        idx, I = ion[pl]
+        idx_e, Ie = ele[pl]
+        if len(idx) == 0:
+            return None
+        Ie = Ie if len(idx_e) else np.zeros_like(I)
+        qi = np.cumsum(I.sum(0)) * dt; qe = np.cumsum(Ie.sum(0)) * dt
+        r = {"strips": len(idx), "ion_total_fC": float(qi[-1]), "electron_total_fC": float(qe[-1])}
+        for c in MIP_CHECK_NS:
+            k = np.searchsorted(edges_hi, c, side="right") - 1
+            r[f"ion_fC_t{c}"] = float(qi[k]) if k >= 0 else 0.0
+            r[f"electron_fC_t{c}"] = float(qe[k]) if k >= 0 else 0.0
+        tot = I + Ie
+        r["lead_strip"] = int(idx[np.argmax(tot.sum(1))])
+        for tp in tps:
+            ts, y = shape_binned(tot, dt, tp)
+            ys = y.sum(0)
+            pk = y.max(1); L = int(np.argmax(pk))
+            r[f"tp{tp:g}_lead_peak_fC"] = float(pk[L]); r[f"tp{tp:g}_lead_peak_t_ns"] = float(ts[np.argmax(y[L])])
+            r[f"tp{tp:g}_sum_peak_fC"] = float(ys.max()); r[f"tp{tp:g}_sum_peak_t_ns"] = float(ts[np.argmax(ys)])
+        out[pl] = r
+    return out
+
+
+def cmd_mip_chain(a):
+    """The chain per minimum-ionising muon from the archive (Garfield++ ion clouds) through the unchanged K2A strip
+    evaluator: electrons per muon, gain per electron, ion charge per muon, induced current and charge on the strips vs
+    time, CR-RC^3 stand-in amplifier output, ion fraction vs integration time."""
+    tps = [float(x) for x in a.tp.split(",")]
+    ids = event_ids(a.extract)
+    if a.events:
+        ids = ids[: a.events]
+    out = new_dir(a.out)
+    (out / "k2a").mkdir()
+    rows, prim_q, skipped = [], [], {}
+    for i, eid in enumerate(ids):
+        mom = Path(a.extract) / f"{eid}.moments.csv"
+        pr = read_primaries(a.extract, eid)
+        if not mom.exists():
+            skipped[eid] = "no moments"; continue
+        m = pd.read_csv(mom)
+        q_by_p = m.groupby("primary").N_fC.sum()
+        pp = pr.drop_duplicates("primary")
+        prim_q.append(q_by_p.reindex(pp.primary.to_numpy(), fill_value=0.0).to_numpy())
+        k = run_k2a(a.k2a_bin, a.kernel, mom, out / "k2a" / eid, 1)
+        base = {"event": eid, "electrons": int(len(pp)), "clusters": int((pp.cluster >= 0).sum() and pp.cluster[pp.cluster >= 0].nunique()),
+                "ion_charge_fC": float(m.N_fC.sum()), "zero_ion_electrons": int((q_by_p.reindex(pp.primary.to_numpy(), fill_value=0.0) == 0).sum()),
+                "k2a_usable": k["usable"], "k2a_status": k["status"]}
+        if not k["usable"]:
+            skipped[eid] = f"K2A {k['status']}"; rows.append(base); continue
+        ev = mip_event(out / "k2a" / eid, tps)
+        if ev is None:
+            skipped[eid] = "no strips"; rows.append(base); continue
+        for pl in "UV":
+            base.update({f"{pl}_{kk}": v for kk, v in ev[pl].items()})
+        rows.append(base)
+        if (i + 1) % 100 == 0:
+            print(f"  {i + 1}/{len(ids)} muons", flush=True)
+    D = pd.DataFrame(rows)
+    D.to_csv(out / "mip_events.csv", index=False)
+    P = np.concatenate(prim_q) if prim_q else np.zeros(0)
+    pd.DataFrame({"ion_charge_fC": P, "ions": P / E_FC}).to_csv(out / "electron_gain.csv", index=False)
+    U = D[D.k2a_usable == True].copy()
+    if not len(U):
+        die("no usable K2A evaluation")
+    rep = {"version": VERSION, "extract": str(Path(a.extract).resolve()), "kernel": str(Path(a.kernel).resolve()),
+           "k2a_bin": str(Path(a.k2a_bin).resolve()), "muons": len(D), "usable": len(U), "skipped": skipped,
+           "scope": "archive ion clouds (Garfield++ avalanches of the real Heed electrons) -> unchanged K2A kernel (ion current "
+                    "per strip, 10 ns bins, 7 us window, + the K2A prompt electron term) -> CR-RC^3 stand-in shaper "
+                    "(impulse (t/tau)^3 e^(-t/tau), tau = Tp/3, unit peak: output in fC-equivalent of a delta charge). Not the "
+                    "VMM transfer function, gain, threshold or strip load. Tp 25 ns is below what 10 ns bins resolve.",
+           "electrons_per_muon": {"mean": float(U.electrons.mean()), "median": float(U.electrons.median())},
+           "gain_per_electron": {"electrons": int(len(P)), "zero_fraction": float(np.mean(P == 0)),
+                                 "mean_ions": float(np.mean(P) / E_FC), "mean_ions_nonzero": float(np.mean(P[P > 0]) / E_FC) if (P > 0).any() else None,
+                                 "polya_theta_moments_nonzero": float(np.mean(P[P > 0]) ** 2 / np.var(P[P > 0]) - 1.0) if (P > 0).sum() > 2 else None},
+           "ion_charge_per_muon_fC": {"mean": float(U.ion_charge_fC.mean()), "median": float(U.ion_charge_fC.median())},
+           "fractions": {}, "landau": {}}
+    for c in MIP_CHECK_NS:
+        f = {}
+        for pl in "UV":
+            f[f"{pl}_ion"] = float((U[f"{pl}_ion_fC_t{c}"] / U.ion_charge_fC).mean())
+            f[f"{pl}_electron"] = float((U[f"{pl}_electron_fC_t{c}"] / U.ion_charge_fC).mean())
+        f["UV_ion"] = f["U_ion"] + f["V_ion"]
+        f["UV_ion_rms"] = float(((U[f"U_ion_fC_t{c}"] + U[f"V_ion_fC_t{c}"]) / U.ion_charge_fC).std())
+        f["electron_share_of_UV_signal"] = float(((U[f"U_electron_fC_t{c}"] + U[f"V_electron_fC_t{c}"]) /
+                                                  (U[f"U_ion_fC_t{c}"] + U[f"V_ion_fC_t{c}"] + U[f"U_electron_fC_t{c}"] + U[f"V_electron_fC_t{c}"])).mean())
+        rep["fractions"][f"t{c}ns"] = f
+    for tp in tps:
+        rep["fractions"][f"shaped_tp{tp:g}"] = {pl: {"sum_peak_over_ion_charge": float((U[f"{pl}_tp{tp:g}_sum_peak_fC"] / U.ion_charge_fC).mean()),
+                                                     "lead_peak_over_ion_charge": float((U[f"{pl}_tp{tp:g}_lead_peak_fC"] / U.ion_charge_fC).mean()),
+                                                     "lead_share_of_sum_peak": float((U[f"{pl}_tp{tp:g}_lead_peak_fC"] / U[f"{pl}_tp{tp:g}_sum_peak_fC"]).mean())}
+                                                for pl in "UV"}
+
+    def fit(x, nb=80):
+        x = np.asarray(x, float); x = x[np.isfinite(x)]
+        hi = np.percentile(x, 99.0)
+        edges = np.linspace(0, hi, nb + 1) if hi > 50 or not np.allclose(x, np.rint(x)) else np.arange(-0.5, hi + 1.5)
+        c, _ = np.histogram(x, edges)
+        mpv, xi, chi2, _ = landau_fit(c, edges)
+        return {"mpv": mpv, "xi": xi, "chi2_ndf": chi2, "mean": float(x.mean()), "median": float(np.median(x)),
+                "mean_over_mpv": float(x.mean() / mpv) if mpv > 0 else None}, (c, edges)
+    tpm = 100.0 if 100.0 in tps else tps[0]
+    hist = {}
+    for name, x in (("electrons", U.electrons), ("ion_charge_fC", U.ion_charge_fC),
+                    ("U_sum_peak_fC", U[f"U_tp{tpm:g}_sum_peak_fC"]), ("V_sum_peak_fC", U[f"V_tp{tpm:g}_sum_peak_fC"])):
+        rep["landau"][name], hist[name] = fit(x)
+    rep["landau"]["amplifier_tp_ns"] = tpm
+    ex = a.example or U.iloc[int(np.argmin(np.abs(U.ion_charge_fC - U.ion_charge_fC.median())))].event
+    rep["example_event"] = ex
+    jwrite(out / "mip_chain.json", rep)
+    for c in (100, 200, 1000, 7000):
+        f = rep["fractions"][f"t{c}ns"]
+        print(f"t <= {c:5d} ns: ion charge induced on U {100 * f['U_ion']:.1f}%, V {100 * f['V_ion']:.1f}%, U+V {100 * f['UV_ion']:.1f}% "
+              f"of the ion charge; electron share of the U+V signal {100 * f['electron_share_of_UV_signal']:.1f}%")
+    for tp in tps:
+        s = rep["fractions"][f"shaped_tp{tp:g}"]
+        print(f"CR-RC^3 Tp {tp:g} ns: plane-sum peak / ion charge U {s['U']['sum_peak_over_ion_charge']:.3f} V "
+              f"{s['V']['sum_peak_over_ion_charge']:.3f}; lead strip share U {s['U']['lead_share_of_sum_peak']:.2f} V {s['V']['lead_share_of_sum_peak']:.2f}")
+    for k, v in rep["landau"].items():
+        if isinstance(v, dict):
+            print(f"Landau fit {k}: MPV {v['mpv']:.4g}, width {v['xi']:.3g}, mean/MPV {v['mean_over_mpv']:.2f}, chi2/ndf {v['chi2_ndf']:.2f}")
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("matplotlib not installed: numbers in mip_chain.json / mip_events.csv, no figures")
+        print(f"MIPCHAIN={out}"); return
+    mip_figures(out, U, P, rep, hist, tps, tpm, ex, plt)
+    print(f"MIPCHAIN={out}  (mip_chain_distributions, mip_example_{ex}, mip_ion_fraction .png/.pdf; mip_chain.json, mip_events.csv)")
+
+
+def mip_figures(out, U, P, rep, hist, tps, tpm, ex, plt):
+    blue, edge, red, dark = "#9db4d6", "#4a6fa5", "#c0392b", "#2c3e50"
+
+    def landau_panel(ax, name, xlabel, title):
+        c, edges = hist[name]; f = rep["landau"][name]
+        xc = 0.5 * (edges[1:] + edges[:-1]); w = edges[1] - edges[0]
+        ax.bar(xc, c, width=np.diff(edges), color=blue, edgecolor=edge, lw=0.3, label=f"{len(U)} muons")
+        xf = np.linspace(edges[0], edges[-1], 600)
+        ax.plot(xf, c.sum() * w / f["xi"] * landau_phi((xf - (f["mpv"] + 0.22278 * f["xi"])) / f["xi"]), color=red, lw=1.6,
+                label=f"Landau: MPV {f['mpv']:.3g}, width {f['xi']:.2g}")
+        ax.axvline(f["mean"], color=dark, ls=":", lw=1.1, label=f"mean {f['mean']:.3g}")
+        ax.set_xlabel(xlabel); ax.set_ylabel("muons"); ax.set_title(title, fontsize=10.5); ax.legend(frameon=False, fontsize=8)
+
+    fig, ax = plt.subplots(2, 3, figsize=(15, 8.4))
+    landau_panel(ax[0, 0], "electrons", "primary electrons per muon (Heed, in gas)", "(1) ionisation: Landau")
+    q = P[P > 0] / E_FC
+    be = np.geomspace(max(q.min(), 1), q.max() * 1.01, 60)
+    hq, _ = np.histogram(q, be)
+    ax[0, 1].stairs(hq / np.diff(be) / len(P), be, color=edge, lw=1.2, label="Garfield++ avalanches")
+    th = rep["gain_per_electron"]["polya_theta_moments_nonzero"]; mg = q.mean()
+    if th is not None and th > -1:
+        from math import lgamma
+        k = th + 1; xg = np.geomspace(be[0], be[-1], 300)
+        pdf = np.exp(k * np.log(k / mg) + (k - 1) * np.log(xg) - k * xg / mg - lgamma(k)) * (len(q) / len(P))
+        ax[0, 1].plot(xg, pdf, color=red, lw=1.4, label=f"Polya (moments): theta {th:.2f}")
+    ax[0, 1].set_xscale("log"); ax[0, 1].set_yscale("log")
+    ax[0, 1].set_xlabel("ions per primary electron (gain)"); ax[0, 1].set_ylabel("probability density")
+    ax[0, 1].set_title(f"(2) gain per electron: mean {rep['gain_per_electron']['mean_ions_nonzero']:.3g}, "
+                       f"{100 * rep['gain_per_electron']['zero_fraction']:.0f}% zero", fontsize=10.5)
+    ax[0, 1].legend(frameon=False, fontsize=8)
+    landau_panel(ax[0, 2], "ion_charge_fC", "total ion charge per muon [fC]", "(3) electrons x gain: Landau")
+    landau_panel(ax[1, 0], "U_sum_peak_fC", f"U plane: amplifier peak, sum of strips [fC-equiv.]", f"(4) after the amplifier (CR-RC$^3$, Tp {tpm:g} ns)")
+    landau_panel(ax[1, 1], "V_sum_peak_fC", f"V plane: amplifier peak, sum of strips [fC-equiv.]", f"(4) after the amplifier (CR-RC$^3$, Tp {tpm:g} ns)")
+    a5 = ax[1, 2]
+    a5.scatter(U.electrons, U[f"U_tp{tpm:g}_sum_peak_fC"], s=5, alpha=0.5, color=edge, label="U plane")
+    a5.scatter(U.electrons, U[f"V_tp{tpm:g}_sum_peak_fC"], s=5, alpha=0.5, color=red, label="V plane")
+    a5.set_xscale("log"); a5.set_yscale("log"); a5.set_xlabel("primary electrons per muon"); a5.set_ylabel("amplifier peak [fC-equiv.]")
+    from matplotlib.ticker import NullFormatter, ScalarFormatter
+    for axis in (a5.xaxis, a5.yaxis):
+        axis.set_major_formatter(ScalarFormatter()); axis.set_minor_formatter(NullFormatter())
+    a5.set_title("the Landau propagates: amplitude vs ionisation", fontsize=10.5); a5.legend(frameon=False, fontsize=8)
+    fig.suptitle("One muon (MIP) through the 2100 V MWPC: Heed ionisation -> Garfield++ avalanche -> K2A induced strip "
+                 "signal -> CR-RC$^3$ stand-in amplifier", fontsize=11.5)
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(out / f"mip_chain_distributions.{ext}", dpi=200)
+    plt.close(fig)
+
+    # one muon: current, charge, amplifier output
+    d = out / "k2a" / ex
+    t, ion = read_wave(d, "replay", "waveforms.csv")
+    _, ele = read_wave(d, "prompt", "prompt_waveforms.csv")
+    dt = float(np.median(np.diff(t)))
+    qion = float(U.set_index("event").loc[ex, "ion_charge_fC"])
+    fig, ax = plt.subplots(2, 3, figsize=(15, 8.2))
+    for r, pl in enumerate("UV"):
+        idx, I = ion[pl]; ide, Ie = ele[pl]
+        Ie = Ie if len(ide) else np.zeros_like(I)
+        tot = I + Ie
+        L = int(np.argmax(tot.sum(1)))
+        show = [s for s in range(L - 2, L + 3) if 0 <= s < len(idx)]
+        cols = plt.cm.viridis(np.linspace(0.05, 0.85, len(show)))
+        a0, a1, a2 = ax[r]
+        for s, cc in zip(show, cols):
+            a0.step(t, tot[s], where="mid", color=cc, lw=1.0, label=f"strip {idx[s]}" + (" (lead)" if s == L else ""))
+        a0.step(t, tot.sum(0), where="mid", color="k", lw=1.4, label="sum of strips")
+        a0.step(t, Ie.sum(0), where="mid", color=red, lw=1.0, ls="--", label="electron part (sum)")
+        a0.set_xscale("log"); a0.set_xlim(5, t[-1]); a0.set_xlabel("time [ns]"); a0.set_ylabel("induced current [fC/ns]")
+        a0.set_title(f"(2) {pl} plane: induced current, muon {ex}", fontsize=10.5); a0.legend(frameon=False, fontsize=7)
+        for s, cc in zip(show, cols):
+            a1.plot(t + dt / 2, np.cumsum(tot[s]) * dt, color=cc, lw=1.0)
+        cs = np.cumsum(tot.sum(0)) * dt
+        a1.plot(t + dt / 2, cs, color="k", lw=1.4, label="sum of strips")
+        a1.plot(t + dt / 2, np.cumsum(Ie.sum(0)) * dt, color=red, lw=1.0, ls="--", label="electron part")
+        a1.set_xscale("log"); a1.set_xlim(5, t[-1]); a1.set_xlabel("time [ns]"); a1.set_ylabel("induced charge [fC]")
+        sec = a1.secondary_yaxis("right", functions=(lambda y: 100 * y / qion, lambda p: p * qion / 100))
+        sec.set_ylabel("% of the muon's ion charge")
+        a1.set_title(f"(3) {pl} plane: induced charge (ion charge {qion:.3g} fC)", fontsize=10.5); a1.legend(frameon=False, fontsize=7)
+        for tp, cc in zip(tps, plt.cm.plasma(np.linspace(0.1, 0.8, len(tps)))):
+            ts, y = shape_binned(tot, dt, tp)
+            a2.plot(ts, y.sum(0), color=cc, lw=1.3, label=f"Tp {tp:g} ns: peak {y.sum(0).max():.3g} fC-eq.")
+        a2.set_xlim(0, max(6 * max(tps), 1000)); a2.set_xlabel("time [ns]"); a2.set_ylabel("amplifier output, sum of strips [fC-equiv.]")
+        a2.set_title(f"(4) {pl} plane: CR-RC$^3$ stand-in amplifier", fontsize=10.5); a2.legend(frameon=False, fontsize=7)
+    fig.suptitle(f"One muon ({ex}, median ion charge): induced signal on the cathode strips (K2A, 10 ns bins) and amplifier "
+                 f"output (stand-in, not the VMM)", fontsize=11.5)
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(out / f"mip_example_{ex}.{ext}", dpi=200)
+    plt.close(fig)
+
+    # ion fraction vs integration time
+    fig, ax = plt.subplots(1, 2, figsize=(13, 4.8))
+    tt = np.array(MIP_CHECK_NS, float)
+    for pl, cc in (("U", edge), ("V", red)):
+        fr = np.array([(U[f"{pl}_ion_fC_t{c}"] / U.ion_charge_fC).to_numpy() for c in MIP_CHECK_NS])
+        ax[0].plot(tt, 100 * fr.mean(1), "o-", color=cc, label=f"{pl} plane, ions")
+        ax[0].fill_between(tt, 100 * np.percentile(fr, 16, 1), 100 * np.percentile(fr, 84, 1), color=cc, alpha=0.15)
+    fr = np.array([((U[f"U_ion_fC_t{c}"] + U[f"V_ion_fC_t{c}"]) / U.ion_charge_fC).to_numpy() for c in MIP_CHECK_NS])
+    ax[0].plot(tt, 100 * fr.mean(1), "s-", color=dark, label="U + V, ions")
+    fe = np.array([((U[f"U_electron_fC_t{c}"] + U[f"V_electron_fC_t{c}"]) / U.ion_charge_fC).to_numpy() for c in MIP_CHECK_NS])
+    ax[0].plot(tt, 100 * fe.mean(1), "^--", color="#7f8c8d", label="U + V, electrons")
+    ax[0].axhspan(30, 40, color="#f1c40f", alpha=0.18, label="30-40 % (expectation to check)")
+    ax[0].set_xscale("log"); ax[0].set_xlabel("integration time [ns]"); ax[0].set_ylabel("induced charge / muon's ion charge [%]")
+    ax[0].set_title("(5) charge induced on the strips up to time t (band: 16-84 % of muons)", fontsize=10.5); ax[0].legend(frameon=False, fontsize=8)
+    for pl, cc in (("U", edge), ("V", red)):
+        ax[1].plot(tps, [100 * rep["fractions"][f"shaped_tp{tp:g}"][pl]["sum_peak_over_ion_charge"] for tp in tps], "o-", color=cc,
+                   label=f"{pl}: sum of strips")
+        ax[1].plot(tps, [100 * rep["fractions"][f"shaped_tp{tp:g}"][pl]["lead_peak_over_ion_charge"] for tp in tps], "o--", color=cc,
+                   alpha=0.6, label=f"{pl}: lead strip")
+    ax[1].axhspan(30, 40, color="#f1c40f", alpha=0.18)
+    ax[1].set_xlabel("amplifier peaking time Tp [ns]"); ax[1].set_ylabel("amplifier peak / muon's ion charge [%]")
+    ax[1].set_title("(5) after the CR-RC$^3$ stand-in: peak per unit ion charge", fontsize=10.5); ax[1].legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(out / f"mip_ion_fraction.{ext}", dpi=200)
+    plt.close(fig)
+
+
+
 # --------------------------------------------------------------------------------------------------- inner split
 def cmd_inner_split(a):
     """Validation subset of the LUT's TRAINING events, grouped by generator event (salted hash, independent of the
@@ -2117,6 +2418,9 @@ def main():
     dg.add_argument("--k-decomp", type=int, default=20); dg.add_argument("--bootstrap", type=int, default=500)
     ld = sp.add_parser("landau")
     ld.add_argument("extract"); ld.add_argument("out"); ld.add_argument("--bg-min", type=float, default=50.0)
+    mc = sp.add_parser("mip-chain")
+    mc.add_argument("extract"); mc.add_argument("out"); mc.add_argument("--k2a-bin", required=True); mc.add_argument("--kernel", required=True)
+    mc.add_argument("--events", type=int, default=0); mc.add_argument("--tp", default="25,50,100,200"); mc.add_argument("--example")
     dt = sp.add_parser("diag-table")
     dt.add_argument("out"); dt.add_argument("diags", nargs="+"); dt.add_argument("--select", action="store_true")
     ss = sp.add_parser("same-split")
@@ -2127,7 +2431,7 @@ def main():
     {"build": cmd_build, "generate": cmd_generate, "validate": cmd_validate, "strips": cmd_strips, "same-split": cmd_same_split, "bench": cmd_bench,
      "ionization": cmd_ionization, "validate-fast": cmd_validate_fast, "inner-split": cmd_inner_split,
      "build-options": cmd_build_options, "diagnose": cmd_diagnose, "diag-table": cmd_diag_table,
-     "landau": cmd_landau}[a.cmd](a)
+     "landau": cmd_landau, "mip-chain": cmd_mip_chain}[a.cmd](a)
 
 
 if __name__ == "__main__":

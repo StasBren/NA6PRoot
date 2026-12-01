@@ -41,6 +41,9 @@
 #   bash run_primary_lut.sh landau EXTRACT                  primary ionisation per crossing from the archives' Heed
 #                                                           clusters: Poisson clusters, 1/n^2 cluster sizes, Landau-like
 #                                                           total with a Landau fit (landau.png/.pdf; read-only)
+#   bash run_primary_lut.sh mip-chain EXTRACT [N]           per muon (all non-sealed, or the first N): electrons, gain per
+#                                                           electron, ion charge, unchanged K2A induced current/charge per
+#                                                           strip vs time, CR-RC^3 stand-in amplifier, ion fraction vs time
 # Environment: MWPC_SIGNAL40_OUTPUT (selection dir, sealed_validation20.csv), MWPC_K2A_REFERENCE_RUN / MWPC_K2A_TAG
 #   (validated kernel), MWPC_PRIMARY_LUT_BUILD (build dir), MWPC_PRIMARY_LUT_OUT (output root)
 set -Eeo pipefail
@@ -261,10 +264,17 @@ PY
     done
     python3 "$PL" diag-table "$D/table.json" "$D/diag_cell" "$D/diag_$K" | tee -a "$D/validate_knn.log"
     echo "VKNN=$D  (table.json; diag_*/diagnose.md; vf_*: validate_fast.json, pairs.csv.gz)" ;;
+  mip-chain)
+    E="$(absdir "${2:?usage: mip-chain EXTRACT [N]}")"; N="${3:-0}"
+    [[ -s "$KD/kernel.json" && -s "$KD/K.npy" ]] || fail "missing kernel $KD (set MWPC_K2A_REFERENCE_RUN)"
+    [[ -x "$BUILD/k2a_strip_eval" ]] || fail "run prepare first"
+    D="$(newdir mip_chain)"
+    note mip-chain "$E" "$KD" "$N" > "$D.provenance.txt"
+    nice -n 10 python3 "$PL" mip-chain "$E" "$D" --k2a-bin "$BUILD/k2a_strip_eval" --kernel "$KD" --events "$N" | tee "$D.log" ;;
   landau)
     E="$(absdir "${2:?usage: landau EXTRACT}")"
     D="$(newdir landau)"
     python3 "$PL" landau "$E" "$D" | tee "$D.log"
     note landau "$E" > "$D.provenance.txt" ;;
-  *) sed -n 2,45p "$0"; exit 2 ;;
+  *) sed -n 2,48p "$0"; exit 2 ;;
 esac
