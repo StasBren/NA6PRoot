@@ -38,6 +38,9 @@
 #                                                           (MWPC_TUNE_FRACTION, default 0.2; MWPC_TUNE_SALT, default inner-v1)
 #   bash run_primary_lut.sh validate-knn LUT EXTRACT K [N [REPLICAS]]  held-out events, cell draw and kNN K side by side
 #                                                           (validate-fast --no-k2a, same seeds) + diagnose + table
+#   bash run_primary_lut.sh landau EXTRACT                  primary ionisation per crossing from the archives' Heed
+#                                                           clusters: Poisson clusters, 1/n^2 cluster sizes, Landau-like
+#                                                           total with a Landau fit (landau.png/.pdf; read-only)
 # Environment: MWPC_SIGNAL40_OUTPUT (selection dir, sealed_validation20.csv), MWPC_K2A_REFERENCE_RUN / MWPC_K2A_TAG
 #   (validated kernel), MWPC_PRIMARY_LUT_BUILD (build dir), MWPC_PRIMARY_LUT_OUT (output root)
 set -Eeo pipefail
@@ -258,5 +261,10 @@ PY
     done
     python3 "$PL" diag-table "$D/table.json" "$D/diag_cell" "$D/diag_$K" | tee -a "$D/validate_knn.log"
     echo "VKNN=$D  (table.json; diag_*/diagnose.md; vf_*: validate_fast.json, pairs.csv.gz)" ;;
-  *) sed -n 2,42p "$0"; exit 2 ;;
+  landau)
+    E="$(absdir "${2:?usage: landau EXTRACT}")"
+    D="$(newdir landau)"
+    python3 "$PL" landau "$E" "$D" | tee "$D.log"
+    note landau "$E" > "$D.provenance.txt" ;;
+  *) sed -n 2,45p "$0"; exit 2 ;;
 esac

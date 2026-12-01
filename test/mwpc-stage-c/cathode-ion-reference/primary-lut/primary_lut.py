@@ -37,6 +37,9 @@ archives' own Heed cluster rate (per beta*gamma bin), cluster sizes and electron
                  mu(start) + residual on the LUT records; paired per-primary delay residuals; pooled same-cluster delay
                  differences vs start separation; A_event numerator/denominator and charge-asymmetry correlation by
                  charge, v, |du|, wire offset, cloud multiplicity; r_eff tail conditional and charge-weighted
+  landau         EXTRACT OUT [--bg-min 50]
+                 primary ionisation per crossing from the archives' Heed clusters: clusters per crossing (Poisson),
+                 electrons per cluster (1/n^2 tail), electrons per crossing with a Landau fit; landau.png/.pdf/.json
   diag-table     OUT.json DIAG [DIAG ...] [--select]
                  side-by-side table of diagnose reports; --select applies the pre-declared rule for the draw setting
   bench          LUT EXTRACT OUT --k2a-bin BIN --kernel KDIR [--events 40] [--s0-outcomes DIR ...]
@@ -1379,6 +1382,154 @@ def cmd_same_split(a):
         sys.exit(1)
 
 
+# ------------------------------------------------------------------------------------------------------- landau
+_T = np.linspace(1e-9, 80.0, 40001)
+_trapz = getattr(np, "trapezoid", None) or getattr(np, "trapz")          # numpy 2 renamed trapz
+
+
+def landau_phi(lam):
+    """Standard Landau density phi(lambda) = (1/pi) int_0^inf exp(-t ln t - lambda t) sin(pi t) dt (numerical;
+    maximum 0.1805 at lambda = -0.2228)."""
+    lam = np.atleast_1d(np.asarray(lam, float))
+    out = np.zeros(len(lam))
+    lt = _T * np.log(_T)
+    s = np.sin(np.pi * _T)
+    for i, l in enumerate(lam):
+        if l > 60:                                          # asymptotic tail 1/lambda^2
+            out[i] = 1.0 / (l * l); continue
+        e = -lt - l * _T
+        y = np.exp(np.minimum(e, 700.0)) * s
+        out[i] = _trapz(y, _T) / np.pi
+    return np.maximum(out, 0.0)
+
+
+def landau_fit(counts, edges):
+    """Binned Poisson maximum-likelihood fit of A/xi * phi((x - mu)/xi) to a histogram (grid search + refinement).
+    Returns (mpv, xi, chi2/ndf over bins with >= 5 expected)."""
+    x = 0.5 * (edges[1:] + edges[:-1]); w = np.diff(edges); n = counts.sum()
+    lam_grid = np.linspace(-5, 60, 6501); phi_grid = landau_phi(lam_grid)
+    phi = lambda l: np.interp(l, lam_grid, phi_grid, left=0.0, right=0.0) + (l > 60) / np.maximum(l, 1.0) ** 2
+    def nll(mpv, xi):
+        mu = n * w / xi * phi((x - (mpv + 0.22278 * xi)) / xi)
+        mu = np.maximum(mu, 1e-12)
+        return float(np.sum(mu - counts * np.log(mu))), mu
+    pk = x[np.argmax(counts)]; sd = np.sqrt(np.average((x - pk) ** 2, weights=counts))
+    best = (np.inf, pk, sd / 4)
+    for mpv in np.linspace(pk - sd, pk + sd, 41):
+        for xi in np.geomspace(sd / 40, sd, 41):
+            v = nll(mpv, xi)[0]
+            if v < best[0]:
+                best = (v, mpv, xi)
+    _, mpv, xi = best
+    for step in (0.2, 0.05, 0.01):
+        for _ in range(30):
+            cand = [(nll(mpv + dm * step * xi, xi * (1 + dx * step))[0], mpv + dm * step * xi, xi * (1 + dx * step))
+                    for dm in (-1, 0, 1) for dx in (-1, 0, 1)]
+            c = min(cand)
+            if c[1] == mpv and c[2] == xi:
+                break
+            _, mpv, xi = c
+    mu = nll(mpv, xi)[1]
+    m = mu >= 5
+    chi2 = float(np.sum((counts[m] - mu[m]) ** 2 / mu[m]) / max(m.sum() - 2, 1))
+    return float(mpv), float(xi), chi2, mu
+
+
+def cmd_landau(a):
+    """Primary ionisation per muon crossing from the archives' own Heed clusters: clusters per crossing (Poisson),
+    electrons per cluster (heavy tail from delta electrons), electrons per crossing (Landau-like), with a Landau fit."""
+    ids = event_ids(a.extract)
+    batch = load_batch(a.extract)
+    out = new_dir(a.out)
+    recs, miss = heed_records(a.extract, ids, batch)
+    if not recs:
+        die("no Heed cluster records next to the archives")
+    D = pd.DataFrame({"event": [r["event"] for r in recs], "path_mm": [r["L"] for r in recs], "beta_gamma": [r["bg"] for r in recs],
+                      "clusters": [r["n_clusters"] for r in recs], "electrons": [int(r["sizes"].sum()) for r in recs],
+                      "largest_cluster": [int(r["sizes"].max()) if len(r["sizes"]) else 0 for r in recs]})
+    D.to_csv(out / "crossings.csv", index=False)
+    sizes = np.concatenate([r["sizes"] for r in recs])
+    rep = {"version": VERSION, "extract": str(Path(a.extract).resolve()), "crossings": len(D), "not_usable": len(miss),
+           "electrons_definition": "n_original summed over the crossing's clusters: all conduction electrons Heed produced on "
+                                   "the Geant4 chord (before the |v| < 3 mm gas cut); energy loss ~ electrons x W (W ~ 28 eV in Ar/CO2 70:30)",
+           "path_mm": {"mean": float(D.path_mm.mean()), "min": float(D.path_mm.min()), "max": float(D.path_mm.max())},
+           "clusters_per_crossing": {"mean": float(D.clusters.mean()), "var": float(D.clusters.var()),
+                                     "var_over_mean": float(D.clusters.var() / D.clusters.mean())},
+           "electrons_per_cluster": {"clusters": int(len(sizes)), "mean": float(sizes.mean()), "median": float(np.median(sizes)),
+                                     "max": int(sizes.max()), **{f"P_ge_{k}": float(np.mean(sizes >= k)) for k in (2, 5, 10, 50, 100)}},
+           "samples": {}}
+    sel = {"all": D}
+    if a.bg_min > 0:
+        sel[f"beta_gamma >= {a.bg_min:g}"] = D[D.beta_gamma >= a.bg_min]
+    for name, S in sel.items():
+        x = S.electrons.to_numpy()
+        hi = int(np.percentile(x, 99.0)) + 1
+        edges = np.arange(-0.5, hi + 1.5, 1.0) if hi <= 150 else np.linspace(-0.5, hi + 0.5, 151)
+        c, _ = np.histogram(x, edges)
+        mpv, xi, chi2, mu = landau_fit(c, edges)
+        rep["samples"][name] = {"crossings": int(len(x)), "mean": float(x.mean()), "median": float(np.median(x)),
+                                "most_probable_hist": float(0.5 * (edges[np.argmax(c)] + edges[np.argmax(c) + 1])),
+                                "fwhm_over_mpv": None, "landau_mpv": mpv, "landau_xi": xi, "landau_chi2_ndf": chi2,
+                                "fit_range": [float(edges[0]), float(edges[-1])], "fraction_above_fit_range": float(np.mean(x > edges[-1])),
+                                "fraction_above_2x_mpv": float(np.mean(x > 2 * mpv)), "max": int(x.max())}
+        if name == "all":
+            fit = (c, edges, mu, mpv, xi)
+    jwrite(out / "landau.json", rep)
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        print("matplotlib not installed: data and fit in landau.json / crossings.csv, no figure")
+        print(f"LANDAU={out}"); return
+    c, edges, mu, mpv, xi = fit
+    xc = 0.5 * (edges[1:] + edges[:-1]); S0 = rep["samples"]["all"]
+    fig, ax = plt.subplots(1, 3, figsize=(15, 4.6))
+    # (a) clusters per crossing: Poisson
+    k = D.clusters.to_numpy(); kk = np.arange(k.min(), k.max() + 1); m = k.mean()
+    from math import lgamma
+    pois = np.array([np.exp(j * np.log(m) - m - lgamma(j + 1)) for j in kk]) * len(k)
+    ax[0].hist(k, bins=np.arange(k.min() - 0.5, k.max() + 1.5), color="#9db4d6", edgecolor="#4a6fa5", label=f"Heed ({len(k)} crossings)")
+    ax[0].plot(kk, pois, "o-", color="#c0392b", ms=3, lw=1.2, label=f"Poisson, mean {m:.1f}")
+    ax[0].set_xlabel("ionisation clusters per crossing"); ax[0].set_ylabel("crossings")
+    ax[0].set_title("(a) number of collisions: Poisson", fontsize=11); ax[0].legend(frameon=False, fontsize=9)
+    # (b) electrons per cluster: heavy tail
+    be = np.unique(np.r_[np.arange(0.5, 10.5, 1.0), np.geomspace(10.5, sizes.max() + 1.0, 18)])   # 1..10 single, then log bins
+    hb, _ = np.histogram(sizes, be); cen = np.sqrt(be[1:] * be[:-1]); cen[:10] = np.arange(1, 11)
+    dens = hb / np.diff(be) / len(sizes); ok = hb > 0
+    err = np.sqrt(hb) / np.diff(be) / len(sizes)
+    ax[1].errorbar(cen[ok], dens[ok], yerr=err[ok], fmt="o", ms=3.5, color="#4a6fa5", elinewidth=0.8, label="Heed clusters")
+    nref = np.geomspace(5, max(sizes.max(), 6), 50); i5 = np.searchsorted(be, 5) - 1
+    ax[1].loglog(nref, dens[i5] * (5.0 / nref) ** 2, "--", color="#c0392b", lw=1.2, label=r"$\propto 1/n^2$ (delta electrons)")
+    ax[1].set_xscale("log"); ax[1].set_yscale("log")
+    ax[1].set_xlabel("electrons per cluster"); ax[1].set_ylabel("fraction of clusters per electron")
+    ax[1].set_title(f"(b) cluster size: mean {sizes.mean():.2f}, max {sizes.max()}", fontsize=11); ax[1].legend(frameon=False, fontsize=9)
+    # (c) electrons per crossing: Landau
+    ax[2].bar(xc, c, width=np.diff(edges), color="#9db4d6", edgecolor="#4a6fa5", lw=0.4, label="Heed, per crossing")
+    ax[2].set_xlim(0, min(edges[-1], np.percentile(D.electrons, 97.0) * 1.05))
+    xf = np.linspace(edges[0], edges[-1], 800)
+    yf = len(D) * 1.0 / xi * landau_phi((xf - (mpv + 0.22278 * xi)) / xi) * (edges[1] - edges[0])
+    ax[2].plot(xf, yf, color="#c0392b", lw=1.8, label=f"Landau fit: MPV {mpv:.1f}, width {xi:.1f}")
+    ax[2].axvline(S0["mean"], color="#2c3e50", ls=":", lw=1.2, label=f"mean {S0['mean']:.1f} (> MPV: tail)")
+    ax[2].set_xlabel(f"electrons per crossing (path {rep['path_mm']['mean']:.2f} mm)"); ax[2].set_ylabel("crossings")
+    ax[2].set_title("(c) total ionisation: Landau-like", fontsize=11); ax[2].legend(frameon=False, fontsize=9)
+    ins = ax[2].inset_axes([0.56, 0.30, 0.42, 0.33])
+    ce = np.arange(-0.5, D.electrons.max() + 10.5, 5.0); hc, _ = np.histogram(D.electrons, ce)
+    ins.step(0.5 * (ce[1:] + ce[:-1]), np.maximum(hc, 0.5), where="mid", color="#4a6fa5", lw=0.8)
+    xt = np.linspace(0, D.electrons.max() + 10, 800)
+    ins.plot(xt, len(D) * 5.0 / xi * landau_phi((xt - (mpv + 0.22278 * xi)) / xi), color="#c0392b", lw=1)
+    ins.set_yscale("log"); ins.set_ylim(0.5, None); ins.tick_params(labelsize=7); ins.set_title("full range, log", fontsize=8)
+    fig.suptitle("Primary ionisation of muons in the 2100 V MWPC gap (Ar/CO$_2$ 70:30): Garfield++/Heed archive", fontsize=12)
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(out / f"landau.{ext}", dpi=200)
+    print(f"crossings {len(D)} (not usable {len(miss)}); clusters/crossing mean {m:.2f} var/mean {rep['clusters_per_crossing']['var_over_mean']:.2f}; "
+          f"electrons/cluster mean {sizes.mean():.2f} max {sizes.max()}; electrons/crossing mean {S0['mean']:.1f} median {S0['median']:.0f}; "
+          f"Landau MPV {mpv:.1f} xi {xi:.1f} chi2/ndf {S0['landau_chi2_ndf']:.2f}")
+    print(f"LANDAU={out}  (landau.png, landau.pdf, landau.json, crossings.csv)")
+
+
+
 # --------------------------------------------------------------------------------------------------- inner split
 def cmd_inner_split(a):
     """Validation subset of the LUT's TRAINING events, grouped by generator event (salted hash, independent of the
@@ -1964,6 +2115,8 @@ def main():
     dg = sp.add_parser("diagnose")
     dg.add_argument("lut"); dg.add_argument("extract"); dg.add_argument("vfast"); dg.add_argument("report")
     dg.add_argument("--k-decomp", type=int, default=20); dg.add_argument("--bootstrap", type=int, default=500)
+    ld = sp.add_parser("landau")
+    ld.add_argument("extract"); ld.add_argument("out"); ld.add_argument("--bg-min", type=float, default=50.0)
     dt = sp.add_parser("diag-table")
     dt.add_argument("out"); dt.add_argument("diags", nargs="+"); dt.add_argument("--select", action="store_true")
     ss = sp.add_parser("same-split")
@@ -1973,7 +2126,8 @@ def main():
     a = ap.parse_args()
     {"build": cmd_build, "generate": cmd_generate, "validate": cmd_validate, "strips": cmd_strips, "same-split": cmd_same_split, "bench": cmd_bench,
      "ionization": cmd_ionization, "validate-fast": cmd_validate_fast, "inner-split": cmd_inner_split,
-     "build-options": cmd_build_options, "diagnose": cmd_diagnose, "diag-table": cmd_diag_table}[a.cmd](a)
+     "build-options": cmd_build_options, "diagnose": cmd_diagnose, "diag-table": cmd_diag_table,
+     "landau": cmd_landau}[a.cmd](a)
 
 
 if __name__ == "__main__":

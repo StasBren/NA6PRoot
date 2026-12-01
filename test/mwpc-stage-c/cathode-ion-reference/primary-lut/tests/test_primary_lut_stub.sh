@@ -512,7 +512,19 @@ d = json.load(open(f"{vk}/diag_3/diagnose.json"), parse_constant=lambda c: 1 / 0
 assert d["draw"]["draw"] == "knn" and d["same_cluster_pairs"]["source"] == "pairs.csv.gz"
 assert {"A", "S1"} == set(d["event_asymmetry"]) and d["records_delay_decomposition"]["record_source"] == "stored"
 PYG
-ok "M kNN draw: exact neighbours (unit test), argument checks, generate/validate-fast/bench draw option, cell draw reproducible; build --exclude-list (refusals), inner split + inner LUT (outer held-out excluded, same options), tune-k selection on training data only, validate-knn side by side, diagnose (incl. older outputs without pairs.csv.gz)"
+RUNR landau "$W/ex" > M_ld.log 2>&1 || die "M runner landau ($(tail -3 M_ld.log))"
+LD="$(sed -n 's/^LANDAU=\([^ ]*\).*/\1/p' M_ld.log)"; [[ -s "$LD/landau.json" && -s "$LD/crossings.csv" ]] || die "M landau output"
+python3 - "$LD" "$HERE" <<'PYG' || die "M landau content"
+import json, sys, numpy as np
+sys.path.insert(0, sys.argv[2]); import primary_lut as pl
+r = json.load(open(f"{sys.argv[1]}/landau.json"), parse_constant=lambda c: 1 / 0)
+assert r["crossings"] > 0 and r["samples"]["all"]["landau_xi"] > 0
+l = np.linspace(-4, 4, 801); f = pl.landau_phi(l)
+assert abs(f.max() - 0.1805) < 1e-3 and abs(l[f.argmax()] + 0.2228) < 0.02          # standard Landau: peak at -0.2228
+PYG
+try_png() { python3 -c 'import matplotlib' 2>/dev/null || return 0; [[ -s "$LD/landau.png" && -s "$LD/landau.pdf" ]]; }
+try_png || die "M landau figure"
+ok "M kNN draw: exact neighbours (unit test), argument checks, generate/validate-fast/bench draw option, cell draw reproducible; build --exclude-list (refusals), inner split + inner LUT (outer held-out excluded, same options), tune-k selection on training data only, validate-knn side by side, diagnose (incl. older outputs without pairs.csv.gz); landau figure"
 
 # J
 python3 "$HERE/tests/test_ionization_synthetic.py" > J.log 2>&1 || die "J ionisation model ($(grep FAIL J.log | head -3))"
