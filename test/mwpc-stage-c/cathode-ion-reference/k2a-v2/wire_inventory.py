@@ -17,9 +17,13 @@ import json
 from pathlib import Path
 import sys
 
-def rows(path):
-    with Path(path).open(newline="") as f:r=list(csv.DictReader(f))
-    if not r:raise RuntimeError("Empty "+str(path))
+def rows(path, *, allow_empty=False):
+    with Path(path).open(newline="") as f:
+        reader=csv.DictReader(f)
+        if not {"wire","N_fC","r_eff_um"}.issubset(reader.fieldnames or []) and allow_empty:
+            raise RuntimeError("Bad moments CSV header "+str(path))
+        r=list(reader)
+    if not r and not allow_empty:raise RuntimeError("Empty "+str(path))
     return r
 
 def sha(path):
@@ -48,7 +52,7 @@ def census(src,tag,root,out):
     for eid in keys:
         f=root/(eid+".moments.csv")
         if not f.is_file():raise RuntimeError("Missing explicit previously generated source "+str(f))
-        cr=rows(f)
+        cr=rows(f,allow_empty=True)
         wires=set();qtotal=0.;qbad=0.
         for c in cr:
             w=int(c["wire"]);q=float(c["N_fC"])
