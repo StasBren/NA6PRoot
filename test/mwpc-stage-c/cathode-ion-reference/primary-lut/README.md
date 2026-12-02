@@ -1,5 +1,8 @@
 # 2100 V primary LUT for K2A (v2)
 
+> **Status note (2026-12-02).** The original "Status" table below is a historical 2026-11-29 implementation snapshot and is now outdated: real non-sealed archive extraction, augmented single-electron LUT construction, validation and benchmarks have since been performed. For current methods, measured-result provenance, open physics issues and a thesis-ready reproducibility checklist see [THESIS_METHODS_20261202.md](THESIS_METHODS_20261202.md). For a read-only U/V strip waveform viewer see [na60_strip_dashboard.py](na60_strip_dashboard.py). The frozen S0/K2A result, criteria, kernel and sealed slots are untouched.
+
+
 Goal: replace the Garfield++ microscopic avalanche (up to 256 stored ions per primary, then the ten numbers) by one
 table draw per Heed primary electron, and replace Heed itself by a Poisson cluster model fitted to the same archives.
 K2A is unchanged: the LUT writes the same moments CSV that `k2a_strip_eval` reads, and the frozen kernel is used as is.
