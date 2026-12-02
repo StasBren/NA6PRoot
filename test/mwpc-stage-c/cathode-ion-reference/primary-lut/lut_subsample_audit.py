@@ -67,16 +67,26 @@ def main():
         for size in sizes:
             if len(full)<size:continue
             metrics={}
-            for field,values in [
-                ("mean_charge_per_primary_fC",charges),
-                ("zero_ion_fraction",(count==0).astype(float)),
-                ("mean_charge_weighted_r_eff_um",np.divide(rweighted,charges,
-                                              out=np.zeros(nr),where=charges>0)),
-                ("charge_fraction_in_r_gt40um",np.divide(tail,charges,
-                                              out=np.zeros(nr),where=charges>0))]:
-                original=float(np.mean(values[full]))
-                estimates=[float(np.mean(values[rng.choice(full,size=size,replace=False)]))
-                           for _ in range(x.replicates)]
+            # Resample COMPLETE primary outcomes; preserve within-primary
+            # gain, radius and cloud correlation. Do not count clouds as
+            # independent electron starts.
+            draws=[rng.choice(full,size=size,replace=False)
+                   for _ in range(x.replicates)]
+            measures={
+                "mean_charge_per_primary_fC":
+                    lambda ix:float(np.mean(charges[ix])),
+                "zero_ion_fraction":
+                    lambda ix:float(np.mean(count[ix]==0)),
+                "Q_weighted_r_eff_um":
+                    lambda ix:float(np.sum(rweighted[ix])/np.sum(charges[ix]))
+                    if np.sum(charges[ix])>0 else 0.,
+                "Q_fraction_from_clouds_r_eff_gt40um":
+                    lambda ix:float(np.sum(tail[ix])/np.sum(charges[ix]))
+                    if np.sum(charges[ix])>0 else 0.
+            }
+            for field,fn in measures.items():
+                original=fn(full)
+                estimates=[fn(ix) for ix in draws]
                 metrics[field]={"full":original,"repeats":st(estimates),
                                 "mean_bias_vs_full":float(np.mean(estimates)-original)}
             rows.append({"cell":c,"records_available":len(ix),
