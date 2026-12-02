@@ -87,10 +87,11 @@ cat "$R/k2a_v2b_grid_plan_v1/grid_plan.md"
 # source ~/t_ladder_deps.env     # run_v2b.sh sources it automatically if present
 bash "$P/run_v2b.sh" build v1
 
-cat "$R/k2a_v2b_green_kernel_v1/S0_waveform_report/waveform_comparison.md"
+cat "$R/k2a_v2b_green_kernel_v1/S0_green_closure_report/waveform_comparison.md"
+cat "$R/k2a_v2b_green_kernel_v1/S0_k2a_waveform_report/waveform_comparison.md"
 ~~~
 
-The resulting **S0 versus new K2A-v2b** U/V waveforms are compared on the same nonsealed development ion starts, with full signed waveform relative L2, per-strip and plane 100/500 ns integrated charge, leading strip and charge centroids. This is a descriptive comparison, **not an automatic physics PASS**. Shaped pulse, threshold/timing, reconstruction and larger-angle/multitrack validation require subsequent checks. Do not promote the new kernel for production merely because it covers ±3 collecting wires or reproduces old K rows.
+First the existing S-ladder G method checks **full individual-ion Green transport versus S0**, including an automatic hard 7 µs plane-charge/polarity/leading-strip consistency gate. Only then are the separately **S0 versus new K2A-v2b** U/V waveforms compared on the same nonsealed development ion starts, with full signed waveform relative L2, per-strip and plane 100/500 ns integrated charge, leading strip and charge centroids. This is a descriptive comparison, **not an automatic physics PASS**. Shaped pulse, threshold/timing, reconstruction and larger-angle/multitrack validation require subsequent checks. Do not promote the new kernel for production merely because it covers ±3 collecting wires or reproduces old K rows.
 
 The current original local nine-wire analytic patch is physically distinct from an arbitrary full chamber; the seven-wire kernel is valid only after closure in its actual field/weighting geometry.
 
