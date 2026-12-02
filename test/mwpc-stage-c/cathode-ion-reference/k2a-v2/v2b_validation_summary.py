@@ -175,12 +175,25 @@ def s0_study(a):
         rel=[abs(cases[e][name][p]["relative_deltaQ_100ns"])
              for e in cases for p in ("U","V")
              if cases[e][name][p]["relative_deltaQ_100ns"] is not None]
+        rel500=[abs(cases[e][name][p]["relative_deltaQ_500ns"])
+                for e in cases for p in ("U","V")
+                if cases[e][name][p]["relative_deltaQ_500ns"] is not None]
+        cent=[abs(cases[e][name][p]["centroid_diff_strips_100ns"])
+              for e in cases for p in ("U","V")
+              if cases[e][name][p]["centroid_diff_strips_100ns"] is not None]
+        maxStrip=[cases[e][name][p]["max_per_strip_relative_largest_S0_strip_100ns"]
+                  for e in cases for p in ("U","V")
+                  if cases[e][name][p]["max_per_strip_relative_largest_S0_strip_100ns"] is not None]
         stats[name]={
             "L2":stat(entries),
             "max_abs_deltaQ_100ns_fC":max(map(abs,qdiff)),
             "mean_signed_deltaQ_100ns_fC":statistics.fmean(qdiff),
             "all_10_plane_100ns_bias_negative":all(q<0 for q in qdiff),
             "max_abs_relative_deltaQ_100ns":max(rel) if rel else None,
+            "max_abs_relative_deltaQ_500ns":max(rel500) if rel500 else None,
+            "max_abs_centroid_difference_strips_100ns":max(cent) if cent else None,
+            "max_per_strip_difference_over_largest_S0_strip_100ns":
+                max(maxStrip) if maxStrip else None,
             "leading_strip_mismatches_100ns":mismatches,
         }
     return {"five_case_S0_coverage":coverage,
@@ -230,8 +243,24 @@ def main():
             "These domain coverage counts determine whether excellent waveform agreement",
             "actually tests the added wires and radii. It is not a universal physics PASS.",
             "",
-            "**New K2A 100ns signed bias:** "+str(result["stats"]["K2A"]["mean_signed_deltaQ_100ns_fC"])+" fC per plane.",
-            "**K2A leading-strip mismatches:** "+repr(result["stats"]["K2A"]["leading_strip_mismatches_100ns"]),
+            "## Charge-sharing and timing diagnostics (descriptive only)",
+            ""])
+        for name in ("G","K2A"):
+            v=result["stats"][name]
+            lines.append(
+                f"- {name}: max |relative ΔQ100| = "+
+                (f"{100*v['max_abs_relative_deltaQ_100ns']:.4g}%" if v["max_abs_relative_deltaQ_100ns"] is not None else "undefined")+
+                "; max |relative ΔQ500| = "+
+                (f"{100*v['max_abs_relative_deltaQ_500ns']:.4g}%" if v["max_abs_relative_deltaQ_500ns"] is not None else "undefined"))
+            lines.append(
+                f"- {name}: max |Δcentroid| at 100ns = "+
+                (f"{v['max_abs_centroid_difference_strips_100ns']:.5g} strip units"
+                 if v["max_abs_centroid_difference_strips_100ns"] is not None else "undefined")+
+                "; leading strip mismatches: "+repr(v["leading_strip_mismatches_100ns"]))
+        lines.extend([
+            "",
+            "**K2A signed mean ΔQ100 per plane:** "+
+            f"{result['stats']['K2A']['mean_signed_deltaQ_100ns_fC']:.6g} fC.",
             "Electronics shaping, threshold timing, high-angle hadrons and multi-track space charge not validated."
         ])
     else:
