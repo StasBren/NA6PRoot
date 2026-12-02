@@ -30,7 +30,7 @@ Heed primary (u, v, w, t0)                                    [real or fast]
   -> K2A (unchanged kernel, unchanged evaluator; every blocked cloud reported with its reason)
 ```
 
-> **Status (2026-12-02, extended research path).** The new high-statistics *preliminary* Poisson/empirical-Heed + primary-LUT + existing-K2A study has source code and strict parity gates, but has NOT yet been run or validated on real WSL data. Existing 10,000-muon Heed/Garfield production from the original 2M-parent Geant4 campaign is at **1800 V**, not the 2100 V microscopic reference. See [FAST10K_2100V_PLAN.md](FAST10K_2100V_PLAN.md) for approved order: audit numerical K2A domain → compile and parity-gate 100ns batch → 100-muon fast pilot → 10k prediction, plus separate LUT training-data-density and kNN diagnostics. Do not use the new fast plot as true 10k Garfield++ data.
+> **Status (2026-12-02, extended research path).** The new high-statistics *preliminary* Poisson/empirical-Heed + primary-LUT + existing-K2A study has source code, and its geometry frame gate (977/977) and K2A 100 ns batch parity gate (30 usable + 8 blocked; maximum difference 1.42e-13 fC) have PASSED on real WSL data. The 100/10000-muon fast-model prediction and LUT training-density audit are still pending. Existing 10,000-muon Heed/Garfield production from the original 2M-parent Geant4 campaign is at **1800 V**, not the 2100 V microscopic reference. See [FAST10K_2100V_PLAN.md](FAST10K_2100V_PLAN.md) for approved order: audit numerical K2A domain → compile and parity-gate 100ns batch → 100-muon fast pilot → 10k prediction, plus separate LUT training-data-density and kNN diagnostics. Do not use the new fast plot as true 10k Garfield++ data.
 
 ## Status
 
