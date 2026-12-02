@@ -174,6 +174,44 @@ find "$R" \( -name diagnose.json -o -name select_k.json -o -name validate_fast.j
 
 Then review the **existing train-only tune-k and kNN reports**. Spatial conditioning should improve delay residuals without excessive reuse of individual source records for nearby electrons. Diagnose r_eff conditional on start position, charge and source; diagnose joint charge-A, not only A marginal. No radial clipping, gain correction to hide an ionization deficit, or Garfield regeneration without evidence of a real phase-space hole. The inspected 202-event holdout is now developmental; do not inspect sealed 20 events.
 
+## Post-pilot execution update (2026-12-02)
+
+The **100-muon fast-cell/LUT2/K2A pilot completed**: 97 accepted, 3 radius-grid rejected. Mean all-event Geant4 Edep 1.3042 keV (RMS 0.86968), mean fast primaries 50.87 (RMS 50.502), and among 97 accepted mean Qav 294.23 fC (RMS 299.68) and mean U+V ion-only 100 ns charge 63.198 fC (RMS 68.576). Ratio of means 21.48%, close to microscopic 21.23%. This does **not** validate the broad charge distribution: accepted Geant4 Edep RMS/mean 0.665, versus K2A-100ns RMS/mean 1.085; use 10k and stage-decomposition before attributing the discrepancy.
+
+The actual 133-event training-only `tune_k_20261130T202418Z/select_k.json` selected **cell** using the original prespecified timing/KS rule: cell z=-0.662, kNN20=-1.902, kNN50=-2.771, kNN100=-1.907. Retain cell for the 10k control and treat alternate conditional samplers as independent physics-development models, with no sealed-data tuning.
+
+**Preferred full-sample wrapper**: [run_fast10k_full.sh](run_fast10k_full.sh) has separate `check`, `run` and `plot` modes. `check` verifies the exact source CSV SHA, both numerical gates, the selected LUT's SHA and the completed 100-pilot census. `run` first validates all 10k source geometries, then prepares the 10k fast cloud moments, verifies exact event and cloud SHA parity with the first 100 pilot events, evaluates 100 ns K2A, verifies all 100 shared U/V charges and statuses again, then writes a versioned sample report. `plot` creates a **PNG + ROOT histograms only**; it never overwrites an output folder.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/primary-lut
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+bash "$P/run_fast10k_full.sh" check
+bash "$P/run_fast10k_full.sh" run
+bash "$P/run_fast10k_full.sh" plot
+explorer.exe "$(wslpath -w "$R/fast10k_jpsi_plots_v1/fast10k_geant4_vs_K2A_100ns.png")"
+explorer.exe "$(wslpath -w "$R/fast10k_jpsi_report_v1")"
+
+# Physics diagnosis of which stage broadens the charge:
+"$V" "$P/fast10k_variance_audit.py" \
+  --prepared "$R/fast10k_jpsi_full_v1" \
+  --batch "$R/fast10k_jpsi_full_v1/batch.csv" \
+  --out "$R/fast10k_jpsi_variance_v1"
+explorer.exe "$(wslpath -w "$R/fast10k_jpsi_variance_v1/stage_variance.md")"
+
+# Read-only K2A-v2a radius-only charge budget. No event is recovered.
+python3 "$P/k2a_radius_charge_budget.py" \
+  --audit "$R/k2a_domain_audit_v1" \
+  --out "$R/k2a_radius_budget_v1"
+explorer.exe "$(wslpath -w "$R/k2a_radius_budget_v1/budget.md")"
+~~~
+
+The interpretation and actual numerical comparison are preserved in [FAST10K_PILOT_AND_KNN_DECISION_20261202.md](FAST10K_PILOT_AND_KNN_DECISION_20261202.md). The validation rules for a future radius-extended waveform kernel and an improved *position-conditioned* primary LUT remain separate tasks.
+
 ## Acceptance gates
 
 | Gate | State |
