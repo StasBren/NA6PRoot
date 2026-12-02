@@ -192,6 +192,31 @@ cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
 
 A successful report is **descriptive**, not a physics acceptance certificate; full-waveform Green-versus-S0 closure and K2A-versus-S0 discrepancy limits must be assessed. If the failure was not solely a header naming difference, the corrected comparator now identifies which physical grid or channel constraint failed and reports the actual timestamps and dimensions without modifying any waveform.
 
+## S0 100us versus seven-wire-model 7us comparison fix
+
+The new S0 comparison failure reported **10000 reference time bins versus 700 synthesized bins**, where both use 10ns. This is intentional, not a scientific mismatch: the frozen S0 extends to **100 us**, whereas the new Green/K2A simulations cover **7 us**. The model is to be compared on **all 700 model bins versus exactly the first 700 S0 bins**. No extrapolation or zero-padding of a reference/model tail is permitted.
+
+The updated [v2b_waveform_compare.py](v2b_waveform_compare.py) now fails if S0 is shorter than the model, if numerical time stamps disagree within the common window, if strip channels differ, or if the samples are not 10ns bin centers. The read-only metadata preserves `S0_total_time_bins=10000`, `candidate_total_time_bins=700`, `S0_tail_bins_excluded=9300`, and `comparison_window_ns=[0,7000]`. The "full waveform" relative L2 now explicitly means **all bins in the shared model window**, not the original entire 100us S0 reference. All 100/500ns integrated-charge differences are computed on the identical time/strip subset.
+
+Three additional regression tests use the real 10,000-versus-700 sample lengths, reject a genuine within-window time-coordinate error and reject insufficient S0 reference coverage. The report-only runner now validates all five G and all five K2A comparisons with `--check-only` first, before creating either output report folder. The sealed 11,592 ion paths, 2.3GiB Green and harmonic kernel, and five precomputed candidate waveforms are **never rerun**.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_*.py' -v
+bash "$P/run_v2b.sh" report v2
+
+cat "$R/k2a_v2b_green_kernel_v2/S0_green_closure_report/waveform_comparison.md"
+cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
+~~~
+
+These descriptive S0 comparisons must still be evaluated for physical accuracy; the existence of a comparison report is not S0 validation, and neither charge/timing tolerances nor high-angle/multiple-track domain coverage are automatically established by the original three-wire overlap test.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
