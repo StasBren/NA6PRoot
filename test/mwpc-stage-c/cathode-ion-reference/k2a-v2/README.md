@@ -53,6 +53,7 @@ python3 "$P/wire_inventory.py" \
   --extract "$R/extract_20261129T205739Z/events" \
   --fast-events "$R/fast10k_jpsi_full_v1/events.csv" \
   --fast-moments "$R/fast10k_jpsi_full_v1/moments" \
+  --kernel-dir "$HOME/na6p/wt-validation/test_runs/mwpc_stage_c/s_ladder_2100/run_20261124_124740/kernel_r14t72edge5" \
   --out "$R/k2a_v2b_wire_inventory_v1"
 
 cat "$R/k2a_v2b_wire_inventory_v1/inventory.md"
