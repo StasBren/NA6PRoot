@@ -30,7 +30,8 @@ import primary_lut as PL
 
 FIELDS = ("source","chunk","event","hit_index","track_id","station","det_id","pdg",
           "u_in_mm","v_in_mm","w_in_mm","u_out_mm","v_out_mm","w_out_mm",
-          "path_length_mm","edep_eV","momentum_GeV","heed_seed")
+          "path_length_mm","edep_eV","momentum_GeV","heed_seed",
+          "theta_u_in_deg","theta_w_in_deg")
 COLS = ("id","moments_path","edep_eV","n_primaries","source","station")
 
 
@@ -144,7 +145,8 @@ def main():
     (out/"moments").mkdir()
     log=(out/"events.csv").open("w",newline="")
     job=(out/"k2a_jobs.csv").open("w",newline="")
-    ecols=("id","crossing_id","source","chunk","geant_event","station","path_mm","edep_eV",
+    ecols=("id","crossing_id","source","chunk","geant_event","station",
+           "path_mm","momentum_GeV","beta_gamma","theta_u_deg","theta_w_deg","edep_eV",
            "clusters","n_electron_original","n_primaries_kept",
            "n_ion_clouds","Q_ion_fC","start_wires_outside_pm1",
            "min_start_wire","max_start_wire","kth_nn_um")
@@ -170,7 +172,11 @@ def main():
         ew.writerow({"id":tag,"crossing_id":cid,"source":r["source"],
                      "chunk":int(r["chunk"]),
                      "geant_event":int(r["event"]),"station":int(r["station"]),
-                     "path_mm":st["chord_mm"],"edep_eV":float(r["edep_eV"]),
+                     "path_mm":st["chord_mm"],"momentum_GeV":momentum,
+                     "beta_gamma":momentum/PL.ION.MU_MASS_GEV,
+                     "theta_u_deg":float(r["theta_u_in_deg"]),
+                     "theta_w_deg":float(r["theta_w_in_deg"]),
+                     "edep_eV":float(r["edep_eV"]),
                      "clusters":st["clusters"],"n_electron_original":st["electrons_original"],
                      "n_primaries_kept":len(prim),
                      "n_ion_clouds":len(mdf),
