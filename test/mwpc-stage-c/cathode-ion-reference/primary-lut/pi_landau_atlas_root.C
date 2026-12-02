@@ -8,6 +8,10 @@
 // Do NOT call with a directory containing previous results. See run_pi_landau_atlas_root.sh.
 #include <TCanvas.h>
 #include <TFile.h>
+#include <TF1.h>
+#include <TGraph.h>
+#include <TGraphAsymmErrors.h>
+#include <TFitResultPtr.h>
 #include <TGaxis.h>
 #include <TH1D.h>
 #include <TLegend.h>
@@ -20,6 +24,7 @@
 #include <TColor.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -38,6 +43,8 @@ namespace PILandauRoot {
 struct Row {
   double edep=0., electrons=0., ion=0., u500=0., v500=0., uv500=0.;
   bool accepted=false;
+  double gainIonsPerElectron=std::numeric_limits<double>::quiet_NaN();
+  std::array<double,4> ionFractionUV{{0.,0.,0.,0.}};
 };
 std::vector<std::string> CsvFields(const std::string& s) {
   std::vector<std::string> cells;
@@ -112,7 +119,19 @@ std::vector<Row> ReadMatched(const std::string& csv) {
     z.edep=f.Numeric(r,"edep_keV");
     z.electrons=f.Numeric(r,"electrons");
     z.ion=f.Numeric(r,"ion_charge_fC");
+    // This is ion production per retained Heed primary, NOT collected
+    // avalanche electrons per primary. Primary attachment can make them differ.
+    constexpr double elementaryChargeFC=1.602176634e-4;
+    if(z.electrons>0.)
+      z.gainIonsPerElectron=z.ion/(z.electrons*elementaryChargeFC);
     if(z.accepted) {
+      const std::array<int,4> windows{{100,200,500,1000}};
+      for(std::size_t i=0;i<windows.size();++i) {
+        const std::string t=std::to_string(windows[i]);
+        const double u=f.Numeric(r,"U_ion_t"+t+"_fC");
+        const double v=f.Numeric(r,"V_ion_t"+t+"_fC");
+        z.ionFractionUV[i]=(z.ion>0.) ? 100.*(u+v)/z.ion : 0.;
+      }
       z.u500=f.Numeric(r,"U_ion_t500_fC");
       z.v500=f.Numeric(r,"V_ion_t500_fC");
       z.uv500=f.Numeric(r,"UV_ion_t500_fC");
@@ -353,6 +372,139 @@ void PlotUV(const std::string& dir,const std::vector<Row>& rows,TFile& root) {
   note.DrawLatex(.19,.765,Form("Mean Q_{U}/Q_{V} = %.3f",Mean(u)/Mean(v)));
   Save(c,dir,"07_U_V_induced_500ns");
 }
+
+// Effective ion yield / primary electron, for the SAME Garfield data independent
+// of K2A usability. A central Gaussian fit is a hypothesis test, not a truth label.
+void PlotGainPerMuon(const std::string& dir,const std::vector<Row>& rows,TFile& root) {
+  std::vector<double> all, many;
+  for(const auto& r:rows) {
+    if(!std::isfinite(r.gainIonsPerElectron)) continue;
+    all.push_back(r.gainIonsPerElectron);
+    if(r.electrons>=20.) many.push_back(r.gainIonsPerElectron);
+  }
+  if(all.size()<20 || many.size()<20)
+    throw std::runtime_error("Too few muons with meaningful effective ion gain");
+  const double mu=Mean(many);
+  double var=0.,skew=0.,kurt=0.;
+  for(double x:many) var+=(x-mu)*(x-mu);
+  var/=many.size();
+  const double sigma=std::sqrt(var);
+  if(!(sigma>0.)) throw std::runtime_error("Zero effective ion-gain variance");
+  for(double x:many) {
+    const double d=(x-mu)/sigma;
+    skew+=d*d*d;
+    kurt+=d*d*d*d;
+  }
+  skew/=many.size();
+  kurt=kurt/many.size()-3.;
+  double xmax=1.15*std::max(Quantile(all,.99),Quantile(many,.99));
+  xmax=std::max(xmax,mu+3*sigma);
+  auto hAll=MakeHist("h_ion_gain_all",all,xmax,65);
+  auto hMany=MakeHist("h_ion_gain_nprim_ge20",many,xmax,65);
+  SetHist(*hAll,kGray+2,"Avalanche ions / retained Heed electron","Muons / bin");
+  SetHist(*hMany,kBlue+1,"Avalanche ions / retained Heed electron","Muons / bin");
+  hAll->SetLineWidth(2);hMany->SetLineWidth(3);
+  // Central Gaussian fit; report skewness independently so a pretty central
+  // fit is not mistaken for Gaussian behavior over the full distribution.
+  TF1 fgaus("f_gauss_gain_central","gaus",
+             std::max(0.,mu-1.5*sigma),mu+1.5*sigma);
+  fgaus.SetParameters(hMany->GetMaximum(),mu,sigma);
+  fgaus.SetLineColor(kRed+1);
+  fgaus.SetLineWidth(3);
+  fgaus.SetLineStyle(2);
+  const int fitStatus=int(hMany->Fit(&fgaus,"RQ0"));
+  root.cd();hAll->Write();hMany->Write();
+  if(fitStatus==0) fgaus.Write();
+  TCanvas canvas("c_ion_gain_muon","Muon-level effective ion gain",1000,730);
+  CanvasStyle(canvas);
+  hAll->SetMaximum(1.55*std::max(hAll->GetMaximum(),hMany->GetMaximum()));
+  hAll->SetMinimum(0.);
+  hAll->Draw("HIST");
+  hMany->Draw("HIST SAME");
+  if(fitStatus==0) fgaus.Draw("SAME");
+  Header("Garfield ion yield per primary; no K2A selection");
+  TLegend leg(.51,.59,.91,.73);
+  leg.SetBorderSize(0);leg.SetFillStyle(0);leg.SetTextFont(42);leg.SetTextSize(.030);
+  leg.AddEntry(hAll.get(),Form("All primaries N = %d",int(all.size())),"l");
+  leg.AddEntry(hMany.get(),Form("N_{e} #geq 20, N = %d",int(many.size())),"l");
+  if(fitStatus==0)leg.AddEntry(&fgaus,"Gaussian fit to central range","l");
+  leg.Draw();
+  TLatex info;info.SetNDC();info.SetTextFont(42);info.SetTextSize(.028);
+  info.DrawLatex(.52,.50,Form("Mean = %.0f ions/e^{-}",mu));
+  info.DrawLatex(.52,.46,Form("RMS / mean = %.3f",sigma/mu));
+  info.DrawLatex(.52,.42,Form("Skewness = %.3f",skew));
+  info.DrawLatex(.52,.38,Form("Excess kurtosis = %.3f",kurt));
+  info.SetTextColor(kGray+2);info.SetTextSize(.023);
+  info.DrawLatex(.19,.76,"Microscopic avalanche ions, not collected anode electrons");
+  Save(canvas,dir,"08_effective_ion_gain_per_muon");
+  std::cout<<"Gain per muon: all="<<all.size()<<" Nprim>=20="<<many.size()
+           <<" mean="<<mu<<" sd="<<sigma<<" CV="<<sigma/mu
+           <<" skew="<<skew<<" excessKurtosis="<<kurt
+           <<" centralGaussianFitStatus="<<fitStatus;
+  if(fitStatus==0) std::cout<<" fitMean="<<fgaus.GetParameter(1)
+                            <<" fitSigma="<<fgaus.GetParameter(2)
+                            <<" fitChi2Ndf="<<(fgaus.GetNDF()>0?
+                             fgaus.GetChisquare()/fgaus.GetNDF():-1.);
+  std::cout<<"\n";
+}
+void PlotTimeFraction(const std::string& dir,const std::vector<Row>& rows,TFile& root) {
+  const std::array<int,4> windows{{100,200,500,1000}};
+  std::array<std::vector<double>,4> fractions;
+  double maxp84=0.;
+  for(const auto& r:rows) {
+    if(!r.accepted || r.ion<=0.) continue;
+    for(std::size_t j=0;j<4;++j)
+      fractions[j].push_back(r.ionFractionUV[j]);
+  }
+  for(auto& f:fractions) {
+    if(f.empty())throw std::runtime_error("No valid per-muon ion-fraction entries");
+    maxp84=std::max(maxp84,Quantile(f,.84));
+  }
+  TCanvas c("c_ion_time_fraction","Early cathode charge fraction",1000,730);
+  CanvasStyle(c);
+  c.SetLogx(1);
+  const double ymax=std::max(70.,maxp84*1.3);
+  auto* frame=c.DrawFrame(75.,0.,1350.,ymax,
+      ";Integration time [ns];U+V ion signal / avalanche ion charge [%]");
+  frame->GetYaxis()->SetTitleOffset(1.38);
+  frame->GetXaxis()->SetTitleOffset(1.14);
+  TGraphAsymmErrors band(4);
+  TGraph mean(4);
+  for(int i=0;i<4;++i) {
+    const double median=Quantile(fractions[i],.5);
+    const double lo=Quantile(fractions[i],.16),hi=Quantile(fractions[i],.84);
+    band.SetPoint(i,windows[i],median);
+    band.SetPointError(i,0.,0.,std::max(0.,median-lo),std::max(0.,hi-median));
+    mean.SetPoint(i,windows[i],Mean(fractions[i]));
+  }
+  band.SetMarkerStyle(20);band.SetMarkerSize(1.3);
+  band.SetLineColor(kBlue+1);band.SetMarkerColor(kBlue+1);band.SetLineWidth(3);
+  mean.SetMarkerStyle(24);mean.SetMarkerSize(1.2);
+  mean.SetLineColor(kRed+1);mean.SetMarkerColor(kRed+1);mean.SetLineWidth(2);
+  band.Draw("P");
+  mean.Draw("LP SAME");
+  Header("Ion-only; 16-84% event spread; K2A-usable muons");
+  TLegend leg(.50,.55,.89,.71);
+  leg.SetBorderSize(0);leg.SetFillStyle(0);leg.SetTextFont(42);leg.SetTextSize(.032);
+  leg.AddEntry(&band,"Median; 16-84% interval","lp");
+  leg.AddEntry(&mean,"Mean of event fractions","lp");
+  leg.Draw();
+  TLatex a;a.SetNDC();a.SetTextFont(42);a.SetTextSize(.03);
+  a.DrawLatex(.50,.48,Form("100 ns: %.1f%% (event mean)",Mean(fractions[0])));
+  a.DrawLatex(.50,.44,Form("500 ns: %.1f%% (event mean)",Mean(fractions[2])));
+  a.SetTextColor(kGray+2);a.SetTextSize(.026);
+  a.DrawLatex(.19,.76,"No prompt electron contribution or electronics shaping");
+  root.cd();band.Write("g_UV_ion_fraction_median_16_84");
+  mean.Write("g_UV_ion_fraction_event_mean");
+  Save(c,dir,"09_UV_ion_fraction_100_to_1000ns");
+  std::cout<<"Ion fraction of avalanche charge (mean of event fractions):\n";
+  for(int i=0;i<4;++i)
+    std::cout<<"  "<<windows[i]<<" ns: mean="<<Mean(fractions[i])
+             <<"% median="<<Quantile(fractions[i],.5)
+             <<"% p16="<<Quantile(fractions[i],.16)
+             <<"% p84="<<Quantile(fractions[i],.84)<<"%\n";
+}
+
 } // namespace PILandauRoot
 
 void pi_landau_atlas_root(const char* matched_csv,const char* original_csv,const char* outdir) {
@@ -384,6 +536,8 @@ void pi_landau_atlas_root(const char* matched_csv,const char* original_csv,const
   PlotShapes(out,rows,*file);
   PlotSelection(out,rows,source,*file);
   PlotUV(out,rows,*file);
+  PlotGainPerMuon(out,rows,*file);
+  PlotTimeFraction(out,rows,*file);
   file->Write();
   file->Close();
   std::cout<<std::setprecision(7)
