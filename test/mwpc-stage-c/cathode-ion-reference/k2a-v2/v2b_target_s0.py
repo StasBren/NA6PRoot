@@ -134,7 +134,6 @@ def audit(a):
     new=json.loads((a.new/"kernel.json").read_text())["green_axes"]
     need(old["wires"]==[-1,0,1] and new["wires"]==list(range(-3,4)),
          "Wrong original/extended kernel identity")
-    source=json.loads((a.export/"complete.txt").read_text().replace("\n"," ").replace("="," ").split()[0]) if False else None
     seal=dict(l.split("=",1) for l in (a.export/"complete.txt").read_text().splitlines() if "=" in l)
     with (a.export/"ions.csv").open(newline="") as f: ion=list(csv.DictReader(f))
     need(ion and len(ion)==int(seal["rows"]),"Wrong S0 transport ion census")
@@ -186,7 +185,8 @@ def report(a):
     cases=[]
     for x in plan["samples"]:
         e=x["id"]
-        ref=a.prepared/e/"S0"
+        ref=a.prepared/e/"S0_cloud"
+        raw=a.prepared/e/"S0_raw"
         modelroot=a.analysis/e
         domain=json.loads((modelroot/"domain.json").read_text())
         K=modelroot/("K2Akern_target_"+a.tag)
@@ -198,9 +198,16 @@ def report(a):
             need((G/"replay/waveforms.csv").is_file(),
                  "Green coverage claimed but Green closure waveform missing "+e)
             gg=analyze(ref,G)
+        # The actual (uncollapsed) S0 ion timing is a distinct physics
+        # reference; K2A's cloud-time collapse must not be conflated with
+        # an error of the spatial/harmonic response approximation.
+        raw_vs_cloud=analyze(raw,ref)
         cases.append({"muon":e,"original_K2A_status":x["old_status"],
                       "Q_fraction_on_old_unsupported_wires":x["fraction_Q_outside_original_wires"],
-                      "full_ion_domain":domain,"K2A_vs_S0":km,"G_vs_S0":gg})
+                      "full_ion_domain":domain,
+                      "K2A_vs_S0_cloud_time":km,
+                      "G_vs_S0_cloud_time":gg,
+                      "S0_cloud_time_vs_original_S0_raw":raw_vs_cloud})
     a.out.mkdir(parents=True)
     (a.out/"results.json").write_text(json.dumps({"scope":
         "T1 true-ion S0 reference versus seven-wire G and K2A; ion-only 0–7000ns; no final VMM transfer",
@@ -209,12 +216,15 @@ def report(a):
         "","**Two previously blocked nonsealed 2100 V microscopic muons.**",
         "Same original ROOT ion births; independent full RKF S0 transport and",
         "frozen spectral weighting LUT. No avalanche regenerated.",
+        "The comparison reference S0_cloud uses the K2A (primary,wire) mean",
+        "birth time PER CLOUD, with every ion's spatial trajectory unchanged;",
+        "S0_raw preserves the ORIGINAL uncollapsed microscopic ion birth times.",
         "First 700 model bins versus the same S0 0–7000ns bins; no extrapolation.",
         "",
         "| event | method | U L2 | V L2 | U ΔQ100 [fC] | V ΔQ100 [fC] | U ΔQ100 % | V ΔQ100 % |",
         "|---|---|---:|---:|---:|---:|---:|---:|"]
     for x in cases:
-        for name,key in (("G (full ion)","G_vs_S0"),("K2A (cloud)","K2A_vs_S0")):
+        for name,key in (("G (full ion)","G_vs_S0_cloud_time"),("K2A (cloud)","K2A_vs_S0_cloud_time")):
             res=x[key]
             if res is None:
                 md.append("| "+x["muon"]+" | G OMITTED (full-ion outside grid) | - | - | - | - | - | - |")
@@ -228,7 +238,13 @@ def report(a):
                       f"{u['charge']['100']['difference_sum_fC']:+.7g} | "+
                       f"{v['charge']['100']['difference_sum_fC']:+.7g} | "+
                       pct(u)+" | "+pct(v)+" |")
-    md+=["","## Physical-domain provenance"]
+    md+=["","## Temporal ablation: raw microscopic time vs cloud-aligned time",
+            "","This is a physics approximation distinct from spatial K2A."]+
+        ["- "+x["muon"]+": raw S0 versus cloud-time S0 L2 U="+
+         f"{x['S0_cloud_time_vs_original_S0_raw']['planes']['U']['full_waveform_relative_L2']:.5g}"+
+         ", V="+
+         f"{x['S0_cloud_time_vs_original_S0_raw']['planes']['V']['full_waveform_relative_L2']:.5g}"
+         for x in cases]+["","## Physical-domain provenance"]
     for x in cases:
         d=x["full_ion_domain"]
         md+=["",
@@ -238,7 +254,7 @@ def report(a):
               ", full-ion Green supported="+str(d["new_kernel_G_full_ion_domain_covered"]),
               "Supported collecting wires: "+repr(d["observed_ion_birth_wires"])]
         if d["new_kernel_G_absent_reason"]:md.append(d["new_kernel_G_absent_reason"])
-        for name,key in (("G","G_vs_S0"),("K2A","K2A_vs_S0")):
+        for name,key in (("G","G_vs_S0_cloud_time"),("K2A","K2A_vs_S0_cloud_time")):
             if x[key] is None:continue
             for plane in ("U","V"):
                 q=x[key]["planes"][plane]["charge"]["100"]
@@ -251,6 +267,7 @@ def report(a):
                           "500ns ΔQ="+f"{q500['difference_sum_fC']:.6g}"+" fC")
     md+=["","**RESEARCH DIAGNOSTIC, not final detector approval.**",
          "No realistic VMM3a threshold, gain, peaking-time, noise or deadtime applied.",
+         "The separate raw-S0 versus cloud-time S0 contrast measures the timing-collapse approximation.",
          "A fail-closed 7-wire ion domain is not the same as a validated finite-chamber geometry."]
     (a.out/"results.md").write_text("\n".join(md)+"\n")
     print("PASS descriptive NEW-DOMAIN independent S0 comparison on 2 real muons")
