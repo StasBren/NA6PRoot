@@ -27,10 +27,16 @@ std::vector<Job> loadJobs(const std::string& path) {
   std::ifstream in(path);
   if(!in) throw std::runtime_error("Cannot read manifest "+path);
   std::string s;
-  if(!std::getline(in,s) || s!="id,moments_path,edep_eV,n_primaries,source,station")
-    throw std::runtime_error("Manifest header mismatch: "+path);
+  if(!std::getline(in,s))
+    throw std::runtime_error("Empty manifest: "+path);
+  // Python csv.DictWriter defaults to CRLF line endings. std::getline
+  // consumes '\\n' but leaves '\\r', otherwise the exact header match fails.
+  if(!s.empty() && s.back()=='\\r') s.pop_back();
+  if(s!="id,moments_path,edep_eV,n_primaries,source,station")
+    throw std::runtime_error("Manifest header mismatch: "+path+" (header="+s+")");
   std::vector<Job> jobs;
   while(std::getline(in,s)) {
+    if(!s.empty() && s.back()=='\\r') s.pop_back();
     if(s.empty()) continue;
     std::vector<std::string> f;
     std::size_t start=0;
