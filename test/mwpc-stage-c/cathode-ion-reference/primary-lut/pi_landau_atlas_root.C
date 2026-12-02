@@ -10,7 +10,7 @@
 #include <TFile.h>
 #include <TF1.h>
 #include <TGraph.h>
-#include <TGraphAsymmErrors.h>
+#include <TGraphErrors.h>
 #include <TFitResultPtr.h>
 #include <TGaxis.h>
 #include <TH1D.h>
@@ -260,8 +260,8 @@ std::unique_ptr<TH1D> MakeHist(const std::string& name,const std::vector<double>
 void SaveSingle(const std::string& dir,const std::string& stem,
                 const std::vector<double>& xs,const std::string& xtitle,
                 int color,TFile& root,int n) {
-  double p99=Quantile(xs,.99), median=Quantile(xs,.50);
-  const double zoom=std::max(p99*1.05,median*1.1+1e-6);
+  const double p99=Quantile(xs,.99), avg=Mean(xs);
+  const double zoom=std::max(p99*1.05,avg*1.1+1e-6);
   const double xmax=std::max(zoom*1.01,*std::max_element(xs.begin(),xs.end())*1.001);
   auto hz=MakeHist("h_"+stem+"_zoom",xs,zoom);
   auto hf=MakeHist("h_"+stem+"_full",xs,xmax,180);
@@ -276,7 +276,10 @@ void SaveSingle(const std::string& dir,const std::string& stem,
   Header("Same K2A-usable crossings, N = "+std::to_string(n));
   TLatex a; a.SetNDC(); a.SetTextFont(42);a.SetTextSize(.03);
   a.DrawLatex(.57,.73,Form("Mean = %.3g",Mean(xs)));
-  a.DrawLatex(.57,.685,Form("Median = %.3g",median));
+  double rms=0.;
+  for(const double x:xs) rms+=(x-avg)*(x-avg);
+  rms=std::sqrt(rms/xs.size());
+  a.DrawLatex(.57,.685,Form("RMS = %.3g",rms));
   a.DrawLatex(.57,.64,Form("99th pct. = %.3g",p99));
   a.SetTextSize(.024);a.SetTextColor(kGray+2);
   a.DrawLatex(.19,.76,"Display through 1.05 #times p99; full tail kept in ROOT file");
@@ -289,17 +292,17 @@ void PlotShapes(const std::string& dir,const std::vector<Row>& rows,TFile& root)
   std::vector<std::unique_ptr<TH1D>> hist;
   for(int i=0;i<4;++i) {
     auto x=Pick(rows,i);
-    auto median=Quantile(x,.5);
-    if(median<=0) throw std::runtime_error("Nonpositive median in normalized shape comparison");
-    for(double& z:x) z/=median;
-    auto h=MakeHist("h_shape_"+std::to_string(i),x,8.,80);
-    SetHist(*h,colors[i],"Observable / median","Probability density");
+    const double avg=Mean(x);
+    if(!(avg>0.)) throw std::runtime_error("Nonpositive mean in normalized shape comparison");
+    for(double& z:x) z/=avg;
+    auto h=MakeHist("h_shape_mean_"+std::to_string(i),x,8.,80);
+    SetHist(*h,colors[i],"Observable / sample mean","Probability density");
     const double binwidth=h->GetXaxis()->GetBinWidth(1);
     h->Scale(1./(x.size()*binwidth)); // normalize to ALL muons, including overflow
     root.cd();h->Write();
     hist.push_back(std::move(h));
   }
-  TCanvas c("c_pi_shapes","Median-normalized stage comparison",1000,730);
+  TCanvas c("c_pi_shapes","Mean-normalized stage comparison",1000,730);
   CanvasStyle(c);
   double hmax=0;for(auto& h:hist) hmax=std::max(hmax,h->GetMaximum());
   hist[0]->SetMaximum(hmax*1.5);
@@ -312,8 +315,8 @@ void PlotShapes(const std::string& dir,const std::vector<Row>& rows,TFile& root)
   for(int i=0;i<4;++i)leg.AddEntry(hist[i].get(),names[i],"l");
   leg.Draw();
   TLatex note;note.SetNDC();note.SetTextColor(kGray+2);
-  note.SetTextSize(.027);note.DrawLatex(.19,.765,"Display: 0-8 #times median; overflows retained in ROOT");
-  Save(c,dir,"05_median_normalized_shapes");
+  note.SetTextSize(.027);note.DrawLatex(.19,.765,"Each curve scaled by its own mean; upper tails in ROOT");
+  Save(c,dir,"05_mean_normalized_shapes");
 }
 void PlotSelection(const std::string& dir,const std::vector<Row>& rows,
                    const std::vector<double>& original,TFile& root) {
@@ -379,8 +382,9 @@ void PlotGainPerMuon(const std::string& dir,const std::vector<Row>& rows,TFile& 
   std::vector<double> all, many;
   for(const auto& r:rows) {
     if(!std::isfinite(r.gainIonsPerElectron)) continue;
-    all.push_back(r.gainIonsPerElectron);
-    if(r.electrons>=20.) many.push_back(r.gainIonsPerElectron);
+    // Plot in thousands of ions to avoid ROOT auto-axis x10^3 corner labeling.
+    all.push_back(r.gainIonsPerElectron/1000.);
+    if(r.electrons>=20.) many.push_back(r.gainIonsPerElectron/1000.);
   }
   if(all.size()<20 || many.size()<20)
     throw std::runtime_error("Too few muons with meaningful effective ion gain");
@@ -401,8 +405,8 @@ void PlotGainPerMuon(const std::string& dir,const std::vector<Row>& rows,TFile& 
   xmax=std::max(xmax,mu+3*sigma);
   auto hAll=MakeHist("h_ion_gain_all",all,xmax,65);
   auto hMany=MakeHist("h_ion_gain_nprim_ge20",many,xmax,65);
-  SetHist(*hAll,kGray+2,"Avalanche ions / retained Heed electron","Muons / bin");
-  SetHist(*hMany,kBlue+1,"Avalanche ions / retained Heed electron","Muons / bin");
+  SetHist(*hAll,kGray+2,"Ion yield [10^{3} ions / primary electron]","Muons / bin");
+  SetHist(*hMany,kBlue+1,"Ion yield [10^{3} ions / primary electron]","Muons / bin");
   hAll->SetLineWidth(2);hMany->SetLineWidth(3);
   // Central Gaussian fit; report skewness independently so a pretty central
   // fit is not mistaken for Gaussian behavior over the full distribution.
@@ -417,92 +421,92 @@ void PlotGainPerMuon(const std::string& dir,const std::vector<Row>& rows,TFile& 
   if(fitStatus==0) fgaus.Write();
   TCanvas canvas("c_ion_gain_muon","Muon-level effective ion gain",1000,730);
   CanvasStyle(canvas);
-  hAll->SetMaximum(1.55*std::max(hAll->GetMaximum(),hMany->GetMaximum()));
+  // Keep the annotation/legend band above the high-statistics peak.
+  hAll->SetMaximum(1.9*std::max(hAll->GetMaximum(),hMany->GetMaximum()));
   hAll->SetMinimum(0.);
   hAll->Draw("HIST");
   hMany->Draw("HIST SAME");
   if(fitStatus==0) fgaus.Draw("SAME");
-  Header("Garfield ion yield per primary; no K2A selection");
-  TLegend leg(.51,.59,.91,.73);
+  Header("Event-averaged Garfield ion production; no K2A cut");
+  TLegend leg(.57,.63,.92,.755);
   leg.SetBorderSize(0);leg.SetFillStyle(0);leg.SetTextFont(42);leg.SetTextSize(.030);
-  leg.AddEntry(hAll.get(),Form("All primaries N = %d",int(all.size())),"l");
-  leg.AddEntry(hMany.get(),Form("N_{e} #geq 20, N = %d",int(many.size())),"l");
+  leg.AddEntry(hAll.get(),Form("All muons (N = %d)",int(all.size())),"l");
+  leg.AddEntry(hMany.get(),Form("N_{e} #geq 20 (N = %d)",int(many.size())),"l");
   if(fitStatus==0)leg.AddEntry(&fgaus,"Gaussian fit to central range","l");
   leg.Draw();
-  TLatex info;info.SetNDC();info.SetTextFont(42);info.SetTextSize(.028);
-  info.DrawLatex(.52,.50,Form("Mean = %.0f ions/e^{-}",mu));
-  info.DrawLatex(.52,.46,Form("RMS / mean = %.3f",sigma/mu));
-  info.DrawLatex(.52,.42,Form("Skewness = %.3f",skew));
-  info.DrawLatex(.52,.38,Form("Excess kurtosis = %.3f",kurt));
-  info.SetTextColor(kGray+2);info.SetTextSize(.023);
-  info.DrawLatex(.19,.76,"Microscopic avalanche ions, not collected anode electrons");
+  // The left side has no gain data (gain is ~20-50 x 10^3); put statistics there.
+  TLatex info;info.SetNDC();info.SetTextFont(42);info.SetTextSize(.027);
+  info.DrawLatex(.19,.71,Form("Mean = %.2f #times 10^{3}",mu));
+  info.DrawLatex(.19,.67,Form("RMS / mean = %.3f",sigma/mu));
+  info.DrawLatex(.19,.63,Form("Skewness = %.3f",skew));
+  info.DrawLatex(.19,.59,Form("Excess kurtosis = %.3f",kurt));
   Save(canvas,dir,"08_effective_ion_gain_per_muon");
   std::cout<<"Gain per muon: all="<<all.size()<<" Nprim>=20="<<many.size()
-           <<" mean="<<mu<<" sd="<<sigma<<" CV="<<sigma/mu
+           <<" mean="<<(1000.*mu)<<" sd="<<(1000.*sigma)<<" CV="<<sigma/mu
            <<" skew="<<skew<<" excessKurtosis="<<kurt
            <<" centralGaussianFitStatus="<<fitStatus;
-  if(fitStatus==0) std::cout<<" fitMean="<<fgaus.GetParameter(1)
-                            <<" fitSigma="<<fgaus.GetParameter(2)
+  if(fitStatus==0) std::cout<<" fitMean="<<(1000.*fgaus.GetParameter(1))
+                            <<" fitSigma="<<(1000.*fgaus.GetParameter(2))
                             <<" fitChi2Ndf="<<(fgaus.GetNDF()>0?
                              fgaus.GetChisquare()/fgaus.GetNDF():-1.);
   std::cout<<"\n";
 }
 void PlotTimeFraction(const std::string& dir,const std::vector<Row>& rows,TFile& root) {
+  // Fraction of *avalanche-ion* charge on both cathodes; no prompt electrons.
+  // Show the arithmetic mean and RMS event spread, not a median/quantile band.
   const std::array<int,4> windows{{100,200,500,1000}};
   std::array<std::vector<double>,4> fractions;
-  double maxp84=0.;
   for(const auto& r:rows) {
     if(!r.accepted || r.ion<=0.) continue;
     for(std::size_t j=0;j<4;++j)
       fractions[j].push_back(r.ionFractionUV[j]);
   }
-  for(auto& f:fractions) {
-    if(f.empty())throw std::runtime_error("No valid per-muon ion-fraction entries");
-    maxp84=std::max(maxp84,Quantile(f,.84));
+  std::array<double,4> avg{{}},rms{{}};
+  double ymax=0.;
+  for(std::size_t j=0;j<4;++j) {
+    if(fractions[j].empty()) throw std::runtime_error("Empty event-fraction series");
+    avg[j]=Mean(fractions[j]);
+    double v=0.;
+    for(double x:fractions[j]) v+=(x-avg[j])*(x-avg[j]);
+    rms[j]=std::sqrt(v/fractions[j].size());
+    ymax=std::max(ymax,avg[j]+3*rms[j]);
   }
   TCanvas c("c_ion_time_fraction","Early cathode charge fraction",1000,730);
   CanvasStyle(c);
   c.SetLogx(1);
-  const double ymax=std::max(70.,maxp84*1.3);
-  auto* frame=c.DrawFrame(75.,0.,1350.,ymax,
+  auto* frame=c.DrawFrame(75.,0.,1350.,std::max(52.,ymax*1.15),
       ";Integration time [ns];U+V ion signal / avalanche ion charge [%]");
   frame->GetYaxis()->SetTitleOffset(1.38);
   frame->GetXaxis()->SetTitleOffset(1.14);
-  TGraphAsymmErrors band(4);
-  TGraph mean(4);
+  TGraphErrors g(4);
   for(int i=0;i<4;++i) {
-    const double median=Quantile(fractions[i],.5);
-    const double lo=Quantile(fractions[i],.16),hi=Quantile(fractions[i],.84);
-    band.SetPoint(i,windows[i],median);
-    band.SetPointError(i,0.,0.,std::max(0.,median-lo),std::max(0.,hi-median));
-    mean.SetPoint(i,windows[i],Mean(fractions[i]));
+    g.SetPoint(i,windows[i],avg[i]);
+    g.SetPointError(i,0.,rms[i]);
   }
-  band.SetMarkerStyle(20);band.SetMarkerSize(1.3);
-  band.SetLineColor(kBlue+1);band.SetMarkerColor(kBlue+1);band.SetLineWidth(3);
-  mean.SetMarkerStyle(24);mean.SetMarkerSize(1.2);
-  mean.SetLineColor(kRed+1);mean.SetMarkerColor(kRed+1);mean.SetLineWidth(2);
-  band.Draw("P");
-  mean.Draw("LP SAME");
-  Header("Ion-only; 16-84% event spread; K2A-usable muons");
-  TLegend leg(.50,.55,.89,.71);
-  leg.SetBorderSize(0);leg.SetFillStyle(0);leg.SetTextFont(42);leg.SetTextSize(.032);
-  leg.AddEntry(&band,"Median; 16-84% interval","lp");
-  leg.AddEntry(&mean,"Mean of event fractions","lp");
+  g.SetMarkerStyle(20);
+  g.SetMarkerSize(1.3);
+  g.SetLineColor(kBlue+1);
+  g.SetMarkerColor(kBlue+1);
+  g.SetLineWidth(3);
+  g.Draw("LP SAME");
+  Header("Arithmetic mean #pm event RMS; K2A-usable muons");
+  TLegend leg(.61,.77,.91,.82);
+  leg.SetBorderSize(0);leg.SetFillStyle(0);
+  leg.SetTextFont(42);leg.SetTextSize(.032);
+  leg.AddEntry(&g,"Mean #pm RMS (N = 929)","lep");
   leg.Draw();
-  TLatex a;a.SetNDC();a.SetTextFont(42);a.SetTextSize(.03);
-  a.DrawLatex(.50,.48,Form("100 ns: %.1f%% (event mean)",Mean(fractions[0])));
-  a.DrawLatex(.50,.44,Form("500 ns: %.1f%% (event mean)",Mean(fractions[2])));
-  a.SetTextColor(kGray+2);a.SetTextSize(.026);
-  a.DrawLatex(.19,.76,"No prompt electron contribution or electronics shaping");
-  root.cd();band.Write("g_UV_ion_fraction_median_16_84");
-  mean.Write("g_UV_ion_fraction_event_mean");
+  TLatex a;a.SetNDC();a.SetTextFont(42);a.SetTextSize(.030);
+  a.DrawLatex(.61,.69,Form("100 ns: %.1f #pm %.1f%%",avg[0],rms[0]));
+  a.DrawLatex(.61,.65,Form("500 ns: %.1f #pm %.1f%%",avg[2],rms[2]));
+  a.SetTextColor(kGray+2);a.SetTextSize(.025);
+  a.DrawLatex(.19,.76,"Ion-induced signal only; no electronics shaping");
+  root.cd();
+  g.Write("g_UV_ion_fraction_mean_rms");
   Save(c,dir,"09_UV_ion_fraction_100_to_1000ns");
-  std::cout<<"Ion fraction of avalanche charge (mean of event fractions):\n";
+  std::cout<<"Ion fraction of avalanche charge (mean +/- event RMS):\n";
   for(int i=0;i<4;++i)
-    std::cout<<"  "<<windows[i]<<" ns: mean="<<Mean(fractions[i])
-             <<"% median="<<Quantile(fractions[i],.5)
-             <<"% p16="<<Quantile(fractions[i],.16)
-             <<"% p84="<<Quantile(fractions[i],.84)<<"%\n";
+    std::cout<<"  "<<windows[i]<<" ns: mean="<<avg[i]
+             <<"% RMS="<<rms[i]<<"%\n";
 }
 
 } // namespace PILandauRoot
@@ -543,7 +547,7 @@ void pi_landau_atlas_root(const char* matched_csv,const char* original_csv,const
   std::cout<<std::setprecision(7)
            <<"PASS ROOT/ATLAS-style PI figures; matched="<<rows.size()
            <<", accepted="<<z.size()<<", Geant4 source="<<source.size()<<"\n"
-           <<"Accepted Geant4 mean/median [keV]: "<<Mean(Pick(rows,0))<<"/"<<Quantile(Pick(rows,0),.5)<<"\n"
+           <<"Accepted Geant4 mean [keV]: "<<Mean(Pick(rows,0))<<"\n"
            <<"Accepted Garfield charge mean [fC]: "<<Mean(q)<<"\n"
            <<"Accepted 500 ns ion U+V mean [fC]: "<<Mean(z)<<"\n"
            <<"Charge ratio of means: "<<Mean(z)/Mean(q)<<"\n"
