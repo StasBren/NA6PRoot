@@ -20,6 +20,23 @@ Acceptance is 97/100. Three K2A rejections were `R_EFF_ABOVE_GRID`; blocked char
 
 **Shape warning:** accepted Geant4 energy-loss relative RMS = 0.87661/1.3176 = **0.665**, while accepted K2A U+V(100 ns) relative RMS = 68.576/63.198 = **1.085**. The fast cathode-charge distribution is much broader in this 97-event sample. Do not dismiss this as the 100 ns charge scaling; it may stem from independent Geant4 vs empirical-Heed ionization fluctuations, avalanche statistics or selection and needs the full 10k shape test and stage-by-stage comparisons. The two energy-loss simulations for one selected muon are independent stochastic realizations, not paired event-level Edep conservation.
 
+## Physical interpretation: energy-loss straggling versus induced-charge fluctuations
+
+The PI's energy-loss shape comparison must **not** be interpreted as a requirement for equal distributions. Geant4 thin-gas deposited energy has energy-transfer straggling (often approximately Landau/Vavilov-like, with geometry and cuts affecting the actual shape). The independent empirical-Heed generator first samples a Poisson number of clusters, then cluster electron multiplicities and positions. The LUT supplies stochastic complete avalanche ion births per retained primary. K2A applies an approximately deterministic, geometry- and time-dependent induced response.
+
+Schematically,
+
+```
+Q_UV(100 ns) = e * sum_over_clusters_i sum_over_primary_electrons_j
+                   [G_ij * f_ij(100 ns)].
+```
+
+At fixed N the sum of gain contributions corresponds to convolution of conditional avalanche distributions; Poisson-distributed N produces a compound mixture, not a simple convolution of three unrelated distributions. The positions/times and gain may be correlated. K2A itself does not multiply electron gains randomly: for an existing fixed cloud realization it evaluates the induced ion signal.
+
+For the pilot, the nonidentical populations must be explicitly labeled: Geant4 Edep 100-event RMS/mean = 0.86968/1.3042 = 0.667, fast primary N all-100 RMS/mean = 50.502/50.87 = 0.993, LUT ion Q all-100 RMS/mean = 299.66/300.08 = 0.999, accepted K2A Q100 97-event RMS/mean = 68.576/63.198 = 1.085. The change in relative widths is **not an automatic model failure**, and a constant charge-fraction factor ~21% does not explain a shape change. Most of the width is already present **before** K2A. Recompute all four statistics on the **same 97 accepted** (and eventually full 10k accepted) muons before formal stage-variance attribution, using [fast10k_variance_audit.py](fast10k_variance_audit.py).
+
+**Correct validation target:** distributions from the **independent full microscopic Heed+Garfield++(2100 V)+K2A** reference, reweighted/matched for source spectrum, gas path, angle and station when the underlying Geant4 sample differs. The Geant4 Edep and modelled primary ionization in this fast chain are **independent stochastic energy-loss realizations**; per-muon event-by-event correlation of those two is not a validity requirement. Compare means, RMS, high-charge tails and conditional shapes, not an exact Landau-function identity or eventwise charge-vs-Geant4-Edep correlation.
+
 ## Independent predeclared kNN selection on inner 133-event tuning sample
 
 `$HOME/na6p/primary_lut_2100_runs/tune_k_20261130T202418Z/select_k.json`
