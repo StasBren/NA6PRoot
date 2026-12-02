@@ -136,6 +136,37 @@ cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
 
 The runtime failure says nothing about K2A physics. Neither the seven-wire Green transport nor the original-grid numerical regression nor the S0 physics validation has been executed yet.
 
+## WSL SciPy failure and restart from sealed Green paths (2026-12-02)
+
+The user-run `plan v2` and runtime `check v2` **PASSED**, and the complete physical Green ion-path generation on the seven-wire grid **completed**. The subsequent `s_green_table.py` failed *at import time*, before creating the Green weighting output, because the fixed `$HOME/na6p/venvs/mwpc-viz-isolated/bin/python` does not include `scipy`; the frozen weighting-field dependency imports `scipy.special.k0`. This is an environment error, not Green transport or K2A physics failure.
+
+Do **not** delete or overwrite `$R/k2a_v2b_green_kernel_v2`: it already contains the expensive 11,592 original Green ion trajectories and matching sealed source provenance. `run_v2b.sh` now checks all SciPy and frozen numerical-weighting imports in its output-free `check` mode and adds a guarded **`resume`** mode. The resume verifies the SHA256 of the original transport binary, mobility table, spectral LUT, original K2A kernel and exact v2 plan; validates the sealed `green_paths` row/vertex census and wire/radius axes, and refuses existing Green/kernel/physics products. It then skips ion transport entirely, building the weighting table and proceeding through frozen-kernel overlap and independent S0 comparisons. It writes `python_environment.json` with the NumPy, SciPy and interpreter versions. It does not modify any original physics inputs.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+# Install only in the same isolated interpreter used by the frozen workflow:
+"$V" -m pip install scipy
+"$V" -c "import numpy,scipy; from scipy.special import k0; print(numpy.__version__,scipy.__version__)"
+
+# This must check C++ Garfield++/ROOT libraries AND Python SciPy/frozen weighting imports:
+bash "$P/run_v2b.sh" check v2
+
+# RESUME original v2 physical grid; do not repeat 11,592 RKF ion paths:
+bash "$P/run_v2b.sh" resume v2
+
+# AFTER a complete success:
+cat "$R/k2a_v2b_green_kernel_v2/S0_green_closure_report/waveform_comparison.md"
+cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
+~~~
+
+If `pip` is missing or SciPy requires an incompatible NumPy version, inspect the venv first; do not use `sudo pip` or mix system Python paths. If resume stops, inspect the new stage log; subsequent partial Green/kernel outputs are retained for investigation rather than overwritten. A successful `resume` is still **only a kernel generation and S0 diagnostic checkpoint**, not production approval.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
