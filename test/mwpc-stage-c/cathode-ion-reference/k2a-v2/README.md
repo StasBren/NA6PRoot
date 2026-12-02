@@ -255,6 +255,56 @@ cat "$R/k2a_v2b_fast_v1/comparison/summary.md"
 
 The S0 and 977 scripts are source-committed and **have not yet been executed in WSL**, so no future acceptance counts are asserted. These comparisons establish numerical coverage and stability on the old domain; **newly supported wires/radii still need independent S0 validation at those locations**. A recovered numerical event is not a measured hit.
 
+## Immediate next gate: independent real-archive S0 on the two newly supported wires
+
+**Source committed, NOT YET RUN IN WSL as of 2026-12-02.** [run_v2b_target_s0.sh](run_v2b_target_s0.sh) uses the original immutable `primary_lut_extract` 977-nonsealed `batch.json` archive provenance to select **`muon_0599` and `muon_0664`**, which were the *only* two original 977 muons rejected for `WIRE_NOT_IN_KERNEL` (no radius status). [v2b_target_s0.py](v2b_target_s0.py) checks IDs, MIP status, archive/checksum identity and sealed slot exclusion. It records the charge fraction genuinely carried on collecting wires outside ±1, not simply the number of cloud rows.
+
+There are **two independent S0 references** from each previously archived 2100 V ROOT ion-birth record, with **zero new Heed/Garfield avalanches**:
+
+1. `S0_raw`: the exact archived ion birth times and newly drifted individual ion paths using the original frozen ion transport and spectral weighting-field replay. This is the underlying physically timed reference.
+2. `S0_cloud`: the **same spatial ion paths and charges**, with each entire individual-ion trajectory translated in time so every ion from the same `(primary, collecting wire)` has exactly the original archived cloud mean time. [v2b_cloud_time_reference.py](v2b_cloud_time_reference.py) verifies original cloud census/charge/time before any output; [v2b_target_moment_gate.py](v2b_target_moment_gate.py) independently recreates and compares all **K2A input moments**, correctly excluding `t_rms_ns`, which the timing-collapse deliberately changes.
+
+This separates **physics error of K2A's cloud-time collapse** (S0_cloud versus raw S0) from **spatial response and harmonic approximation errors** (Green/K2A versus cloud-aligned S0). Do not compare the raw S0 waveform against a cloud-collapsed K2A and attribute the whole difference to its seven-wire spatial response.
+
+The analyzer checks each actual individual ion's birth `(wire, r)` against **both** old and new Green axes. In the event of any full-ion birth outside the new 7-wire physical Green grid, it **does not interpolate/extrapolate G**, but still compares the all-cloud seven-wire K2A response with independent S0 and flags the unmet Green closure. The same original source cloud moments are used for K2A as in the previous 977-vs-7-wire numerical-domain study. A successful match of source moments and physical waveforms is an S0 *diagnostic*, not a calibrated VMM discriminator or final finite-detector model approval.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+export MWPC_GARFIELD_LIB_DIR="$HOME/na6p/install/garfieldpp/lib"
+
+# Purely synthetic safeguards, no physical simulation:
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_target_*.py' -v
+
+# PLAN does not drift, transport or replay any ion:
+bash "$P/run_v2b_target_s0.sh" plan v1
+cat "$R/k2a_v2b_S0_target_plan_v1/target_plan.md"
+
+# FIRST REAL PHYSICS STAGE: reuse exact archive ions and export independent
+# 100us S0_raw and S0_cloud, then enforce original K2A moment parity.
+bash "$P/run_v2b_target_s0.sh" prepare v1
+
+# Analyze K2A vs S0_cloud, ion-by-ion Green vs S0_cloud where covered,
+# and S0_cloud vs fully timed S0_raw, without modifying any original kernel.
+bash "$P/run_v2b_target_s0.sh" analyze v1
+cat "$R/k2a_v2b_S0_target_analysis_v1/report/results.md"
+~~~
+
+The optional *provisional* electronics sensitivity comparison (only after the ion-only S0 report) is:
+
+~~~bash
+bash "$P/run_v2b_target_s0.sh" shape v1
+cat "$R/k2a_v2b_S0_target_shaping_v1/t_ladder_summary.txt"
+~~~
+
+`shape` uses the existing CR-RC³ placeholder at Tp=100,200ns, 1ns numerical interpolation, and S0-relative threshold *fractions*. **NOT the calibrated VMM3a shaper/gain/threshold.** This stage is independent of later realistic VMM dead time/FIFO/ROC modeling. If a stage fails, preserve that output and choose a new version tag, e.g. `prepare v2 v1` (reuse plan v1), `analyze v2 v1` (reuse preparation v1).
+
+See [NA60_VMM3A_READOUT_CONTRACT_20261202.md](NA60_VMM3A_READOUT_CONTRACT_20261202.md) for the actual readout specification extracted from `SPSC-P-373.pdf` §2.4.6 and the August 2026 `New_chamber_design(1).pdf`. Proposal features: **64-channel VMM3a, continuous discriminator mode, 10-bit peak and 8-bit ToA digitization, 40MHz global timing, per-channel ~240ns dead time and 4-deep FIFO, ROC/MRU readout chain.** No final peaking time, noise, gain or threshold is established by those documents. The 2026 memo favors two-sided 1.7mm MuTr strips, with station-dependent multiplexing choices still under discussion.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
