@@ -49,10 +49,10 @@ MOM="$EXTRACT/muon_0599.moments.csv"
  echo "STOP missing pinned t_ladder_deps.env" >&2;exit 2;
 }
 source "$HOME/t_ladder_deps.env"
-[[ -n "$(printenv MWPC_SPECTRAL_LUT || true)" &&
-   -n "$(printenv MWPC_NUMW_DIR || true)" &&
-   -f "$MWPC_SPECTRAL_LUT" &&
-   -f "$MWPC_NUMW_DIR/p3_replay_full_spectral_muon.py" ]] || {
+[[ -n "${MWPC_SPECTRAL_LUT:-}" &&
+   -n "${MWPC_NUMW_DIR:-}" &&
+   -f "${MWPC_SPECTRAL_LUT:-}" &&
+   -f "${MWPC_NUMW_DIR:-}/p3_replay_full_spectral_muon.py" ]] || {
  echo "STOP frozen spectral LUT/replay dependencies unavailable" >&2;exit 2;
 }
 "$V" - "$PLAN" "$SRC" "$MOM" "$MWPC_SPECTRAL_LUT" \
