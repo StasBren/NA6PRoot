@@ -217,6 +217,44 @@ cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
 
 These descriptive S0 comparisons must still be evaluated for physical accuracy; the existence of a comparison report is not S0 validation, and neither charge/timing tolerances nor high-angle/multiple-track domain coverage are automatically established by the original three-wire overlap test.
 
+## First full seven-wire S0 waveform results — successful five-muon diagnostic
+
+The user ran the corrected report-only comparison against five independently prepared nonsealed S0 ion-only waveforms. **Every modeled bin from 0–7000ns was compared to the exact S0 prefix**, with later S0 (7–100us) excluded. Source: `$R/k2a_v2b_green_kernel_v2/S0_green_closure_report/waveform_comparison.md` and `S0_k2a_waveform_report/waveform_comparison.md`.
+
+- Physical ion-by-ion G interpolation versus S0: relative waveform L2 **0.002138–0.003043** (0.214–0.304%), maximum absolute 100ns U/V-plane integrated charge error **0.012605 fC**.
+- Compact cloud K2A harmonic approximation versus S0: relative waveform L2 **0.004392–0.005307** (0.439–0.531%), maximum absolute 100ns U/V-plane charge error **0.14892 fC**.
+- All ten K2A 100ns signed U/V charge differences are negative (an apparent small systematic low bias); original G differences are positive on these ten comparisons. Physics cause is not established, and absolute errors alone do not establish *relative* per-event accuracy.
+- Five cases alone do **not** prove that these small errors apply on ±2/±3 or the extended r>135µm domain. No shaped electronics, timing, multi-track or high-ionization benchmark exists yet.
+
+Therefore the immediate next step is to quantify **S0 domain coverage**, per-strip and 100/500ns relative charge errors, and old-versus-new K2A acceptance before approving any extended-region predictions.
+
+A new [v2b_validation_summary.py](v2b_validation_summary.py) and [run_v2b_coverage.sh](run_v2b_coverage.sh) provide explicit **three nonoverwriting stages**, requiring a physically constructed 7-wire kernel and a passed old-grid numerical overlap regression. Both frozen K2A and LUT are unchanged:
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+
+# 1. No physics runs: use already completed five S0 reports and exact
+# per-ion S0 wire/radius bounds to reveal whether EXTENDED regions were tested.
+bash "$P/run_v2b_coverage.sh" s0 v1
+cat "$R/k2a_v2b_S0_summary_v1/summary.md"
+
+# 2. On the fixed 977 NONSEALED original microscopic muons, the existing
+# K2A C++ batch evaluator uses the NEW kernel, once. Compare its first 100ns
+# against the original exact 929 events and v2a's 46 omission proposals.
+bash "$P/run_v2b_coverage.sh" micro v1
+cat "$R/k2a_v2b_micro_v1/comparison/summary.md"
+
+# 3. After reviewing micro and S0, optional fast-model 10k re-evaluation:
+bash "$P/run_v2b_coverage.sh" fast v1
+cat "$R/k2a_v2b_fast_v1/comparison/summary.md"
+~~~
+
+The S0 and 977 scripts are source-committed and **have not yet been executed in WSL**, so no future acceptance counts are asserted. These comparisons establish numerical coverage and stability on the old domain; **newly supported wires/radii still need independent S0 validation at those locations**. A recovered numerical event is not a measured hit.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
