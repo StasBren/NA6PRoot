@@ -56,6 +56,59 @@ class WaveformTests(unittest.TestCase):
             self.assertAlmostEqual(x["planes"]["U"]["charge"]["100"]["S0_sum_fC"],20.)
             self.assertEqual(x["planes"]["U"]["charge"]["100"]["leading_strip_abs_S0"],"U_0")
 
+    def test_different_time_header_and_reordered_strips_align(self):
+        # S0 can use a different label for the *time* column; its strip
+        # identities and numeric 10ns grid must still match the candidate.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            s0=root/"s0"/"replay"
+            cand=root/"model"/"replay"
+            s0.mkdir(parents=True);cand.mkdir(parents=True)
+            time=np.arange(50)*10.+5.
+            u=np.r_[np.ones(10)*.2,np.zeros(40)]
+            v=np.r_[np.ones(10)*.1,np.zeros(40)]
+            np.savetxt(s0/"waveforms.csv",np.column_stack([time,u,v]),
+                       delimiter=",",header="t_ns,U_2,V_-1",comments="")
+            np.savetxt(cand/"waveforms.csv",np.column_stack([time,v,u]),
+                       delimiter=",",header="time_center_ns,V_-1,U_2",comments="")
+            x=analyze(root/"s0",root/"model")
+            self.assertEqual(x["alignment"]["S0_time_column"],"t_ns")
+            self.assertEqual(x["alignment"]["candidate_time_column"],"time_center_ns")
+            self.assertTrue(x["alignment"]["candidate_columns_reordered"])
+            self.assertAlmostEqual(x["planes"]["U"]["full_waveform_relative_L2"],0.)
+            self.assertAlmostEqual(x["planes"]["V"]["full_waveform_relative_L2"],0.)
+
+    def test_real_numeric_time_offset_is_rejected(self):
+        # A 5ns offset is a PHYSICAL binning ambiguity, not just metadata.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            s0=root/"s0"/"replay"
+            cand=root/"model"/"replay"
+            s0.mkdir(parents=True);cand.mkdir(parents=True)
+            time=np.arange(50)*10.+5.
+            sig=np.ones(50)*.1
+            np.savetxt(s0/"waveforms.csv",np.column_stack([time,sig,sig]),
+                       delimiter=",",header="t_ns,U_2,V_-1",comments="")
+            np.savetxt(cand/"waveforms.csv",np.column_stack([time+5,sig,sig]),
+                       delimiter=",",header="time_center_ns,U_2,V_-1",comments="")
+            with self.assertRaisesRegex(RuntimeError,"NUMERIC TIME"):
+                analyze(root/"s0",root/"model")
+
+    def test_missing_strip_not_silently_accepted(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            s0=root/"s0"/"replay"
+            cand=root/"model"/"replay"
+            s0.mkdir(parents=True);cand.mkdir(parents=True)
+            time=np.arange(50)*10.+5.
+            sig=np.ones(50)*.1
+            np.savetxt(s0/"waveforms.csv",np.column_stack([time,sig,sig]),
+                       delimiter=",",header="t_ns,U_2,V_-1",comments="")
+            np.savetxt(cand/"waveforms.csv",np.column_stack([time,sig,sig]),
+                       delimiter=",",header="time_center_ns,U_3,V_-1",comments="")
+            with self.assertRaisesRegex(RuntimeError,"CHANNEL"):
+                analyze(root/"s0",root/"model")
+
     def test_signed_current_difference_is_visible(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
