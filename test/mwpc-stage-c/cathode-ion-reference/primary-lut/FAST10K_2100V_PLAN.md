@@ -95,6 +95,20 @@ Set LUT to the **exact augmented LUT2 directory** reported above, with source or
 
 ## Pilot 100 muons, then the 10k study
 
+**Recommended one-command pilot (2026-12-02):** use [run_fast10k_pilot.sh](run_fast10k_pilot.sh). It takes the verified LUT2, J/psi 10k Geant4 source, frozen 2100 V kernel and exact previously passed geometry and K2A-100ns gates; stops if a gate fails or an output exists. It runs *only 100 pilot muons*, uses the unchanged K2A evaluator and generates a provenance-checked report (not a microscopic validation). The earlier `fast10k_prepare.py` local-`Path` shadowing error has been fixed before the first pilot.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/primary-lut
+R="$HOME/na6p/primary_lut_2100_runs"
+bash "$P/run_fast10k_pilot.sh"
+explorer.exe "$(wslpath -w "$R/fast10k_pilot100_report_v1")"
+~~~
+
+
+
 ~~~bash
 # Set LUT to the verified path from the previous listing:
 # LUT=/absolute/path/to/augmented/2100v/LUT2
