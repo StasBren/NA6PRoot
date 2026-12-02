@@ -126,6 +126,14 @@ for d in "$S0"/muon_*;do
  [[ -d "$d" && -f "$d/cloud_moments.csv" && -f "$d/S0/replay/waveforms.csv" ]] || continue
  name="$(basename "$d")"
  mkdir "$OUT/S0_comparison/$name"
+ echo "S0 GREEN closure for $name: full-ion original drift versus seven-wire interpolation"
+ "$PY" "$SA/s_synthesize.py" "$OUT/green" "$d/T1_export" \
+  "$d/S0/replay/waveforms.csv" "$OUT/S0_comparison/$name" \
+  --variants G --suffix "_v2b_$tag" \
+  > "$OUT/S0_comparison/$name/green_closure.log" 2>&1 || {
+  tail -n 50 "$OUT/S0_comparison/$name/green_closure.log" >&2;exit 2;
+ }
+ echo "S0 K2A approximation on exact same $name ion-cloud moments"
  "$PY" "$SA/s_kernel.py" apply "$OUT/kernel" "$d/cloud_moments.csv" \
   "$d/S0/replay/waveforms.csv" "$OUT/S0_comparison/$name" \
   --model K2A --suffix "_v2b_$tag" --repeat 1 \
@@ -136,7 +144,10 @@ for d in "$S0"/muon_*;do
 done
 [[ "$n" -ge 1 ]] || { echo "STOP no prepared nonsealed S0 comparison" >&2;exit 2; }
 "$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
- --prediction "$OUT/S0_comparison" --out "$OUT/S0_waveform_report"
-cat "$OUT/S0_waveform_report/waveform_comparison.md"
-echo "RESEARCH CHECKPOINT ONLY. Seven-wire table generated but S0 physics acceptance NOT established."
+ --prediction "$OUT/S0_comparison" --variant G --out "$OUT/S0_green_closure_report"
+"$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
+ --prediction "$OUT/S0_comparison" --variant K2Akern --out "$OUT/S0_k2a_waveform_report"
+cat "$OUT/S0_green_closure_report/waveform_comparison.md"
+cat "$OUT/S0_k2a_waveform_report/waveform_comparison.md"
+echo "RESEARCH CHECKPOINT ONLY. New Green transport closure and K2A approximation need independent physics acceptance."
 echo "New files: $OUT"
