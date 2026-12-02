@@ -305,6 +305,31 @@ cat "$R/k2a_v2b_S0_target_shaping_v1/t_ladder_summary.txt"
 
 See [NA60_VMM3A_READOUT_CONTRACT_20261202.md](NA60_VMM3A_READOUT_CONTRACT_20261202.md) for the actual readout specification extracted from `SPSC-P-373.pdf` §2.4.6 and the August 2026 `New_chamber_design(1).pdf`. Proposal features: **64-channel VMM3a, continuous discriminator mode, 10-bit peak and 8-bit ToA digitization, 40MHz global timing, per-channel ~240ns dead time and 4-deep FIFO, ROC/MRU readout chain.** No final peaking time, noise, gain or threshold is established by those documents. The 2026 memo favors two-sided 1.7mm MuTr strips, with station-dependent multiplexing choices still under discussion.
 
+## 2026-12-02: real S0 outer-wire replay blocked by frozen LUT strip-phase window
+
+**User-run result, not a physical K2A rejection.** `bash "$P/run_v2b_target_s0.sh" prepare v1` verified both archived nonsealed sources, exact pinned exporter/mobility/LUT/replay hashes, and completed physical ion transport of the existing `muon_0599` birth records. The saved exporter source comprises **96,000 individual ion rows**, and the frozen Python `S0_raw` weighting replay stopped while processing row approximately 35,072/96,000. The frozen module raised `ValueError("query outside declared strip phase range")` from `WeightingLUT.upper`. This checks **|eta| ≤ 12 mm**, not the ion's radial or collecting-wire kernel support. The original 11-strip (±5) S0 replay window may exceed that limit when an ion path reaches larger transverse wire positions, even though the seven-wire K2A kernel was built entirely within the allowed spectral LUT domain.
+
+**Do not rerun `prepare v1` or delete its partial output.** The original `$R/k2a_v2b_S0_target_prep_v1/muon_0599/frozen_export` is the expensive and completed ion-path calculation; later S0 waveform replay failed before producing valid results. `muon_0664` was not yet prepared. No new-domain S0 comparison or VMM study was completed. Neither the previous 977/977 and 10k/10k K2A numerical acceptance nor the five original-domain S0 comparisons is changed.
+
+A read-only **phase boundary and cathode-landing audit** now examines exactly the saved ion paths without any weighting-potential queries. For both U and V it computes extrema of `eta_U = D_U - 1.7*(offset+shift_U) - 0.1*u` and `eta_V = D_V - 1.7*(offset+shift_V) + 0.1*u` over every drift path. It enumerates physical 11/9/7/5-strip windows, integer strip-origin translations, and whether each actual ion's landing electrode remains included. Shifting strip origin is equivalent only when **both the longitudinal strip coordinate and the absolute readout channel names** are translated by the same integer number of pitches; no shift is applied by the audit. A safe phase window alone does *not* guarantee coverage of the broader K2A output channel union. No clipping, dropping channels, interpolating outside the LUT, or unverified periodic wrapping is allowed.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_phase_audit.py' -v
+bash "$P/run_v2b_target_s0.sh" phase-audit v1
+cat "$R/k2a_v2b_S0_phase_audit_v1/muon_0599.md"
+~~~
+
+Only after reviewing that actual source-domain report should we choose between an exact recentered absolute strip window or a new, independently validated wider-phase weighting reference. If neither covers the full relevant U/V readout, **stop** rather than silently zero uncomputed channels. The prepared raw true-ion path is preserved for either approach.
+
+**Electronics deferred by user request:** first finalize the K2A model and physical new-domain S0 reference. Do not run the optional `shape` mode or implement VMM hit thresholds until the K2A physics gate is settled. [The VMM3a source requirements](NA60_VMM3A_READOUT_CONTRACT_20261202.md) remain documentation for later work.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
