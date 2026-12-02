@@ -14,7 +14,7 @@ This is the standing convention for **all new physics analysis plots** in this M
 - ROOT-based plots are **not automatically Landau-distribution evidence**; a fitted function must be physically justified and uncertainties/selection made explicit.
 - Store run configuration (physics version, software commit, input SHA, sample selection, cuts) with or adjacent to the histograms.
 
-An existing implementation is [pi_landau_atlas_root.C](pi_landau_atlas_root.C), launched safely with [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh). It reads **existing matched_events.csv**, performs ROOT histogramming and outputs: 01 Geant4 Edep; 02 Heed electrons; 03 Garfield ion charge; 04 U+V induced ion charge at 500 ns; 05 median-normalized 4-stage comparison; 06 Geant4 source/selection bias; 07 U/V plane comparison, each as PNG, plus histograms.root.
+An existing implementation is [pi_landau_atlas_root.C](pi_landau_atlas_root.C), launched safely with [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh). It reads **existing matched_events.csv**, performs ROOT histogramming and outputs: 01 Geant4 Edep; 02 Heed electrons; 03 Garfield ion charge; 04 U+V induced ion charge at 500 ns; 05 median-normalized 4-stage comparison; 06 Geant4 source/selection bias; 07 U/V plane comparison; 08 event-averaged ion gain and central Gaussian diagnostic; 09 ion-only 100–1000 ns U+V charge fraction. All nine as PNG, plus histograms.root.
 
 ## Safe WSL commands / directly open in Windows Explorer
 
@@ -26,20 +26,20 @@ git merge --ff-only origin/dev/primary-lut-2100v-20261129
 
 P=test/mwpc-stage-c/cathode-ion-reference/primary-lut
 R="$HOME/na6p/primary_lut_2100_runs"
-bash "$P/run_pi_landau_atlas_root.sh" check
-bash "$P/run_pi_landau_atlas_root.sh" run
+bash "$P/run_pi_landau_atlas_root.sh" check "$R/pi_landau_root_v2"
+bash "$P/run_pi_landau_atlas_root.sh" run "$R/pi_landau_root_v2"
 
 # Open the exact OUTPUT FOLDER, do not hunt for files:
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v1")"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v2")"
 
 # Open the key physics comparison PNG directly:
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v1/05_median_normalized_shapes.png")"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v2/05_median_normalized_shapes.png")"
 
 # Open methods/source directory directly:
 explorer.exe "$(wslpath -w "$P")"
 ~~~
 
-The ROOT macro has no runtime on the assistant's container and so must be verified on the actual ROOT-enabled WSL machine. The runner checks that required input files and a ROOT command exist, refuses output overwrite, and verifies that all seven PNGs plus the ROOT file were created.
+The ROOT macro has no runtime on the assistant's container and so must be verified on the actual ROOT-enabled WSL machine. The runner checks required inputs and ROOT, refuses output overwrite, and verifies nine PNGs plus the ROOT file.
 
 The preexisting Plotly HTML viewer and Python-generated HTML from earlier development are retained for provenance but are **not the recommended deliverables or the active workflow**. Do not repeat dashboard development until explicitly requested.
 
