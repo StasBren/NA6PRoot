@@ -59,6 +59,10 @@ Existing [pi_penning057_select_original2m_v1.py](../../pi_penning057_select_orig
 
 The existing [pi_2m_native_six_geometry_fold.py](../../pi_2m_native_six_geometry_fold.py) analyzes six Garfield drift/collection map geometries; it is not the newer 2100V Garfield avalanche + K2A induced-signal pipeline.
 
+## Matched 1000-crossing PI comparison
+
+The actual frozen 2100 V campaign uses the *same 1000 Geant4 selections* as [p3_wiretruth_1000_selection.csv](../../p3_wiretruth_1000_selection.csv), which already contains edep_eV. Do not reopen the 34 GB native exports for this PI study. The read-only event-identity matching script is [pi_landau_match.py](pi_landau_match.py), with procedure and caveats at [PI_LANDAU_MATCH_20261202.md](PI_LANDAU_MATCH_20261202.md).
+
 ## PI Landau-like sanity check: correct scope
 
 Compare (a) Geant4 E_dep per eligible muon gas crossing, (b) Heed primary electron counts, (c) Garfield avalanche-ion charge and (d) K2A **induced** strip charge at a specified integration time, on the **same crossing selection wherever event identities can be matched**. If the older archive identifiers cannot be joined exactly, describe the populations honestly and compare normalized distributions with compatible particle/path/angle cuts.
