@@ -99,6 +99,43 @@ First the existing S-ladder G method checks **full individual-ion Green transpor
 
 The current original local nine-wire analytic patch is physically distinct from an arbitrary full chamber; the seven-wire kernel is valid only after closure in its actual field/weighting geometry.
 
+## WSL shared-library preflight fix (2026-12-02)
+
+The user's v2b grid `plan v1` and all five synthetic tests **PASSED**. The plan requires 7 collecting wires, 23 radial nodes, 11,592 frozen Green ion starts, and approximately 2.30 GiB for the Green and compact harmonic arrays. It includes five pre-existing nonsealed S0 full-ion development sources. The attempted `build v1` **FAILED BEFORE ANY PHYSICS** while the executable loader reported `libHeed.so: cannot open shared object file`. Its versioned `k2a_v2b_green_kernel_v1` folder is therefore an incomplete failed attempt; **do not overwrite, delete or interpret it as a computed kernel**. The S0 comparison reports do not exist.
+
+The runner now sources the verified ROOT runtime when needed, accepts the matching Garfield++ runtime directory via `MWPC_GARFIELD_LIB_DIR` (or `GARFIELD_HOME` if it contains the correct library), and **checks every `ldd` shared-library dependency plus the executable's own usage identity before creating any outputs**. A new no-output `check` mode is available. Use the exact build-linked Garfield++ installation—not whichever `libHeed.so` happens to be found first.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+
+# Test the existing v1 PLAN without touching failed v1 output:
+bash "$P/run_v2b.sh" check v1
+
+# If check reports libHeed.so missing, locate the matching installation:
+find "$HOME/na6p" -name libHeed.so -print 2>/dev/null
+grep -E '^(Garfield_DIR|Garfield_LIBRARY_DIR):' "$HOME/na6p/build-spatial/CMakeCache.txt" || true
+
+# Replace with the ACTUAL directory containing the matching libHeed.so:
+# export MWPC_GARFIELD_LIB_DIR=/full/path/to/matching/garfield/lib
+# bash "$P/run_v2b.sh" check v1
+
+# Following PASS and review of memory/disk/physical radius plan, use a NEW tag:
+bash "$P/run_v2b.sh" plan v2
+bash "$P/run_v2b.sh" check v2
+bash "$P/run_v2b.sh" build v2
+
+# After a successful build:
+cat "$R/k2a_v2b_green_kernel_v2/S0_green_closure_report/waveform_comparison.md"
+cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
+~~~
+
+The runtime failure says nothing about K2A physics. Neither the seven-wire Green transport nor the original-grid numerical regression nor the S0 physics validation has been executed yet.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
