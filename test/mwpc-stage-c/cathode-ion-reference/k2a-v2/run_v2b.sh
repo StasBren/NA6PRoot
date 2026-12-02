@@ -28,6 +28,19 @@ done
 [[ -d "$EXTRACT" && -d "$F/moments" ]] || { echo "STOP missing previous moments" >&2;exit 2; }
 
 if [[ "$mode" == plan ]];then
+ [[ -d "$S0" ]] || { echo "STOP existing S0 development source missing: $S0" >&2;exit 2; }
+ nS0=0
+ for d in "$S0"/muon_*;do
+   [[ -f "$d/T1_export/complete.txt" && -f "$d/T1_export/ions.csv" &&
+      -f "$d/T1_export/vertices.f64" && -f "$d/cloud_moments.csv" &&
+      -f "$d/S0/replay/waveforms.csv" ]] || continue
+   nS0=$((nS0+1))
+ done
+ [[ "$nS0" -ge 1 ]] || {
+   echo "STOP no complete nonsealed S0 development case with ion exports and cloud moments" >&2
+   exit 2
+ }
+ echo "PASS frozen S0 prepared development cases: $nS0"
  [[ ! -e "$PL" ]] || { echo "STOP plan already exists: $PL" >&2;exit 2; }
  "$PY" "$HERE/v2b_grid_plan.py" --kernel "$OLD" --mip-events "$MICRO" \
   --extract "$EXTRACT" --fast-events "$F/events.csv" \
