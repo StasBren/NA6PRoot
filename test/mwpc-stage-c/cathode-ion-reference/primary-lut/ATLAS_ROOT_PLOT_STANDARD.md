@@ -9,12 +9,13 @@ This is the standing convention for **all new physics analysis plots** in this M
 - Clearly distinguish **numerical simulation** from actual detector data. Use **NA60+ Simulation** and a concise configuration subtitle, e.g. MWPC | +2100 V | Ar/CO2 (70:30) | B=0.
 - Use concise x-axis names with **units in square brackets**, e.g. Edep [keV], Q [fC], time [ns], and y-axis units that match normalization (Muons/bin, Probability density). Do not use undefined "charge" or "Landau" titles.
 - No ROOT statistics box, opaque legend frame, crowded annotations, nonessential decorations or illegible colors.
+- **Use arithmetic means and RMS for all new PI-facing plot summaries. Do not normalize by, annotate with, or headline medians.** For normalized shape comparisons, divide each event value by that observable's sample arithmetic mean; x = 1 denotes its mean. Older exploratory graphics with median labels remain historical and are not presentation figures.
 - One central physical message per plot, with explicit event selection, integration window, sample counts and model/source provenance in caption or adjacent notes.
 - Underlying unrounded data and complete histograms (including overflow tails) preserved in a **.root file**. Figures exported as **PNG only** (plus a ROOT histogram file for full numerical reproducibility). Do not create PDFs unless specifically requested. Do not hide upper-tail losses by plot-range cropping without an explicit note.
 - ROOT-based plots are **not automatically Landau-distribution evidence**; a fitted function must be physically justified and uncertainties/selection made explicit.
 - Store run configuration (physics version, software commit, input SHA, sample selection, cuts) with or adjacent to the histograms.
 
-An existing implementation is [pi_landau_atlas_root.C](pi_landau_atlas_root.C), launched safely with [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh). It reads **existing matched_events.csv**, performs ROOT histogramming and outputs: 01 Geant4 Edep; 02 Heed electrons; 03 Garfield ion charge; 04 U+V induced ion charge at 500 ns; 05 median-normalized 4-stage comparison; 06 Geant4 source/selection bias; 07 U/V plane comparison; 08 event-averaged ion gain and central Gaussian diagnostic; 09 ion-only 100–1000 ns U+V charge fraction. All nine as PNG, plus histograms.root.
+An existing implementation is [pi_landau_atlas_root.C](pi_landau_atlas_root.C), launched safely with [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh). It reads **existing matched_events.csv**, performs ROOT histogramming and outputs: 01 Geant4 Edep; 02 Heed electrons; 03 Garfield ion charge; 04 U+V induced ion charge at 500 ns; 05 **arithmetic-mean-normalized** 4-stage comparison; 06 Geant4 source/selection bias; 07 U/V plane comparison; 08 event-averaged ion gain and central Gaussian diagnostic; 09 ion-only 100–1000 ns U+V charge fraction. All nine as PNG, plus histograms.root.
 
 ## Safe WSL commands / directly open in Windows Explorer
 
@@ -26,14 +27,14 @@ git merge --ff-only origin/dev/primary-lut-2100v-20261129
 
 P=test/mwpc-stage-c/cathode-ion-reference/primary-lut
 R="$HOME/na6p/primary_lut_2100_runs"
-bash "$P/run_pi_landau_atlas_root.sh" check "$R/pi_landau_root_v2"
-bash "$P/run_pi_landau_atlas_root.sh" run "$R/pi_landau_root_v2"
+bash "$P/run_pi_landau_atlas_root.sh" check "$R/pi_landau_root_v3"
+bash "$P/run_pi_landau_atlas_root.sh" run "$R/pi_landau_root_v3"
 
 # Open the exact OUTPUT FOLDER, do not hunt for files:
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v2")"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v3")"
 
 # Open the key physics comparison PNG directly:
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v2/05_median_normalized_shapes.png")"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v3/05_mean_normalized_shapes.png")"
 
 # Open methods/source directory directly:
 explorer.exe "$(wslpath -w "$P")"
