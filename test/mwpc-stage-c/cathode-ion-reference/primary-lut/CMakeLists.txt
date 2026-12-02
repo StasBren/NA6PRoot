@@ -29,6 +29,14 @@ add_executable(k2a_strip_eval "${CIR}/k2a-inline/k2a_strip_eval.cc" "${CIR}/spat
 target_compile_features(k2a_strip_eval PRIVATE cxx_std_17)
 target_compile_options(k2a_strip_eval PRIVATE -O3)
 
+# Lightweight batch output to avoid reloading the kernel and writing full 7us
+# waveforms separately for every exploratory 10k-muon event. Physics still uses
+# the exact UNMODIFIED K2A evaluator and kernel_eval implementation.
+add_executable(k2a_batch_100ns k2a_batch_100ns.cc "${CIR}/spatial-ablation/engine/kernel_eval.cc")
+target_include_directories(k2a_batch_100ns PRIVATE "${CIR}/k2a-inline")
+target_compile_features(k2a_batch_100ns PRIVATE cxx_std_17)
+target_compile_options(k2a_batch_100ns PRIVATE -O3)
+
 if(NOT PRIMARY_LUT_NO_ROOT)
   find_package(Garfield REQUIRED)
   find_package(ROOT REQUIRED COMPONENTS Core RIO Tree)
