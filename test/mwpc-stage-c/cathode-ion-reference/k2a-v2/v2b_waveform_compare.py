@@ -49,11 +49,19 @@ def align_waveforms(reference, model):
             "S0/model strip CHANNEL sets differ: missing="+repr(missing)+
             " extra="+repr(extra)+
             " S0="+str(reference)+" model="+str(model))
-    if A.shape[0]!=B.shape[0]:
+    n_reference=int(A.shape[0])
+    n_model=int(B.shape[0])
+    # S0 is a longer frozen 10ns waveform (10,000 bins); the Green/K2A
+    # approximation was intentionally synthesized for only 7us (700 bins).
+    # Compare *the model's complete window* against the same S0 prefix.
+    # A reference shorter than the model is a genuine loss of validation
+    # coverage and must not be silently truncated or padded.
+    if n_reference<n_model:
         raise RuntimeError(
-            "S0/model sample COUNTS differ: "+
-            str(A.shape[0])+" vs "+str(B.shape[0])+
-            " S0="+str(reference)+" model="+str(model))
+            "S0 reference SHORTER than full model window: "+
+            str(n_reference)+" vs "+str(n_model)+" samples; "+
+            "S0="+str(reference)+" model="+str(model))
+    A=A[:n_model,:]
     if not np.allclose(A[:,0],B[:,0],atol=1e-10,rtol=0):
         td=np.abs(A[:,0]-B[:,0])
         k=int(np.argmax(td))
@@ -67,7 +75,14 @@ def align_waveforms(reference, model):
     return h0,A,B,{
         "S0_time_column":h0[0],
         "candidate_time_column":h1[0],
-        "time_grid_verified":"exact numeric within 1e-10 ns; no time adjustment",
+        "time_grid_verified":"model's entire window equals S0 prefix to 1e-10 ns; no shift/resampling",
+        "S0_total_time_bins":n_reference,
+        "candidate_total_time_bins":n_model,
+        "compared_time_bins":n_model,
+        "S0_tail_bins_excluded":n_reference-n_model,
+        "S0_tail_exclusion_reason":"S0 continues beyond the modeled integration window",
+        "comparison_first_bin_center_ns":float(A[0,0]),
+        "comparison_last_bin_center_ns":float(A[-1,0]),
         "S0_strip_order":src_channels,
         "candidate_original_strip_order":mod_channels,
         "candidate_columns_reordered":src_channels!=mod_channels
@@ -84,13 +99,16 @@ def analyze(s0,k2a):
             "Nonuniform 10ns sample interval")
     require(abs(ts[0]-dt/2)<1e-10,
             "S0 time stamps are not 10ns bin CENTERS; do not silently reinterpret integrals")
-    out={"time_bins":len(ts),"dt_ns":dt,"alignment":alignment,"planes":{}}
+    out={"time_bins":len(ts),"dt_ns":dt,
+         "comparison_window_ns":[0.0,float(len(ts)*dt)],
+         "alignment":alignment,"planes":{}}
     for plane in ("U","V"):
         columns=[i for i,key in enumerate(h0) if key.startswith(plane+"_")]
         require(bool(columns),"Missing "+plane+" strips")
         x=A[:,columns];y=B[:,columns]
         denom=float(np.linalg.norm(x))
         info={"full_waveform_relative_L2":float(np.linalg.norm(y-x)/max(denom,1e-300)),
+              "waveform_L2_scope":"full common modeled window, excluding S0 tail",
               "max_abs_current_difference_fC_per_ns":float(np.max(np.abs(y-x))),
               "charge":{}}
         for stop in (100,500):
@@ -139,13 +157,24 @@ def main():
     require(bool(rows),"No "+a.variant+" v2b development waveforms found")
     a.out.mkdir(parents=True)
     (a.out/"waveform_comparison.json").write_text(json.dumps(rows,indent=2,allow_nan=False)+"\n")
+    compared=sorted({r["time_bins"] for r in rows})
+    ref_lengths=sorted({r["alignment"]["S0_total_time_bins"] for r in rows})
+    require(len(compared)==1 and len(ref_lengths)==1,
+            "Different 7-wire/S0 sample lengths among development cases")
+    window_ns=rows[0]["comparison_window_ns"][1]
     text=["# Preliminary "+a.variant+" v2b versus independent S0 ion-only waveforms",
           "",
           "**This is a physics comparison, not a declared PASS.** The signed unshaped waveforms",
-          "use the same development muon's microscopic T1 ion births. Timing/threshold",
-          "after shaping and high-angle/multitrack response still need separate validation.",
+          "use the same development muon's microscopic T1 ion births.",
+          "Comparison window: **0–"+f"{window_ns:g}"+" ns**, "+
+          str(compared[0])+" bins at 10 ns; reference S0 contains "+
+          str(ref_lengths[0])+" bins. Only the first "+str(compared[0])+
+          " S0 bins are compared; the later S0 tail is **excluded**, not set to zero.",
+          "The full-waveform L2 column measures **only the common modeled window**.",
+          "No interpolation, time shifting, strip renaming or electronics shaping is performed.",
+          "Threshold timing and high-angle/multitrack response still need separate validation.",
           "",
-          "| Muon | Plane | full waveform L2 | ΔQ 100ns [fC] |",
+          "| Muon | Plane | waveform L2 (common window) | ΔQ 100ns [fC] |",
           "|---|---|---:|---:|"]
     for row in rows:
         for plane in ("U","V"):
