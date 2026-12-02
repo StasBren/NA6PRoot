@@ -330,6 +330,46 @@ Only after reviewing that actual source-domain report should we choose between a
 
 **Electronics deferred by user request:** first finalize the K2A model and physical new-domain S0 reference. Do not run the optional `shape` mode or implement VMM hit thresholds until the K2A physics gate is settled. [The VMM3a source requirements](NA60_VMM3A_READOUT_CONTRACT_20261202.md) remain documentation for later work.
 
+## 2026-12-02: exact phase-safe 96,000-ion S0 recovery — U shifted −2 strips
+
+**Actual user WSL audit**, not simulated validation:
+
+- Frozen original `muon_0599` contains **96,000 true individual-ion RKF paths**, already completed and saved under `$R/k2a_v2b_S0_target_prep_v1/muon_0599/frozen_export`. The original frozen S0 weighting replay failed after ~35,072 rows solely because its fixed U readout window passed outside the spectral LUT's **|eta|≤12mm** declared phase range.
+- The centered 11-strip U window requires **max |eta_U|=13.9060373mm**, with 56,323/96,000 individual ion paths affected, containing **57.705293%** of the frozen ion-birth charge by weight. Original V window requires **max |eta_V|=10.9421502mm**, all within range.
+- The exhaustive read-only source audit found **two complete 11-strip, phase-safe AND cathode-landing-complete windows**: physical strip origin shifts **(U=-2,V=0)** or **(U=-2,V=-1)**. The first choice preserves all 11 original V strips and retains **9/11 physical U strips** common to original K2A (U [-5,+3] relative to original strip base). It also measures S0-only U [-7,-6] and K2A-only U [+4,+5], which must NEVER be silently equated.
+- Thus the frozen LUT **can** compute a source-true S0 reference for the recentered U/V readout without enlarging the physical potential table, but it cannot validate the original full centered 11+11 channel set with this original LUT. This is **ROI-limited physical validation** unless excluded edges are subsequently shown negligible or independently modeled.
+
+[v2b_s0_recenter.py](v2b_s0_recenter.py) `plan` checks the real phase-safe window, original archived true-ion source and its SHA256, source moments and kernel D axes on every shared absolute strip before creating a new versioned plan. Its `reframe` implementation applies the physical gauge/strip-origin translation **in separate output files only**:
+
+`base_U' = base_U - 2`, `D_U' = D_U + 3.4 mm`; V unchanged. The exact physical weighting request `w = D_U' - 1.7 j` equals `D_U - 1.7 (j-2)`. It changes neither ion x/y/time nor weight, mobility, trajectories or weighting LUT. Frozen `p3_replay_full_spectral_muon.py` source is reused and hash-verified; no temporary approximation, clipping, periodic wrapping or output-channel renaming is permitted.
+
+For independent timing decomposition the new recovery runner [run_v2b_s0_recovery.sh](run_v2b_s0_recovery.sh) generates `S0_raw` (original true ion times) and `S0_cloud` (same ion paths, same translated readout, original per-(primary,wire) K2A mean time). It gates original cloud charge/geometry and rebased `D_U, base_U` with [v2b_target_moment_gate.py](v2b_target_moment_gate.py). K2A is evaluated on its **original** 11+11 absolute strip channels and compared on exact 9 U + 11 V common channels in [v2b_s0_roi_compare.py](v2b_s0_roi_compare.py), with explicit 100ns edge-charge fractions for source-only and candidate-only channels. Outputs are new and versioned. The old failed `prepare v1` files are **never overwritten**, and **no 96k RKF transport is repeated**.
+
+The proposed recovery code has NOT been run in the user's WSL. Start with synthetic tests and *read-only* plan/check:
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_s0_*.py' -v
+bash "$P/run_v2b_target_s0.sh" recenter-plan v1
+bash "$P/run_v2b_s0_recovery.sh" check v1
+cat "$R/k2a_v2b_S0_recenter_plan_v1/plan.md"
+~~~
+
+If all pass, **the expensive but physics-independent reference waveform replay** (using the original frozen 100us implementation, not a new approximating replay) is:
+
+~~~bash
+bash "$P/run_v2b_s0_recovery.sh" run v1
+cat "$R/k2a_v2b_S0_recenter_replay_v1/ROI_comparison/comparison.md"
+~~~
+
+The recovered S0 source-true waveforms are restricted to the *actual* audited physical strip set, and the comparison is clearly an ROI diagnostic, not full 11-strip detector validation. A failed run preserves that versioned output and should be investigated, not deleted. For the second event `muon_0664`, which has NOT yet been exported, independently verify its phase domain and strip frame before starting another full-ion replay. **Electronics remains deferred at the user's request.**
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
