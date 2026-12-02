@@ -129,7 +129,7 @@ int main(int argc,char** argv) {
    std::ofstream csv(out,std::ios::out|std::ios::trunc);
    if(!csv)throw std::runtime_error("cannot write output "+out);
    csv<<std::setprecision(17);
-   csv<<"event,reference_usable,original_status,decision,has_signal,validated_v1_signal,"
+   csv<<"event,reference_usable,reference_status,original_150ns_status,decision,has_signal,validated_v1_signal,"
          "PROPOSAL_ONLY_NOT_VALIDATED,n_clouds,n_omitted,Q_birth_fC,Q_missing_fC,"
          "fraction_missing,conservative_UV_integrated_charge_bound_fC,"
          "changed_shifts_if_recomputed,Q_U_ion_100ns_fC,Q_V_ion_100ns_fC,Q_UV_ion_100ns_fC\n";
@@ -139,11 +139,12 @@ int main(int argc,char** argv) {
    for(const auto& mu:events) {
      const auto input=K2AStrip::ReadMomentsCsv(extract+"/"+mu.id+".moments.csv");
      const auto v=v2.Evaluate(input);
-     if(v.original_status_names!=mu.status)
-       throw std::runtime_error(mu.id+": raw K2A status differs from original MIP summary ("+
-                                 v.original_status_names+" vs "+mu.status+")");
-     if((v.original_status & K2AStrip::kBlocking)==0 != mu.reference_usable)
-       throw std::runtime_error(mu.id+": raw K2A usable decision differs from MIP summary");
+     // The 150ns performance window may introduce informational
+     // T_AFTER_WINDOW flags absent from the original 7000ns reference.
+     // Compare BLOCKING/acceptance, not the entire status string.
+     const bool originalUsable=(v.original_status & K2AStrip::kBlocking)==0;
+     if(originalUsable!=mu.reference_usable)
+       throw std::runtime_error(mu.id+": raw K2A blocking decision differs from MIP summary");
      if(!mu.reference_usable)++originalBlocked;
      const std::string decision=K2AV2::DecisionName(v.decision);
      ++counts[decision];
@@ -161,7 +162,7 @@ int main(int argc,char** argv) {
      }
      if(v.changed_shifts_if_recomputed)++changed;
      csv<<mu.id<<','<<(mu.reference_usable?"true":"false")<<','
-        <<v.original_status_names<<','<<decision<<','
+        <<mu.status<<','<<v.original_status_names<<','<<decision<<','
         <<(v.has_signal?"true":"false")<<','
         <<(v.validated_v1_signal?"true":"false")<<','
         <<(v.proposal_only?"true":"false")<<','
