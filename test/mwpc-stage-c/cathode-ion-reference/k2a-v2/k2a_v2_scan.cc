@@ -5,6 +5,7 @@
 #include "K2AV2.hh"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <iomanip>
@@ -72,7 +73,9 @@ std::vector<Muon> readMips(const std::string& p) {
        !std::all_of(x.id.begin()+5,x.id.end(),[](char c){return c>='0'&&c<='9';}) ||
        !ids.insert(x.id).second)
       throw std::runtime_error("invalid/duplicate nonsealed event ID "+x.id);
-    const auto usable=r[cols.at("k2a_usable")];
+    auto usable=r[cols.at("k2a_usable")];
+    std::transform(usable.begin(),usable.end(),usable.begin(),
+                   [](unsigned char ch){return char(std::tolower(ch));});
     if(usable!="true"&&usable!="false")
       throw std::runtime_error("bad reference K2A usable status "+usable);
     x.reference_usable=(usable=="true");
