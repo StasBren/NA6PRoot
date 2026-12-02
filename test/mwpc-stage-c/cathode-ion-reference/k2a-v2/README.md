@@ -75,6 +75,10 @@ git merge --ff-only origin/dev/primary-lut-2100v-20261129
 P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
 R="$HOME/na6p/primary_lut_2100_runs"
 
+# Synthetic-only preflight regression (no transport or kernel builds):
+"$HOME/na6p/venvs/mwpc-viz-isolated/bin/python" -m unittest discover \
+  -s "$P/tests" -p 'test_v2b_*.py' -v
+
 # ONLY a read-only preflight; requires existing nonsealed S0 full-ion exports.
 bash "$P/run_v2b.sh" plan v1
 cat "$R/k2a_v2b_grid_plan_v1/grid_plan.md"
