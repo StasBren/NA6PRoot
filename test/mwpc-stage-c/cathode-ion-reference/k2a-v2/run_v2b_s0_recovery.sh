@@ -7,7 +7,9 @@
 # bash run_v2b_s0_recovery.sh run   v1 [source_recenter_plan_version]
 #
 # S0 and K2A have overlapping, not identical 11-strip physical windows.
-# The comparison is explicitly restricted to their REAL shared strip ROI.
+# The old K2A D grid also excludes some edge strips. Its unmodified Python
+# evaluator requires EQUAL strip counts on U/V, so construct only the largest
+# exact common D-supported contiguous ROI. This is NOT full detector readout.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SA="$(cd "$HERE/../spatial-ablation" && pwd)"
@@ -72,8 +74,17 @@ for path,key in ((source/"ions.csv","source_ions_sha256"),
                  (mom,"source_moments_sha256")):
     if sha(path)!=plan[key]:
         raise SystemExit("STOP source changed since exact frozen phase preflight: "+str(path))
-if plan["shift"]!={"U":-2,"V":0} or plan["shared_roi_counts"]!={"U":9,"V":11}:
+if plan["shift"]!={"U":-2,"V":0}:
     raise SystemExit("STOP physical strip mapping not exact audited -2/0 choice")
+counts=plan["shared_roi_counts"]
+if counts["U"]!=counts["V"] or not 7<=counts["U"]<=9:
+    raise SystemExit("STOP no valid same-width U/V ROI within frozen D support")
+selected=plan["K2A_evaluated_roi_labels"]
+if any(len(selected[side])!=counts[side] or
+       selected[side]!=plan["shared_roi_labels"][side]
+       for side in ("U","V")):
+    raise SystemExit("STOP planned strip identities incompatible with K2A evaluator")
+print("PASS identical physical-strip ROI selection:",counts,"(not full 11+11)")
 provenance=pathlib.Path.home()/"na6p/wt-validation/test_runs/mwpc_stage_c/s_ladder_2100/run_20261124_124740/provenance_prepare_0000.txt"
 d=dict(line.split("=",1) for line in provenance.read_text().splitlines() if "=" in line)
 for p,k in ((lut,"lut_sha256"),(replay,"replay_sha256")):
@@ -107,12 +118,15 @@ echo "REFRAME original RKF ion trajectories: translate ONLY physical strip origi
 "$V" - "$PLAN" "$OUT/K2A_physical_header_ONLY.csv" <<'PY'
 import json,pathlib,sys
 p=json.load(open(sys.argv[1]))
-d=p["K2A_original_11_strip_labels"]
+d=p["K2A_evaluated_roi_labels"]
+if not len(d["U"])==len(d["V"])>=7:
+    raise SystemExit("STOP K2A cannot write unequal plane strip dimensions")
 pathlib.Path(sys.argv[2]).write_text(
     "time_center_ns,"+",".join(d["U"]+d["V"])+"\n")
-print("PASS original 11/11 physical K2A strip header selection (no fake waveform)")
+print("PASS selected exact D-supported physical K2A strip ROI (header only)",
+      len(d["U"]),len(d["V"]))
 PY
-echo "K2A-v2b response: complete original 11/11 physical strips"
+echo "K2A-v2b response: selected exact D-supported equal-width U/V ROI; other channels are NOT computed"
 "$V" "$SA/s_kernel.py" apply "$NEW" "$MOM" \
    "$OUT/K2A_physical_header_ONLY.csv" "$OUT" \
    --model K2A --suffix "_baseline_$TAG" --window-ns 7000 --repeat 1 \
@@ -156,4 +170,4 @@ echo "COMPARE 7us ion-only waveforms and explicitly quantify unshared physical e
   --k2a "$OUT/K2Akern_baseline_$TAG" \
   --out "$OUT/ROI_comparison"
 cat "$OUT/ROI_comparison/comparison.md"
-echo "S0 vs K2A comparison is physical-ROI ONLY, not full 11-strip detector approval."
+echo "S0 vs K2A comparison is D-supported physical ROI ONLY, not full 11-strip detector approval; uncomputed K2A edges are UNKNOWN."
