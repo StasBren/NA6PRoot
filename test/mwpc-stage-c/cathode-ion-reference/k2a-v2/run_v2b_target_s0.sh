@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Two *real-archive* nonsealed 2100V wire-outlier S0 comparisons.
 #
-#   bash run_v2b_target_s0.sh plan    v1
-#   bash run_v2b_target_s0.sh prepare v1 [plan_tag]
+#   bash run_v2b_target_s0.sh plan        v1
+#   bash run_v2b_target_s0.sh phase-audit v1 [prepare_tag]  (READ ONLY on preserved prior exporter)
+#   bash run_v2b_target_s0.sh prepare     v1 [plan_tag]
 #   bash run_v2b_target_s0.sh analyze v1 [prepare_tag]
 #   bash run_v2b_target_s0.sh shape   v1 [analyze_tag]
 #
@@ -28,10 +29,10 @@ BASE="v1"
 if [[ "$#" -ge 1 ]];then MODE="$1";fi
 if [[ "$#" -ge 2 ]];then TAG="$2";fi
 if [[ "$#" -ge 3 ]];then BASE="$3";fi
-[[ "$#" -le 3 ]] || { echo "Usage: $0 plan|prepare|analyze|shape v1 [source_tag]" >&2;exit 2; }
+[[ "$#" -le 3 ]] || { echo "Usage: $0 plan|phase-audit|prepare|analyze|shape v1 [source_tag]" >&2;exit 2; }
 [[ "$TAG" =~ ^v[0-9]+$ && "$BASE" =~ ^v[0-9]+$ ]] || { echo "STOP bad version tag" >&2;exit 2; }
-[[ "$MODE" == plan || "$MODE" == prepare || "$MODE" == analyze || "$MODE" == shape ]] || {
- echo "Usage: $0 plan|prepare|analyze|shape v1 [source_tag]" >&2;exit 2;
+[[ "$MODE" == plan || "$MODE" == phase-audit || "$MODE" == prepare || "$MODE" == analyze || "$MODE" == shape ]] || {
+ echo "Usage: $0 plan|phase-audit|prepare|analyze|shape v1 [source_tag]" >&2;exit 2;
 }
 PLAN="$R/k2a_v2b_S0_target_plan_$BASE"
 PREP="$R/k2a_v2b_S0_target_prep_$BASE"
@@ -45,6 +46,47 @@ if [[ "$MODE" == plan ]];then
  "$V" "$SELF" plan --mip "$MIP" --extract "$EXTRACT" \
      --ids muon_0599,muon_0664 --out "$R/k2a_v2b_S0_target_plan_$TAG"
  echo "NEXT: bash $0 prepare $TAG"
+ exit 0
+fi
+
+# Audit the already-preserved frozen ion trajectories without any replay,
+# Garfield ion transport, or changes to archived T1 / S0 data. This is the
+# correct recovery from the finite |eta| <= 12 mm LUT error on muon_0599.
+if [[ "$MODE" == phase-audit ]]; then
+ [[ -f "$PREP/source_target_plan.json" ]] || {
+   echo "STOP prior incomplete S0 preparation not found: $PREP" >&2;exit 2;
+ }
+ "$V" "$SELF" check --plan "$PREP/source_target_plan.json"
+ if [[ -f "$HOME/t_ladder_deps.env" ]];then
+   source "$HOME/t_ladder_deps.env"
+ fi
+ [[ -n "${MWPC_SPECTRAL_LUT:-}" && -f "${MWPC_SPECTRAL_LUT:-}" ]] || {
+   echo "STOP missing exact frozen MWPC_SPECTRAL_LUT (source t_ladder_deps.env)" >&2;exit 2;
+ }
+ DST="$R/k2a_v2b_S0_phase_audit_$TAG"
+ [[ ! -e "$DST" ]] || {
+    echo "STOP refusing to overwrite phase audit: $DST" >&2;exit 2;
+ }
+ FOUND=0
+ for ID in muon_0599 muon_0664;do
+   SRC="$PREP/$ID/frozen_export"
+   if [[ -s "$SRC/complete.txt" && -s "$SRC/ions.csv" && -s "$SRC/vertices.f64" ]];then
+     FOUND=$((FOUND+1))
+   else
+     echo "NOTE: $ID not yet independently exported; no phase audit for this target"
+   fi
+ done
+ [[ "$FOUND" -gt 0 ]] || { echo "STOP no preserved real ion export was found" >&2;exit 2; }
+ mkdir "$DST"
+ for ID in muon_0599 muon_0664;do
+   SRC="$PREP/$ID/frozen_export"
+   if [[ -s "$SRC/complete.txt" && -s "$SRC/ions.csv" && -s "$SRC/vertices.f64" ]];then
+     "$V" "$HERE/v2b_s0_phase_audit.py" --export "$SRC" \
+         --lut "$MWPC_SPECTRAL_LUT" --out "$DST/$ID.json" --max-shift 4
+     cat "$DST/$ID.md"
+   fi
+ done
+ echo "PASS no-write-on-physics, phase audit complete; all previous failed replay/ion data preserved"
  exit 0
 fi
 
