@@ -332,6 +332,18 @@ A new **preliminary fast-model**, versioned and separate from the 929-muon micro
 
 Detailed run commands and gating rationale are at [FAST10K_2100V_PLAN.md](FAST10K_2100V_PLAN.md).
 
+## 14b. K2A-v2 implementation checkpoint (2 December 2026; validation pending)
+
+With LUT2 provisionally fixed and the 10,000-muon preliminary fast-model study complete (9,549 domain-accepted, 451 rejected), K2A development has moved into a NEW separate source component: [k2a-v2/README.md](../k2a-v2/README.md).
+
+**Research v2a:** the new C++ [K2AV2.hh](../k2a-v2/K2AV2.hh) wraps the frozen original K2AStrip evaluator, retaining its kernels and numerical integration. Existing accepted events are returned with identical waveform data. A disabled-by-default **experimental radius-omission proposal** can selectively omit out-of-grid-radius clouds if all blocking reasons are radius-only, missing positive-ion birth charge / Qtotal <= 1e-5, and a conditional ideal-weighting-potential U+V integrated-charge bound 2Qmissing <= 0.01 fC. Original full-cloud primary U/V integer strip shifts are maintained; any altered computed strip shift rejects the proposal. Unsupported wires and all other out-of-domain clouds always reject it. The proposal is specifically labelled NOT PHYSICS VALIDATED. Neither near-threshold waveform timing nor per-strip current error is bounded by the integrated-charge criterion.
+
+A standalone C++ regression test and nonsealed 977-event reference replay enforce bitwise original waveform identity on the v1-accepted sample, original blocking counts, and 100ns charge agreement with the archived 7us reference. **These new v2 tests have NOT YET been compiled/run in WSL at this checkpoint.** The complete independent original 38-event K2A short-window parity and 977-event frame/geometry gates remain passed.
+
+**Research v2b:** [wire_inventory.py](../k2a-v2/wire_inventory.py) provides a read-only collecting-wire occupancy census on the original 977 nonsealed microscopic and the completed 10,000 preliminary fast muons. Source-level capability already supports multiple cloud groups and an arbitrary kernel wire axis, so full-event generalization requires physically validated wider **S0/Green** kernels, not new particle-specific summation loops. The local nine-wire patch is not automatically equivalent to an infinite periodic chamber. Wires ±2, ±3 and an extended radius grid require fresh independent S0 tests, including angular KA closure, individual-strip U/V waveforms, charge sharing, timing/threshold, and inclined/multiple-anode events before production approval.
+
+The existing K2A-v1 accepted/blocked counts and exact 2100V LUT remain frozen; the new versions are deliberately separate and nonoverwriting.
+
 ## 15. Possible thesis-methods wording (requires results citations)
 
 > Charged-particle crossings of the chamber gas were obtained from the Geant4 detector simulation. Primary ionization was generated with TrackHeed, while the subsequent transport and multiplication of individual electrons were simulated with Garfield++ in an analytic multi-wire electric field. The simulation recorded both the exact number of positive-ion creation events and a reproducibly weighted subset of their positions and times. The ion births associated with each initial electron and collecting anode were compressed into charge, timing, position and angular moments. This representation provided a common interface between the microscopic avalanche simulation and a precomputed cathode-response model.
