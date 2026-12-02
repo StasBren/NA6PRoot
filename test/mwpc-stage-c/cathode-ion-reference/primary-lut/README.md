@@ -2,6 +2,8 @@
 
 
 
+**Current PI plotting convention:** arithmetic-mean scaling and mean/RMS annotations only; v3 ROOT plotting outputs are nine PNGs plus histograms.root, with the gain/fraction legends positioned away from the data.
+
 **Charge-fraction literature and per-muon gain follow-up:** [PI_100NS_FRACTION_AND_GAIN.md](PI_100NS_FRACTION_AND_GAIN.md), showing which 100 ns denominators are comparable and the new ROOT plots 08 and 09.
 
 **Presentation/analysis output standard:** use [ATLAS_ROOT_PLOT_STANDARD.md](ATLAS_ROOT_PLOT_STANDARD.md): C++/ROOT-based NA60+ style, PNG only, persisted ROOT histograms. For the PI Landau sanity check, run [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh) on the existing matched numeric CSV; the earlier HTML dashboard is not the active deliverable. The exact frozen 1000-source provenance is described in [PI_LANDAU_MATCH_20261202.md](PI_LANDAU_MATCH_20261202.md).
