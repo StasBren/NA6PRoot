@@ -480,6 +480,52 @@ cat "$R/k2a_v2b_S0_muon0664_raw_v1/ROI_comparison/comparison.md"
 
 These source changes are committed and have **not been executed locally in the user's WSL**; the observed audit data above are actual user WSL output. A failed versioned output is preserved. The seven-wire LUT and kernel, the original 3-wire source, and the 188161-ion transport remain immutable. **Electronics is deferred until K2A is finalized.**
 
+## 2026-12-02 night: nine-hour checkpointed original-ion S0 radius-outlier validation
+
+**Actual S0 result, user WSL, not inferred:** Frozen archived `muon_0664` with **188,161 individual RKF ion trajectories** and **78.117% of ion-birth charge on formerly unsupported collecting wires +2/+3** successfully completed an independent S0 **original ion-timing 100µs replay**. All original **11 U + 11 V** physical strips were verified against the frozen 2100V phase-LUT and seven-wire D axes; NO channels were dropped, clipped or extrapolated.
+
+On **all 11+11 real physical strips**, seven-wire K2A-v2b versus original-timing S0 gives U/V full waveform **0–7µs L2 = 0.004412091 / 0.004413916** (0.4412% each); **ΔQ100 = −0.84969 / −0.8491049 fC** (−0.1661945% / −0.1629136%); **ΔQ500 = −0.2234873 / −0.2033293 fC**. Largest per-strip 100ns error relative to the largest absolute S0 strip = **0.2251027% / 0.2149234%**; centroid difference = **+7.672912e−05 / +4.436956e−05 strip**, leading strips unchanged **U_102 / V_104**. Two microscopic individual-ion radii still lie outside the seven-wire Green grid, so full individual-ion Green interpolation closure cannot be claimed, although this does NOT impair the independently computed full-11×11 S0 versus cloud K2A diagnostic. The current first pass **includes** time-collapse plus harmonic/radial kernel errors; it does not partition them.
+
+Previous `muon_0599` validated on only 9+9 physical strips due phase and D-domain boundaries: relative waveform L2 0.55137%/0.54539%; ΔQ100 relative −0.14898%/−0.15485%, and unchanged leading strips. Combined, this is strong *two-event new-wire evidence* but is not an arbitrary radius-domain validation or full detector hit simulation.
+
+**New overnight workflow:** [v2b_overnight.py](v2b_overnight.py) operates on the **frozen 977 nonsealed 2100V micro muons**, independently selecting **exactly 46 original radius-only blocked events** from the original archival MIP manifest and cloud moments, stratifying maximum effective radius, omitted original-grid charge and source event size. It does not use artificial 10k fast-model ion births, sealed holdout, new Heed/avalanche, electron shaping or VMM3a electronics. It is a **9-hour, configurable 8–10h wall-clock cap**, not a guaranteed runtime or number of completed cases. Its ordered steps are (1) optional **existing `muon_0664` S0_cloud time-collapse control**, only if free disk ≥40GiB, preserving higher-priority radius experiments; (2) nonsealed source `SHA256SUMS`, independent frozen exact RKF transport for each selected radius event, immutable full-ion LUT phase/landing audit, source true-ion versus seven-wire Green-domain check, read-only all-cloud K2A D-axis absolute-strip plan, physical frame translation only if needed, raw original ion-timed 100µs S0 replay and 0–7µs K2A prediction on the exact same real physical strip ROI, and finally signed waveform/charge/centroid/leading-strip report. K2A excluded edges are UNKNOWN, never zero; raw S0 versus cloud K2A timing error is not artificially attributed to the spatial model.
+
+Each stage logs in **versioned per-event folders with `.ok.json` seals**. Completed stages are not overwritten; partial failed steps are retained; subprocess groups are terminated on wall-clock budget expiry; no new radius event starts with less than 30 minutes or less than 15GiB free disk. The job does NOT delete heavy original or processed files (disk space can limit how many events fit). Source hash mismatches abort. Do not run two copies concurrently. A plan and separate `status` mode permit read-only monitoring; `console.log` captures stdout.
+
+**Code committed but not yet run in user's WSL. Run all checks first:**
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+"$V" -m py_compile "$P/v2b_overnight.py" "$P/v2b_s0_raw_roi_compare.py"
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_overnight.py' -v
+
+"$V" "$P/v2b_overnight.py" plan --tag v1
+sed -n '1,36p' "$R/k2a_v2b_overnight_v1/plan.md"
+
+nohup "$V" "$P/v2b_overnight.py" run --tag v1 --hours 9   > "$R/k2a_v2b_overnight_v1/console.log" 2>&1 < /dev/null &
+echo "Overnight PID=$!"
+disown
+~~~
+
+Check while running, or in the morning:
+
+~~~bash
+"$V" "$P/v2b_overnight.py" status --tag v1
+tail -n 50 "$R/k2a_v2b_overnight_v1/console.log"
+cat "$R/k2a_v2b_overnight_v1/summary.md"
+~~~
+
+The summary exists after the run finishes or reaches its time/disk budget. Live status is in `status.json` and per-event `.log` files. Keep laptop **on AC power and prevent Windows from entering Sleep**; `nohup` alone does not keep WSL running when Windows sleeps.
+
+Warning: the optional 0664 control copies approximately 10.7GB of original trajectory data and is skipped when the free-space threshold is too low; radius validation remains priority. Each radius-only S0 may generate large outputs. The job does **not** delete completed events to force 9 hours of activity. The nine-hour cap is approximate at subprocess shutdown boundaries and includes source hashing. Avoid competing heavy jobs in the same WSL checkout. **Electronics explicitly deferred.**
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
