@@ -176,6 +176,10 @@ Sources: [primary LUT README](README.md), [PrimaryRecords.hh](PrimaryRecords.hh)
 
 ## 8. K2A domain coverage, validation sample separation and signal plots
 
+**Input-source distinction:** the 1000 Geant4 muons used for this microscopic 2100 V archive were selected from a separate earlier 30k-source frozen wire-truth dataset, according to p3_wiretruth_1000_selection.json. The 2M/channel Geant4 campaign is another larger population, not the exact parent campaign of these 1000 Garfield events. See [PI_LANDAU_MATCH_20261202.md](PI_LANDAU_MATCH_20261202.md) for the exact matching procedure; ROOT/ATLAS-style output is now preferred over the legacy HTML viewer.
+
+
+
 Do not merge these populations:
 
 - **192-event frozen K2A validation statistics:** the pre-existing S0-versus-K2A signal-stage result. Its criteria and numerical claims must be quoted from the actual frozen report and original slide; this notebook does not recompute them.
