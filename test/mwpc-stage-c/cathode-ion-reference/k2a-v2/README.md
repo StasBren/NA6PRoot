@@ -370,6 +370,34 @@ cat "$R/k2a_v2b_S0_recenter_replay_v1/ROI_comparison/comparison.md"
 
 The recovered S0 source-true waveforms are restricted to the *actual* audited physical strip set, and the comparison is clearly an ROI diagnostic, not full 11-strip detector validation. A failed run preserves that versioned output and should be investigated, not deleted. For the second event `muon_0664`, which has NOT yet been exported, independently verify its phase domain and strip frame before starting another full-ion replay. **Electronics remains deferred at the user's request.**
 
+## 2026-12-02: recenter-plan failure on K2A frozen D-grid V edge
+
+**Actual user WSL result:** all **six synthetic tests** of the previous 11/11 physical translation and ROI comparison passed. But `bash "$P/run_v2b_target_s0.sh" recenter-plan v1` correctly STOPPED before any real S0 replay: for several original source clouds (e.g. primary 188, 195, 199, collecting wire 1) the old centered V physical strip **193** requires a longitudinal K2A interpolation grid corner **−1/−2/−3**, outside the 121-node frozen K2A D grid. The U shared nine strips were in range. Consequently `bash "$P/run_v2b_s0_recovery.sh" check v1` also STOPPED because **no plan was written**. This is not a failure of 977/977 or 10k/10k numerical K2A event coverage, or of the spectral 11-strip S0 weighting phase.
+
+**Fix committed; not yet tested in user's WSL.** The read-only [v2b_s0_recenter.py](v2b_s0_recenter.py) planner now scans **all original source clouds** and checks both actual K2A radial/D interpolation corners for each physical strip at the exact 121-node kernel D grid; it does NOT extrapolate. It chooses the **largest same-width contiguous U and V physical strip ROI, at least seven strips/plane**, within both the phase-audited S0 window and the frozen K2A D axis. The unchanged `s_kernel.py apply` requires equal U/V widths, so a 9+9 candidate is expected from the prior 9 U plus the V edge failure, but **the exact chosen ROI is to be verified from the actual new plan output**. The script retains the full original S0 11+11 channels; only the K2A prediction is computed on the selected shared physical strips. The new [v2b_s0_roi_compare.py](v2b_s0_roi_compare.py) quantifies actual **excluded S0** charge fractions on 100/500/7000ns, lists all unevaluated K2A edge strips with their charge **unknown, never zero**, and restricts L2 and ΔQ to actual shared absolute physical channels. Synthetic tests [test_v2b_s0_recenter.py](tests/test_v2b_s0_recenter.py) and [test_v2b_s0_roi.py](tests/test_v2b_s0_roi.py) now cover an artificial V D-grid error, selecting 9+9 while rejecting source changes and physical strip misidentification.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+# Synthetic regression only, without any physical run:
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_s0_*.py' -v
+
+# Previous v1 plan FAILED before creating a directory; rerun same v1
+# identifier. This tests each original cloud's D interpolation corners.
+bash "$P/run_v2b_target_s0.sh" recenter-plan v1
+
+# This is still a NO-WRITE preflight. It must see equal-width U/V ROI.
+bash "$P/run_v2b_s0_recovery.sh" check v1
+cat "$R/k2a_v2b_S0_recenter_plan_v1/plan.md"
+~~~
+
+**Only after the read-only plan and check PASS**, `bash "$P/run_v2b_s0_recovery.sh" run v1` will reuse the existing **96,000 physical ion trajectories** for the frozen S0 replays (100us with real and cloud-collapsed birth timing) and the 7us K2A prediction. No ion transport, Heed avalanches or original LUT are rerun. Keep `muon_0664` on hold until the first independent target is assessed. Electronics remains deferred.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
