@@ -12,6 +12,8 @@ This is **not** the number of ions collected, not the anode signal, not the full
 
 Existing MIP-chain sample (929 K2A-usable muons) reported about **21.2% at 100 ns**, **28.4% at 200 ns**, **36.8% at 500 ns**, and **42.7% at 1000 ns** (U+V ion-only, event-wise mean). The matched analysis independently confirms that 103.666 fC / 281.633 fC = 36.81% at 500 ns (ratio of ensemble means). The new ROOT timeline calculates the event-wise mean, median and 16-84% band at 100, 200, 500 and 1000 ns.
 
+**Alternative denominator to clarify with the PI:** the earlier 7 µs K2A window gave about 58.5% of avalanche charge on U+V (ion only). Therefore the 100 ns ion signal (21.2% of avalanche charge) is **about 36% of the U+V ion signal already accumulated by 7 µs**. This is NOT 36% of the eventual full cathode signal: the 7 µs window is itself truncated. It demonstrates why a remembered '30–40%' can describe a different normalization without implying the model is wrong.
+
 ## Published comparison (do not force agreement)
 
 **Gaseous Detectors** (Particle Physics Reference Library, 2020), §4.2.4, https://link.springer.com/chapter/10.1007/978-3-030-35318-6_4, describes a different **cylindrical proportional counter** with 10 µm anode radius, 2.5 mm effective cathode radius, and Ar/CH4 (90:10). Its worked estimate yields about 25% ion-induced charge in 20 ns and around 30% **effective fast-shaped signal including electron contribution** in 20 ns. This is *not* a prediction of 30% on both segmented MWPC cathode planes in 100 ns, in Ar/CO2, with 3 mm wire pitch and ±3 mm cathode gaps.
