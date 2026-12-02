@@ -54,16 +54,16 @@ def analyze(s0,k2a):
                 return float(np.sum(w*indices)/w.sum()) if w.sum()>0 else None
             c0=centroid(q0);c1=centroid(q1)
             info["charge"][str(stop)]={
-                "S0_sum_fC":s0_,"K2A_sum_fC":s1_,
+                "S0_sum_fC":s0_,"candidate_sum_fC":s1_,
                 "difference_sum_fC":s1_-s0_,
                 "relative_difference_sum":(s1_-s0_)/s0_ if abs(s0_)>1e-10 else None,
                 "max_per_strip_difference_fC":float(np.max(np.abs(q1-q0))),
                 "max_per_strip_difference_over_S0_largest_strip":
                         float(np.max(np.abs(q1-q0))/absmax) if absmax>0 else None,
                 "leading_strip_abs_S0":h0[columns[int(np.argmax(np.abs(q0)))]],
-                "leading_strip_abs_K2A":h0[columns[int(np.argmax(np.abs(q1)))]],
+                "leading_strip_abs_candidate":h0[columns[int(np.argmax(np.abs(q1)))]],
                 "absolute_charge_centroid_S0":c0,
-                "absolute_charge_centroid_K2A":c1,
+                "absolute_charge_centroid_candidate":c1,
                 "centroid_difference_strips":c1-c0 if c0 is not None and c1 is not None else None
             }
         out["planes"][plane]=info
@@ -74,20 +74,21 @@ def main():
     p.add_argument("--s0-run",type=Path,required=True)
     p.add_argument("--prediction",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--variant",choices=("G","K2Akern"),default="K2Akern")
     a=p.parse_args()
     require(not a.out.exists(),"Output exists; no overwrite")
     rows=[]
-    for d in sorted(a.prediction.glob("muon_*/K2Akern_v2b_*/replay/waveforms.csv")):
+    for d in sorted(a.prediction.glob("muon_*/"+a.variant+"_v2b_*/replay/waveforms.csv")):
         model=d.parents[1]
         name=d.parents[2].name
         ref=a.s0_run/name/"S0"
         require((ref/"replay/waveforms.csv").is_file(),"Missing source S0 replay for "+name)
         res=analyze(ref,model)
         rows.append({"event":name,"source_S0":str(ref),"model":str(model),**res})
-    require(bool(rows),"No K2A-v2b predicted S0 development waveforms found")
+    require(bool(rows),"No "+a.variant+" v2b development waveforms found")
     a.out.mkdir(parents=True)
     (a.out/"waveform_comparison.json").write_text(json.dumps(rows,indent=2,allow_nan=False)+"\n")
-    text=["# Preliminary K2A-v2b vs independent S0 ion-only waveforms",
+    text=["# Preliminary "+a.variant+" v2b versus independent S0 ion-only waveforms",
           "",
           "**This is a physics comparison, not a declared PASS.** The signed unshaped waveforms",
           "use the same development muon's microscopic T1 ion births. Timing/threshold",
@@ -104,7 +105,7 @@ def main():
                  "observable-specific tolerances (waveforms, leading strip, shaped peak,",
                  "timing, threshold flips) are independently fixed and passed.**"])
     (a.out/"waveform_comparison.md").write_text("\n".join(text)+"\n")
-    print("PASS generated descriptive S0 comparison for",len(rows),"muons, NOT validated physics")
+    print("PASS generated descriptive "+a.variant+" versus S0 comparison for",len(rows),"muons; physics approval still pending")
     print("REPORT",a.out/"waveform_comparison.md")
 
 if __name__=="__main__":
