@@ -1,6 +1,6 @@
 # NA60+ K2A-v2: versioned response development
 
-**Checkpoint 2026-12-02. K2A-v2a C++ tests and 977-event replay PASSED on WSL; 46 experimental radius proposals remain NOT PHYSICS VALIDATED. K2A-v2b wider-wire Green/K2A source workflow is committed but has NOT yet been built or compared against S0.** No frozen K2A, S-ladder kernel, Garfield archive, LUT2 or sealed event is modified.
+**Checkpoint 2026-12-02. K2A-v2a C++ tests and 977-event replay PASSED on WSL; 46 experimental radius proposals remain NOT PHYSICS VALIDATED. Seven-wire K2A-v2b Green and harmonic kernels are now built; old-grid kernel overlap passed at 8.35657e-08 maximum relative difference. Five development S0/Green/K2A waveforms were produced; the final report comparator needs its first rerun with corrected time-column label handling. S0 physics agreement is NOT YET ESTABLISHED.** No frozen K2A, S-ladder kernel, Garfield archive, LUT2 or sealed event is modified.
 
 ## Two different problems
 
@@ -166,6 +166,31 @@ cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
 ~~~
 
 If `pip` is missing or SciPy requires an incompatible NumPy version, inspect the venv first; do not use `sudo pip` or mix system Python paths. If resume stops, inspect the new stage log; subsequent partial Green/kernel outputs are retained for investigation rather than overwritten. A successful `resume` is still **only a kernel generation and S0 diagnostic checkpoint**, not production approval.
+
+## Completed seven-wire build; report-only comparison recovery
+
+The user's WSL execution of `bash "$P/run_v2b.sh" resume v2` successfully used the previously sealed Green paths (11,592 starts, 14,579,239 vertices), built the complete seven-wire Green weighting table and K0/Kc/Ks/KA harmonic kernel, and PASSED the **original wire/radius grid overlap regression** at maximum peak-normalized difference `8.356572264419662e-08` on the original three wires and 14 radii. Five development muons (`muon_0000`, `muon_0444`, `muon_0711`, `muon_0858`, `muon_0873`) generated both ion-by-ion Green and compact K2A candidate waveforms using the same frozen S0 reference.
+
+The final, **read-only S0 comparison script** originally failed with `S0 and K2A waveform channels/time grid differ`. Code inspection revealed an overly strict combined test requiring the *first CSV column's label* to match, although the physics writer explicitly outputs `time_center_ns` and the frozen S0 may name the time coordinate differently. The revised [v2b_waveform_compare.py](v2b_waveform_compare.py) verifies the exact physical U/V strip channel set, correctly reorders equivalent strip channels, and requires equal numeric time arrays within 1e-10 ns, **without shifting/resampling time points**. It explicitly rejects genuine timing offsets, missing channels, mismatched lengths, or inconsistent bin centers. Added synthetic tests for header/column-order differences and real mismatches.
+
+Do not regenerate the 11,592 trajectories, Green table, kernel or five waveform predictions. After fetching the new commit, use the new guarded **report-only mode**:
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_*.py' -v
+bash "$P/run_v2b.sh" report v2
+
+cat "$R/k2a_v2b_green_kernel_v2/S0_green_closure_report/waveform_comparison.md"
+cat "$R/k2a_v2b_green_kernel_v2/S0_k2a_waveform_report/waveform_comparison.md"
+~~~
+
+A successful report is **descriptive**, not a physics acceptance certificate; full-waveform Green-versus-S0 closure and K2A-versus-S0 discrepancy limits must be assessed. If the failure was not solely a header naming difference, the corrected comparator now identifies which physical grid or channel constraint failed and reports the actual timestamps and dimensions without modifying any waveform.
 
 ## Mandatory physics work after the v2a replay
 
