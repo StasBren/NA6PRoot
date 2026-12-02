@@ -210,7 +210,7 @@ def report(a):
                       "S0_cloud_time_vs_original_S0_raw":raw_vs_cloud})
     a.out.mkdir(parents=True)
     (a.out/"results.json").write_text(json.dumps({"scope":
-        "T1 true-ion S0 reference versus seven-wire G and K2A; ion-only 0–7000ns; no final VMM transfer",
+        "Independent real archived S0 with per-cloud aligned ion timing versus seven-wire G/K2A; ion-only 0–7000ns; no final VMM transfer",
         "cases":cases},indent=2,allow_nan=False)+"\n")
     md=["# K2A-v2b independent S0 reference on newly supported collecting wires",
         "","**Two previously blocked nonsealed 2100 V microscopic muons.**",
@@ -238,13 +238,14 @@ def report(a):
                       f"{u['charge']['100']['difference_sum_fC']:+.7g} | "+
                       f"{v['charge']['100']['difference_sum_fC']:+.7g} | "+
                       pct(u)+" | "+pct(v)+" |")
-    md+=["","## Temporal ablation: raw microscopic time vs cloud-aligned time",
-            "","This is a physics approximation distinct from spatial K2A."]+
-        ["- "+x["muon"]+": raw S0 versus cloud-time S0 L2 U="+
-         f"{x['S0_cloud_time_vs_original_S0_raw']['planes']['U']['full_waveform_relative_L2']:.5g}"+
-         ", V="+
-         f"{x['S0_cloud_time_vs_original_S0_raw']['planes']['V']['full_waveform_relative_L2']:.5g}"
-         for x in cases]+["","## Physical-domain provenance"]
+    md.extend(["","## Temporal ablation: raw microscopic time vs cloud-aligned time",
+               "","This is a physics approximation distinct from spatial K2A."])
+    for case in cases:
+        t=case["S0_cloud_time_vs_original_S0_raw"]["planes"]
+        md.append("- "+case["muon"]+": raw S0 versus cloud-time S0 L2 U="+
+                  f"{t['U']['full_waveform_relative_L2']:.5g}"+", V="+
+                  f"{t['V']['full_waveform_relative_L2']:.5g}")
+    md+=["","## Physical-domain provenance"]
     for x in cases:
         d=x["full_ion_domain"]
         md+=["",
@@ -281,6 +282,8 @@ def main():
     a.add_argument("--extract",type=Path,required=True)
     a.add_argument("--ids",default="muon_0599,muon_0664")
     a.add_argument("--out",type=Path,required=True)
+    check=sp.add_parser("check")
+    check.add_argument("--plan",type=Path,required=True)
     b=sp.add_parser("audit")
     b.add_argument("--export",type=Path,required=True)
     b.add_argument("--old",type=Path,required=True)
@@ -294,6 +297,10 @@ def main():
     c.add_argument("--out",type=Path,required=True)
     cfg=p.parse_args()
     if cfg.mode=="plan":plan(cfg)
+    elif cfg.mode=="check":
+        data=verify_plan_source(cfg.plan)
+        print("PASS all two nonsealed archived ROOT files, source moments, selection and sealed-list hashes")
+        print("Targets",",".join(x["id"] for x in data["samples"]))
     elif cfg.mode=="audit":audit(cfg)
     else:report(cfg)
 
