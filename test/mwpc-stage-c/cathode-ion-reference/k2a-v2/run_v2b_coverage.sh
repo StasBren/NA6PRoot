@@ -50,7 +50,7 @@ if [[ "$STAGE" == s0 ]];then
   exit 0
 fi
 
-DEST="$R/k2a_v2b_$STAGE_$TAG"
+DEST="$(printf '%s/k2a_v2b_%s_%s' "$R" "$STAGE" "$TAG")"
 [[ ! -e "$DEST" ]] || { echo "STOP output already exists: $DEST" >&2; exit 2; }
 mkdir "$DEST"
 if [[ "$STAGE" == micro ]];then
