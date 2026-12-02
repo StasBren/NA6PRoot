@@ -214,7 +214,6 @@ void Header(const std::string& line) {
 }
 void Save(TCanvas& c,const std::string& dir,const std::string& stem) {
   c.RedrawAxis();
-  c.SaveAs((dir+"/"+stem+".pdf").c_str());
   c.SaveAs((dir+"/"+stem+".png").c_str());
 }
 void SetHist(TH1D& h,int color,const std::string& xtitle,const std::string& ytitle) {
