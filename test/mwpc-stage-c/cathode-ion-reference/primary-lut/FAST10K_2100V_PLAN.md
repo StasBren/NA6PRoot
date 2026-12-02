@@ -143,6 +143,10 @@ The existing frozen evaluator ALREADY superposes multiple ion clouds and shiftin
 
 ## Primary LUT improvement: training data first
 
+**Legacy LUT2 schema note (2026-12-02):** the validated augmented LUT at `/home/stanm/na6p/primary_lut_2100_runs/lut_20261130T190842Z` has 224,989 records, including 185,825 additional single-primary records, but its pre-v2.2 `lut.npz` does **not** store `rec_extra`. The original [primary_lut.py](primary_lut.py) already has a guarded fallback using the event-ID sort order. [lut_subsample_audit.py](lut_subsample_audit.py) now uses that same provenance-checked inference, reports how record sources were identified and retains unknown status rather than inventing a per-source split. It never edits the LUT. Synthetic tests: `tests/test_lut_subsample_audit.py`. Initial audit failed before output creation due to that schema mismatch; no LUT physics error was established.
+
+
+
 Current paired-development differences include same-cluster delay RMS (true about 3.245 ns; LUT2 cell about 3.772 ns), too-broad r_eff tail, charge-weighted event asymmetry bias and about 12% fewer retained primary electrons with the approximate Heed generator.
 
 The new diagnostic performs repeated **complete-record** draws of 100/250/500/1000 per cell from the existing LUT2. It measures numerical sampling precision, not microscopic predictive accuracy.
