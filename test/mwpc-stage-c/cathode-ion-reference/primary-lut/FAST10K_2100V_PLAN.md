@@ -22,6 +22,7 @@ It is a **PRELIMINARY FAST-MODEL extrapolation**, not 10,000 real Garfield++ mic
 | fast10k_prepare.py | Validates 10k selected-Geant4 manifest SHA, reconstructs station anode phase/readout frame, draws primary ionization+LUT, writes new per-event moments and job CSV |
 | k2a_batch_100ns.cc | Loads the exact existing K2A kernel once; uses unchanged K2AStripEvaluator, 10 ns samples with 150 ns integration window; sums only [0,100] ns ion charge in U/V; no 7us waveform file per muon |
 | k2a_batch_gate.py | MANDATORY parity versus the original 7us K2A at the first 100 ns: 30 nonsealed usable and 8 blocked events; verifies acceptance and Q_U/Q_V to specified tolerances |
+| fast10k_frame_gate.py | MANDATORY 2100V station phase, anode patch shift, U/V base-strip and entry/exit geometry parity against all existing nonsealed microscopic event/frame metadata |
 | fast10k_report.py | Verifies event/primary/cloud/ion-charge census across preparation and K2A, reports accepted/blocked and mean/RMS; explicitly marks prediction preliminary |
 | pi_fast10k_root.C | Two-curve ATLAS-style mean-normalized Geant4 versus fast K2A U+V(100ns); PNG + ROOT file |
 | k2a_domain_audit.py | Nonsealed 977-event read-only wire/radius domain and blocked-cloud charge audit; no clipping, no event recovery |
@@ -51,6 +52,10 @@ PY
 )"
 
 # No ROOT, Garfield, Heed or physics simulation is run here.
+"$V" "$P/fast10k_frame_gate.py" --mip-events "$MIP" --extract "$EXTRACT" \
+  --out "$R/fast10k_frame_gate_v1"
+explorer.exe "$(wslpath -w "$R/fast10k_frame_gate_v1/frame_gate.json")"
+
 python3 "$P/k2a_domain_audit.py" --mip-events "$MIP" --extract "$EXTRACT" \
   --kernel-dir "$KERNEL" --out "$R/k2a_domain_audit_v1"
 explorer.exe "$(wslpath -w "$R/k2a_domain_audit_v1/audit.md")"
@@ -64,7 +69,7 @@ python3 "$P/k2a_batch_gate.py" --mip-events "$MIP" --extract "$EXTRACT" \
 explorer.exe "$(wslpath -w "$R/k2a_batch_gate_v1/gate.json")"
 ~~~
 
-**Any C++ compile, parity, or kernel identity failure stops the 10k execution.** Do not bypass it or change frozen inputs.
+**The archived-geometry frame gate and the batch-vs-7us K2A charge gate must BOTH pass before generating the pilot or 10k sample.** **Any C++ compile, parity, or kernel identity failure stops the 10k execution.** Do not bypass it or change frozen inputs.
 
 ## Reuse original 10k source and augmented LUT2
 
@@ -157,6 +162,7 @@ Then review the **existing train-only tune-k and kNN reports**. Spatial conditio
 |---|---|
 | Original matched 929 Geant4→Heed→Garfield(2100V)→K2A | already reproduced in ROOT |
 | 10k native Geant4 selected input | existing verified campaign selection |
+| 2100V fast geometry parity vs frozen real 977 frames | **pending** |
 | K2A short-window parity against 7us | **pending** |
 | 100 fast-muon pilot + domain rate | **pending** |
 | 10k fast chain + ATLAS PNG | **pending**, clearly preliminary |
