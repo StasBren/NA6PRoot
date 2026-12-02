@@ -83,8 +83,10 @@ run)
   echo "PRELIMINARY fast model: Geant4 original 10k → empirical Heed → 2100V cell LUT"
   "$V" "$P/fast10k_prepare.py" --source "$SRC" --lut "$LUT" \
        --out "$FULL" --events 10000 --draw cell
+  "$V" "$P/fast10k_repro_gate.py" --pilot "$PILOT" --full "$FULL" --stage prepared
   echo "K2A 100ns batch: same previously verified kernel/evaluator (one load)"
   "$BATCH" --kernel "$KERNEL" --manifest "$FULL/k2a_jobs.csv" --out "$FULL/batch.csv"
+  "$V" "$P/fast10k_repro_gate.py" --pilot "$PILOT" --full "$FULL" --stage batch
   "$V" "$P/fast10k_report.py" --prepared "$FULL" --batch "$FULL/batch.csv" --out "$REPORT"
   echo "PASS full preliminary 10k chain: $REPORT/report.md"
   echo "View: explorer.exe \"\$(wslpath -w '$REPORT')\""
