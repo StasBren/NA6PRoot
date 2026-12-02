@@ -140,6 +140,16 @@ def main():
     ranks=sorted(range(len(rows)),key=lambda i:
         hashlib.sha256((str(a.seed)+"|"+ids[i]).encode()).hexdigest())
     chosen=ranks[:a.events]
+    # Preflight every selected crossing against the validated geometry before
+    # creating any output files. A malformed rare crossing must not leave a
+    # half-generated 10k production that cannot be safely rerun.
+    for index in chosen:
+        try:
+            geometry(rows[index])
+        except Exception as exc:
+            raise RuntimeError("Geant4 input/geometry preflight failed for "
+                               + ids[index] + ": " + str(exc)) from exc
+    print("PASS complete Geant4 geometry preflight:",len(chosen),"crossings",flush=True)
     out=a.out.expanduser().resolve()
     out.mkdir(parents=True,exist_ok=False)
     (out/"moments").mkdir()
