@@ -74,8 +74,9 @@ if [[ "$MODE" == prepare ]];then
    export LD_LIBRARY_PATH="$LIB:$(printenv LD_LIBRARY_PATH || true)"
  fi
  for x in MWPC_EXPORT_BIN MWPC_ION_MOBILITY MWPC_SPECTRAL_LUT MWPC_NUMW_DIR;do
-   [[ -n "$(printenv "$x" || true)" ]] || { echo "STOP unset prior frozen dependency $x" >&2;exit 2; }
-   [[ -e "$(printenv "$x")" ]] || { echo "STOP missing frozen dependency $x" >&2;exit 2; }
+   value="${!x:-}"
+   [[ -n "$value" ]] || { echo "STOP unset prior frozen dependency $x" >&2;exit 2; }
+   [[ -e "$value" ]] || { echo "STOP missing frozen dependency $x" >&2;exit 2; }
  done
  [[ -f "$MWPC_NUMW_DIR/p3_replay_full_spectral_muon.py" ]] || {
    echo "STOP frozen replay module missing" >&2;exit 2;
