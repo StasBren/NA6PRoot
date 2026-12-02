@@ -1,6 +1,6 @@
 # NA60+ 2100 V: 10,000-muon fast study, K2A and primary LUT gates
 
-**Status 2026-12-02:** these new utilities are source-committed; WSL compilation, parity, source/physical checks are still pending. No new 2100 V microscopic Garfield 10k campaign has been performed. No sealed events or frozen K2A kernels/criteria are changed. Only ATLAS-style ROOT PNG and ROOT files, never PDFs.
+**Status 2026-12-02:** WSL geometry parity PASSED (977/977 archived nonsealed muons), K2A 100 ns batch compilation and numerical parity PASSED (30 usable plus 8 blocked, maximum absolute U/V charge difference 1.4210854715202004e-13 fC). The 100-muon pilot, full 10k source/physical validation and LUT density audit are still pending. No new 2100 V microscopic Garfield 10k campaign has been performed. No sealed events or frozen K2A kernels/criteria are changed. Only ATLAS-style ROOT PNG and ROOT files, never PDFs.
 
 ## Scope: do not mix 1800 V and 2100 V data
 
@@ -162,8 +162,8 @@ Then review the **existing train-only tune-k and kNN reports**. Spatial conditio
 |---|---|
 | Original matched 929 Geant4→Heed→Garfield(2100V)→K2A | already reproduced in ROOT |
 | 10k native Geant4 selected input | existing verified campaign selection |
-| 2100V fast geometry parity vs frozen real 977 frames | **pending** |
-| K2A short-window parity against 7us | **pending** |
+| 2100V fast geometry parity vs frozen real 977 frames | **PASS** (977/977) |
+| K2A short-window parity against 7us | **PASS** on 30 usable + 8 blocked nonsealed events; maximum U/V difference 1.42e-13 fC |
 | 100 fast-muon pilot + domain rate | **pending** |
 | 10k fast chain + ATLAS PNG | **pending**, clearly preliminary |
 | K2A-v2 extended interior response | **not yet implemented**: needs S0 validation |
