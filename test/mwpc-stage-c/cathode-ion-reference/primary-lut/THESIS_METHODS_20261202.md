@@ -313,6 +313,25 @@ Save a read-only snapshot or checksummed copy of:
 
 Do not save only plots: the statistical population, software version, units, selection and original numeric data are needed for reproducibility.
 
+## 14a. Follow-up implementation on 2026-12-02: 10k, batch K2A, and numerical diagnostics
+
+The original 2M-parent-per-channel Geant4 production includes a manifest-verified 10k-per-channel **eligible gas crossing** selection. The earlier 10k genuine Heed+Garfield++ run was **1800 V**, not 2100 V, and cannot be used as a reference for the present 2100 V ion-birth LUT or kernel.
+
+A new **preliminary fast-model**, versioned and separate from the 929-muon microscopic 2100 V truth, has been prepared in source code:
+
+- [fast10k_prepare.py](fast10k_prepare.py) transforms the frozen 10k Geant4 selection into Poisson+empirical Heed primaries and complete 2100 V LUT avalanche outcomes. It reconstructs the frozen wire-phase and U/V strip frame and writes moment CSVs plus event/crossing ID provenance. It refuses an unpassed LUT oracle.
+- [fast10k_frame_gate.py](fast10k_frame_gate.py) compares its geometry mapping with the original 2100 V nonsealed archived event+frame files, including collecting-anode patch shift and strip-base integer rounding.
+- [k2a_batch_100ns.cc](k2a_batch_100ns.cc) evaluates existing K2A with the same frozen kernel **loaded once** and a shortened 150 ns waveform, reporting the first 100 ns of U/V ion charge, strict numerical-domain flags and blocked charge. No new kernel or response physics is implemented by this acceleration.
+- [k2a_batch_gate.py](k2a_batch_gate.py) validates the new batch output against original 7 µs K2A outputs on a named nonsealed set, in U/V charge and accepted/blocked status, before any large-sample use.
+- [fast10k_report.py](fast10k_report.py) records numerical population selection, charge/primary/cloud census, mean/RMS and blocked reasons.
+- [pi_fast10k_root.C](pi_fast10k_root.C) creates the mean-scaled Geant4 versus fast-chain K2A ion-only U+V charge-at-100ns comparison in ROOT with a **preliminary prediction label**, PNG and ROOT histograms only.
+- [k2a_domain_audit.py](k2a_domain_audit.py) identifies actual wire/radial blocking clouds from unchanged nonsealed 2100 V moments; their charge and multiplicity are diagnosed without clipping or rescuing events.
+- [lut_subsample_audit.py](lut_subsample_audit.py) resamples existing LUT2 training *primary records*, not independent clouds, to quantify sampling precision at 100/250/500/1000 records per folded start cell. This does not validate microscopic predictive accuracy.
+
+**All newly added tools are awaiting execution/validation in the WSL research environment.** This documentation snapshot asserts implementation, **not** that the batch numerical parity or 10k predictions have passed. No sealed event, frozen source, kernel, validation criteria or prior physics results have been changed.
+
+Detailed run commands and gating rationale are at [FAST10K_2100V_PLAN.md](FAST10K_2100V_PLAN.md).
+
 ## 15. Possible thesis-methods wording (requires results citations)
 
 > Charged-particle crossings of the chamber gas were obtained from the Geant4 detector simulation. Primary ionization was generated with TrackHeed, while the subsequent transport and multiplication of individual electrons were simulated with Garfield++ in an analytic multi-wire electric field. The simulation recorded both the exact number of positive-ion creation events and a reproducibly weighted subset of their positions and times. The ion births associated with each initial electron and collecting anode were compressed into charge, timing, position and angular moments. This representation provided a common interface between the microscopic avalanche simulation and a precomputed cathode-response model.
