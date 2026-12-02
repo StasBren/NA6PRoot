@@ -1,6 +1,6 @@
 # PI 100 ns charge-fraction question and effective muon gain
 
-**Working note 2026-12-02.** Existing 2100 V microscopic Garfield / Heed and K2A results are evaluated read-only. No new detector simulation. The first seven NA60+ ROOT/ATLAS-style PNGs were successfully run and inspected; the added gain and 100 ns plots await execution on the WSL ROOT machine.
+**Working note 2026-12-02.** Existing 2100 V microscopic Garfield / Heed and K2A results are evaluated read-only. No new detector simulation. The first nine NA60+ ROOT/ATLAS-style PNGs were run and inspected. The v3 corrections to legends, mean-only normalization and mean/RMS annotations await a fresh ROOT execution.
 
 ## The 100 ns percentage needs an explicit definition
 
@@ -10,7 +10,7 @@ Let Qaval be the total microscopic avalanche positive-ion birth charge from Garf
 
 This is **not** the number of ions collected, not the anode signal, not the full eventual cathode-integrated charge, and not the shaped amplifier output. Adding the prompt-electron contribution changes the early integrated charge. The mean **of event-wise ratios** and **ratio of ensemble means** need not be identical.
 
-Existing MIP-chain sample (929 K2A-usable muons) reported about **21.2% at 100 ns**, **28.4% at 200 ns**, **36.8% at 500 ns**, and **42.7% at 1000 ns** (U+V ion-only, event-wise mean). The matched analysis independently confirms that 103.666 fC / 281.633 fC = 36.81% at 500 ns (ratio of ensemble means). The new ROOT timeline calculates the event-wise mean, median and 16-84% band at 100, 200, 500 and 1000 ns.
+Existing MIP-chain sample (929 K2A-usable muons) reported about **21.2% at 100 ns**, **28.4% at 200 ns**, **36.8% at 500 ns**, and **42.7% at 1000 ns** (U+V ion-only, event-wise mean). The matched analysis independently confirms that 103.666 fC / 281.633 fC = 36.81% at 500 ns (ratio of ensemble means). The new ROOT timeline calculates the event-wise arithmetic mean and RMS spread at 100, 200, 500 and 1000 ns.
 
 **Alternative denominator to clarify with the PI:** the earlier 7 µs K2A window gave about 58.5% of avalanche charge on U+V (ion only). Therefore the 100 ns ion signal (21.2% of avalanche charge) is **about 36% of the U+V ion signal already accumulated by 7 µs**. This is NOT 36% of the eventual full cathode signal: the 7 µs window is itself truncated. It demonstrates why a remembered '30–40%' can describe a different normalization without implying the model is wrong.
 
@@ -34,9 +34,9 @@ The precise name is **mean positive-ion production per retained Heed primary ele
 
 The review Gaseous Detectors, §4.2.3.4, states that summing many independent avalanche outcomes gives a Gaussian approximation when the number of primaries is sufficiently large. A sample with variable N_Heed, starting positions and avalanche regimes need not be exactly Gaussian even after division by N_Heed.
 
-ROOT plot **08_effective_ion_gain_per_muon.png** includes **all matched nonsealed events with N>0 (977 total possible)**, including K2A-blocked events because the microscopic gain exists upstream of K2A. The subset N_Heed >= 20 is also plotted, with a Gaussian fitted only to the central ±1.5σ region. The ROOT log reports the underlying mean, RMS, CV, skewness, excess kurtosis, and central Gaussian fit status. Do not claim agreement without inspecting the shape and tails.
+ROOT plot **08_effective_ion_gain_per_muon.png** includes **all matched nonsealed events with N>0 (977 total possible)**, including K2A-blocked events because the microscopic gain exists upstream of K2A. The subset N_Heed >= 20 is also plotted, with a Gaussian fitted only to the central ±1.5σ region. The ROOT log reports the underlying mean, RMS, CV, skewness, excess kurtosis, and central Gaussian fit status. In the earlier inspected v2 result: for 901 muons with at least 20 primaries, mean ion yield 35,948, RMS 5,750 ions per primary, CV 0.160, skewness +0.309, excess kurtosis +0.536; central-fit χ²/ndf ~0.69. The Gaussian is an approximate central description, not an exact full-tail law. Do not claim agreement without inspecting the shape and tails.
 
-ROOT plot **09_UV_ion_fraction_100_to_1000ns.png** plots the median and 16–84% band, plus mean event fractions, across the 929 K2A-usable muons at t = 100, 200, 500, 1000 ns. This is **ion-only**, prior to the real electronics.
+ROOT plot **09_UV_ion_fraction_100_to_1000ns.png** plots the mean event fraction and event RMS error bars, across the 929 K2A-usable muons at t = 100, 200, 500, 1000 ns. This is **ion-only**, prior to the real electronics.
 
 ## Run new version without overwriting historical ROOT outputs
 
@@ -48,15 +48,15 @@ git merge --ff-only origin/dev/primary-lut-2100v-20261129
 P=test/mwpc-stage-c/cathode-ion-reference/primary-lut
 R="$HOME/na6p/primary_lut_2100_runs"
 
-bash "$P/run_pi_landau_atlas_root.sh" check "$R/pi_landau_root_v2"
-bash "$P/run_pi_landau_atlas_root.sh" run "$R/pi_landau_root_v2"
+bash "$P/run_pi_landau_atlas_root.sh" check "$R/pi_landau_root_v3"
+bash "$P/run_pi_landau_atlas_root.sh" run "$R/pi_landau_root_v3"
 
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v2")"
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v2/08_effective_ion_gain_per_muon.png")"
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v2/09_UV_ion_fraction_100_to_1000ns.png")"
-tail -n 26 "$R/pi_landau_root_v2/root_plot.log"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v3")"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v3/08_effective_ion_gain_per_muon.png")"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v3/09_UV_ion_fraction_100_to_1000ns.png")"
+tail -n 26 "$R/pi_landau_root_v3/root_plot.log"
 ~~~
 
-New v2 produces nine PNGs, histograms.root, and root_plot.log; **no PDF**. It reads the previously generated pi_landau_numeric_v1/matched_events.csv (with exact Geant4 crossing IDs); it does not rerun Heed, Garfield, K2A or open sealed events. The existing pi_landau_root_v1 results remain unchanged.
+New v3 produces nine PNGs, histograms.root, and root_plot.log; **no PDF**. It reads the previously generated pi_landau_numeric_v1/matched_events.csv (with exact Geant4 crossing IDs); it does not rerun Heed, Garfield, K2A or open sealed events. The existing pi_landau_root_v1 results remain unchanged.
 
-After reviewing actual v2 diagnostics, prepare the request to the presentation-focused chat. Only then resume the K2A domain extension and primary-LUT correction.
+After reviewing the corrected v3 graphics, prepare the request to the presentation-focused chat. The nine plots represent finite-window K2A, not measured VMM outputs. Only then resume the K2A domain extension and primary-LUT correction.
