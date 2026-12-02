@@ -51,6 +51,10 @@ This only reads the first five crossing records and does not run Geant4, Heed, G
 
 ## Identity, provenance and previous selection
 
+**Do not conflate datasets:** the smaller 1000-crossing frozen wire-truth source [p3_wiretruth_1000_selection.json](../../p3_wiretruth_1000_selection.json) was selected from an earlier 30k-source ZIP, **not directly from this 2M/channel production**. The frozen Garfield++ 2100 V archive reuses those 1000 crossings. It is thus the correct source for a matched Geant4→Garfield→K2A plot, while the 2M/channel exports are the appropriate independent large-statistics Edep source. Label the difference explicitly in figures and thesis text.
+
+
+
 Use the **composite crossing identity** (source, chunk, local event, gas-hit index) and check track, station, detector and PDG. Local event and track IDs repeat across chunks. A K2A archive name like muon_0587 is **not** itself a unique native Geant4 identity; match the archived .event.json first.
 
 The manifest records the chunk's source hashes, exporter hash and crossing counts. There is no need to reread all large ROOT files to use the already checksum-validated exports.
