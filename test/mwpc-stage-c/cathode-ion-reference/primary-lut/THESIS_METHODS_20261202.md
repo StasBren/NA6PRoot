@@ -42,6 +42,8 @@ Sources: [2100 V campaign note](../SIGNAL40_2100V_CAMPAIGN_20261122.md), [archiv
 
 ## 3. Geant4 sampling and primary ionization
 
+**Latest PI energy-loss comparison procedure:** [PI_LANDAU_MATCH_20261202.md](PI_LANDAU_MATCH_20261202.md) documents the already-committed frozen 1000-crossing source CSV and exact Geant4-to-Garfield event matching, with no new ROOT scan or physics execution.
+
 **Dataset source-of-truth:** see [GEANT4_2M_DATASET_INDEX.md](GEANT4_2M_DATASET_INDEX.md) for exact WSL paths, previously verified 120 native exports, the already exported edep_eV column, and the existing deterministic selector. No ROOT schema rediscovery is necessary for the initial PI histogram.
 
 A large Geant4 production was described by the researcher as approximately **2×10^6 generated parents per channel** for the J/ψ, φ, and ω channels. The exact ROOT-file paths, event filters, number of *accepted gas crossings*, and generator weights must be recorded from the original campaign manifest: 6 million generated parents are **not** 6 million usable MWPC crossings.
