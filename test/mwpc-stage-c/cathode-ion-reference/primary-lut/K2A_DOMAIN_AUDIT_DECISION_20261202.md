@@ -1,6 +1,6 @@
 # K2A-v2 decision record: domain failures in 977 real 2100 V muons
 
-**Status 2026-12-02:** exact read-only K2A audit completed on WSL; 100 ns batch numerical parity pending. No sealed events touched. K2A frozen physics, kernels and acceptance criteria unchanged.
+**Status 2026-12-02:** exact read-only K2A audit completed on WSL; 100 ns batch numerical parity PASSED on 38 previously processed nonsealed events (30 usable, 8 blocked; maximum U/V 100 ns charge discrepancy 1.4210854715202004e-13 fC). No sealed events touched. K2A frozen physics, kernels and acceptance criteria unchanged.
 
 ## Reproducible frozen input paths
 
@@ -42,7 +42,7 @@ The two blocked high-angle/multiwire muons require additional validated wire ker
 
 ### Batch numerical parity runtime issue
 
-The new C++ program built successfully, but its first runtime parity gate failed. Source inspection found a likely Python CRLF CSV-header parser incompatibility, now corrected in k2a_batch_100ns.cc. The root cause must be confirmed against the ORIGINAL WSL runtime log at:
+The first C++ parity run failed because Python CSV CRLF line endings did not match the original C++ header parser; the original WSL log confirmed the header mismatch. The corrected program was compiled and passed K2A batch gate v2 (30 accepted and 8 blocked nonsealed muons). The original failure log is retained at:
 
 /home/stanm/na6p/primary_lut_2100_runs/k2a_batch_gate_v1/batch.log
 
