@@ -48,7 +48,7 @@ assert len(rows)==977 and len({r["event"] for r in rows})==977
 for x in rows:
     eid=x["event"]
     assert eid.startswith("muon_") and eid[5:].isdigit(),"Refusing non-muon event ID"
-    if x["k2a_usable"]=="true":
+    if x["k2a_usable"].lower()=="true":
         p=extract/(eid+".moments.csv")
         assert p.is_file()
         print(p)
