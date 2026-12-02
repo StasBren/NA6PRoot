@@ -19,21 +19,72 @@ def require(b,msg):
     if not b:raise RuntimeError(msg)
 
 def wave(path):
-    with path.open() as f: h=f.readline().strip().split(",")
+    with path.open() as f:
+        h=f.readline().strip().split(",")
     a=np.loadtxt(path,delimiter=",",skiprows=1,ndmin=2)
-    require(a.shape[1]==len(h) and a.shape[0]>=50,"Waveform header/data count mismatch: "+str(path))
+    require(a.shape[1]==len(h) and a.shape[0]>=50,
+            "Waveform header/data count mismatch: "+str(path))
     require(np.isfinite(a).all(),"Nonfinite waveform "+str(path))
+    require(len(h)==len(set(h)),"Duplicate waveform columns: "+str(path))
+    require(all(c.startswith(("U_","V_")) for c in h[1:]),
+            "Unrecognized strip channel in "+str(path)+": "+repr(h[1:]))
     return h,a
 
+
+def align_waveforms(reference, model):
+    """Match identical physical strips and numerical sample times.
+
+    S0 may use a different time-column label from the G/K2A writers.
+    The header label is NOT a detector channel. Never interpolate or shift
+    numeric times to disguise a mismatch.
+    """
+    h0,A=wave(reference)
+    h1,B=wave(model)
+    src_channels=h0[1:]
+    mod_channels=h1[1:]
+    if set(src_channels)!=set(mod_channels):
+        missing=sorted(set(src_channels)-set(mod_channels))
+        extra=sorted(set(mod_channels)-set(src_channels))
+        raise RuntimeError(
+            "S0/model strip CHANNEL sets differ: missing="+repr(missing)+
+            " extra="+repr(extra)+
+            " S0="+str(reference)+" model="+str(model))
+    if A.shape[0]!=B.shape[0]:
+        raise RuntimeError(
+            "S0/model sample COUNTS differ: "+
+            str(A.shape[0])+" vs "+str(B.shape[0])+
+            " S0="+str(reference)+" model="+str(model))
+    if not np.allclose(A[:,0],B[:,0],atol=1e-10,rtol=0):
+        td=np.abs(A[:,0]-B[:,0])
+        k=int(np.argmax(td))
+        raise RuntimeError(
+            "S0/model NUMERIC TIME grids differ: first="+repr((A[0,0],B[0,0]))+
+            " final="+repr((A[-1,0],B[-1,0]))+
+            " max delta ns="+str(float(td[k]))+" at sample "+str(k)+
+            "; no resampling or offset applied")
+    order=[1+mod_channels.index(c) for c in src_channels]
+    B=np.column_stack((B[:,0],B[:,order]))
+    return h0,A,B,{
+        "S0_time_column":h0[0],
+        "candidate_time_column":h1[0],
+        "time_grid_verified":"exact numeric within 1e-10 ns; no time adjustment",
+        "S0_strip_order":src_channels,
+        "candidate_original_strip_order":mod_channels,
+        "candidate_columns_reordered":src_channels!=mod_channels
+    }
+
+
 def analyze(s0,k2a):
-    h0,A=wave(s0/"replay/waveforms.csv")
-    h1,B=wave(k2a/"replay/waveforms.csv")
-    require(h0==h1 and A.shape==B.shape and np.allclose(A[:,0],B[:,0],atol=1e-10,rtol=0),
-            "S0 and K2A waveform channels/time grid differ")
+    h0,A,B,alignment=align_waveforms(
+        s0/"replay/waveforms.csv",k2a/"replay/waveforms.csv")
     ts=A[:,0]
     dt=float(np.median(np.diff(ts)))
     require(abs(dt-10.)<1e-8,"Unexpected unshaped 10ns sampling")
-    out={"time_bins":len(ts),"dt_ns":dt,"planes":{}}
+    require(len(ts)>=50 and np.allclose(np.diff(ts),dt,atol=1e-10,rtol=0),
+            "Nonuniform 10ns sample interval")
+    require(abs(ts[0]-dt/2)<1e-10,
+            "S0 time stamps are not 10ns bin CENTERS; do not silently reinterpret integrals")
+    out={"time_bins":len(ts),"dt_ns":dt,"alignment":alignment,"planes":{}}
     for plane in ("U","V"):
         columns=[i for i,key in enumerate(h0) if key.startswith(plane+"_")]
         require(bool(columns),"Missing "+plane+" strips")
