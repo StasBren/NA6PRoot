@@ -32,7 +32,7 @@ def sha(path):
         for c in iter(lambda:f.read(1048576),b""):h.update(c)
     return h.hexdigest()
 
-def census(src,tag,root,out):
+def census(src,tag,root,rmin,rmax):
     wirecloud=Counter();wireQ=defaultdict(float);wireEvents=Counter()
     events=0; event_unsupported=0; event_outer3=0
     ionAll=0.; ionUnsupported=0.
@@ -57,7 +57,7 @@ def census(src,tag,root,out):
         for c in cr:
             w=int(c["wire"]);q=float(c["N_fC"])
             if q<=0:raise RuntimeError("Nonpositive cloud charge: "+str(f))
-            if float(c["r_eff_um"])>135.246:invalidRadius+=1
+            if not rmin<=float(c["r_eff_um"])<=rmax:invalidRadius+=1
             wirecloud[w]+=1;wireQ[w]+=q
             wires.add(w);qtotal+=q
             if abs(w)>1:qbad+=q
@@ -88,12 +88,20 @@ def main():
     ap.add_argument("--extract",type=Path,required=True)
     ap.add_argument("--fast-events",type=Path,required=True)
     ap.add_argument("--fast-moments",type=Path,required=True)
+    ap.add_argument("--kernel-dir",type=Path,required=True)
     ap.add_argument("--out",type=Path,required=True)
     a=ap.parse_args()
     if a.out.exists():raise RuntimeError("Output directory already exists")
-    micro=census(rows(a.mip_events),"micro",a.extract,a.out)
-    fast=census(rows(a.fast_events),"fast",a.fast_moments,a.out)
+    kernel=json.loads((a.kernel_dir/"kernel.json").read_text())
+    radial=[float(q) for q in kernel["green_axes"]["r_um"]]
+    rmin,rmax=min(radial),max(radial)
+    supported=[int(q) for q in kernel["green_axes"]["wires"]]
+    if supported!=[-1,0,1]:
+        raise RuntimeError("Expected exact original K2A kernel wires [-1,0,1]")
+    micro=census(rows(a.mip_events),"micro",a.extract,rmin,rmax)
+    fast=census(rows(a.fast_events),"fast",a.fast_moments,rmin,rmax)
     report={"scope":"nonsealed, existing 977 microscopic + 10000 preliminary fast J/psi muons",
+            "kernel_radius_grid_um":[rmin,rmax],"kernel_wires":supported,
             "micro":micro,"fast":fast,
             "input_provenance":{
               "mip_events_csv_sha256":sha(a.mip_events),
