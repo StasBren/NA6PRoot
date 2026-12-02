@@ -82,6 +82,33 @@ def s0_full_ion_bound(run):
                         "wire_min":int(k.min()),"wire_max":int(k.max())})
     return results
 
+def extend_original_radius_nodes(oldr,rlo,rhi):
+    """Keep every frozen r node exactly, append physical domain coverage."""
+    demand(len(oldr)>=3 and 15.<oldr[0]<oldr[-1] and rlo>15.,
+           "Bad source/reference radius nodes")
+    demand(rhi<995.,"Source exceeds 995 um; physical generator cannot cover it")
+    demand(all(x<y for x,y in zip(oldr,oldr[1:])),
+           "Frozen radius axis must be strictly increasing")
+    below=[];above=[]
+    if rlo<oldr[0]:
+        newlo=rlo-min(0.005*rlo,0.5*(rlo-15.))
+        demand(15.<newlo<rlo,"Cannot safely extend near-wire radius")
+        below=[newlo]
+    if rhi>oldr[-1]:
+        target=1.005*rhi
+        ratio=max(1.05,min(1.25,oldr[-1]/oldr[-2]))
+        v=oldr[-1]
+        while v<target:
+            v=min(v*ratio,target)
+            above.append(v)
+            demand(len(above)<=24,
+                   "Too many radial nodes: use targeted physics phase-space study")
+    result=below+list(oldr)+above
+    demand(all(x<y for x,y in zip(result,result[1:])),
+           "Extended radial axis not strictly increasing")
+    return result,below,above
+
+
 def plan(a):
     demand(not a.out.exists(),"Refusing to overwrite "+str(a.out))
     meta=json.loads((a.kernel/"kernel.json").read_text())
@@ -109,21 +136,7 @@ def plan(a):
     demand(rlo>15.,"Too-close-to-wire physical sample")
     demand(rhi<995.,"Source exceeds 995 um radius; current P3 generator cannot create this grid")
     wires=list(range(-3,4))
-    extrasbelow=[];extrasabove=[]
-    if rlo < oldr[0]:
-        newlo=rlo-min(0.005*rlo,0.5*(rlo-15.0))
-        demand(15.0<newlo<rlo,"Cannot safely extend radius below original grid")
-        extrasbelow=[newlo]
-    if rhi > oldr[-1]:
-        target=1.005*rhi
-        ratio=max(1.05,min(1.25,oldr[-1]/oldr[-2]))
-        v=oldr[-1]
-        while v<target:
-            v=min(v*ratio,target)
-            extrasabove.append(v)
-            demand(len(extrasabove)<=24,"Extension exceeds 24 new radial nodes: choose targeted S0 study")
-    rad=extrasbelow+oldr+extrasabove
-    demand(all(x<y for x,y in zip(rad,rad[1:])), "New radius grid not ordered")
+    rad, extrasbelow, extrasabove = extend_original_radius_nodes(oldr,rlo,rhi)
     # D stays frozen. A wider collecting-wire table changes transverse
     # paths, NOT the longitudinal strip-coordinate range.
     dD=float(ax["dD_mm"])
