@@ -144,8 +144,11 @@ def main():
     p.add_argument("--prediction",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--variant",choices=("G","K2Akern"),default="K2Akern")
+    p.add_argument("--check-only",action="store_true",
+                   help="Validate ALL input pairs and time/strip compatibility; write nothing")
     a=p.parse_args()
-    require(not a.out.exists(),"Output exists; no overwrite")
+    if not a.check_only:
+        require(not a.out.exists(),"Output exists; no overwrite")
     rows=[]
     for d in sorted(a.prediction.glob("muon_*/"+a.variant+"_v2b_*/replay/waveforms.csv")):
         model=d.parents[1]
@@ -155,8 +158,6 @@ def main():
         res=analyze(ref,model)
         rows.append({"event":name,"source_S0":str(ref),"model":str(model),**res})
     require(bool(rows),"No "+a.variant+" v2b development waveforms found")
-    a.out.mkdir(parents=True)
-    (a.out/"waveform_comparison.json").write_text(json.dumps(rows,indent=2,allow_nan=False)+"\n")
     compared=sorted({r["time_bins"] for r in rows})
     ref_lengths=sorted({r["alignment"]["S0_total_time_bins"] for r in rows})
     require(len(compared)==1 and len(ref_lengths)==1,
@@ -184,6 +185,12 @@ def main():
     text.extend(["","**No universal accuracy or acceptance claim until S0-based,",
                  "observable-specific tolerances (waveforms, leading strip, shaped peak,",
                  "timing, threshold flips) are independently fixed and passed.**"])
+    if a.check_only:
+        print("PASS read-only "+a.variant+" time/strip and waveform checks on",
+              len(rows),"muons, comparison window",window_ns,"ns; no report written")
+        return
+    a.out.mkdir(parents=True)
+    (a.out/"waveform_comparison.json").write_text(json.dumps(rows,indent=2,allow_nan=False)+"\n")
     (a.out/"waveform_comparison.md").write_text("\n".join(text)+"\n")
     print("PASS generated descriptive "+a.variant+" versus S0 comparison for",len(rows),"muons; physics approval still pending")
     print("REPORT",a.out/"waveform_comparison.md")
