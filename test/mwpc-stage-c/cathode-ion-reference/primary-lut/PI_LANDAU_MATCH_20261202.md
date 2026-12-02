@@ -6,7 +6,7 @@
 
 **Input provenance correction:** the frozen 1000-crossing wire-truth selection was drawn from an earlier **30k Geant4 crossing export**, as specified by p3_wiretruth_1000_selection.json (source archive NA60_30k_farm_five_raw_exports.zip). It is not itself a 1000-event subset selected from the later **2M-generated-parents-per-channel** Geant4 campaign. It is appropriate for matching the same Garfield/Heed/K2A muons, but it must not be described as a high-statistics spectrum from the 2M/channel production. The 2M/channel native exports remain a separate Geant4 source for independent large-sample Edep distributions.
 
-**Current plotting deliverable:** use [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh) + [pi_landau_atlas_root.C](pi_landau_atlas_root.C) on existing numeric matched_events.csv. They generate PNG, PDF and ROOT histograms in the standing [ATLAS/ROOT style](ATLAS_ROOT_PLOT_STANDARD.md). Older Plotly HTML output is retained but not the active workflow.
+**Current plotting deliverable:** use [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh) + [pi_landau_atlas_root.C](pi_landau_atlas_root.C) on existing numeric matched_events.csv. They generate PNG plots and ROOT histograms in the standing [ATLAS/ROOT style](ATLAS_ROOT_PLOT_STANDARD.md). Older Plotly HTML output is retained but not the active workflow.
 
 
 
