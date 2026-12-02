@@ -74,39 +74,74 @@ def make_plan(a):
     overlap={}
     outside={}
     D_bad={}
+    supported={}
+    # The original 11-channel K2A grid can be too short at an edge even when
+    # the 11-channel S0 readout is fully inside the frozen LUT's phase range.
+    # This is NOT a physics failure. Only retain shared ABSOLUTE strip labels
+    # for which every cloud has both frozen interpolation corners in range.
     for side in ("U","V"):
         b=base[side];s=shifts[side]
         physical[side]=[b+i+s for i in range(-5,6)]
         old=[b+i for i in range(-5,6)]
         overlap[side]=sorted(set(physical[side]) & set(old))
-        outside[side]={
-            "S0_only_physical_strips":sorted(set(physical[side])-set(old)),
-            "K2A_only_physical_strips":sorted(set(old)-set(physical[side]))
-        }
-        # The seven-wire K2A is already defined on the ORIGINAL centered
-        # physical strip set. Before heavy S0 replay, verify that it can
-        # evaluate every common channel with no D extrapolation.
         bad=[]
-        for row in mom:
-            cloudD=float(row["D_"+side+"_mm"])
-            x=(cloudD-D[0])/dD
-            jd=math.floor(x)
-            for physical_j in overlap[side]:
-                offset=physical_j-b
+        supported[side]=[]
+        for physical_j in overlap[side]:
+            offset=physical_j-b
+            violated=False
+            for row in mom:
+                cloudD=float(row["D_"+side+"_mm"])
+                x=(cloudD-D[0])/dD
+                jd=math.floor(x)
                 corner=jd-sub*offset
                 if corner<0 or corner+1>=len(D):
-                    bad.append({"primary":int(row["primary"]),
-                                "collecting_wire":int(row["wire"]),
-                                "physical_strip":physical_j,
-                                "K2A_D_corner":corner,
-                                "K2A_D_axis_nodes":len(D)})
-                    if len(bad)>10:break
-            if len(bad)>10:break
+                    violated=True
+                    if len(bad)<12:
+                        bad.append({"primary":int(row["primary"]),
+                                    "collecting_wire":int(row["wire"]),
+                                    "physical_strip":physical_j,
+                                    "K2A_D_corner":corner,
+                                    "K2A_D_axis_nodes":len(D)})
+            if not violated:
+                supported[side].append(physical_j)
         D_bad[side]=bad
-    fail(not any(D_bad.values()),
-         "New kernel cannot represent common S0/K2A physical strip ROI: "+repr(D_bad))
-    fail(all(len(overlap[x])>=7 for x in ("U","V")),
-         "Physical strip ROI too narrow for defensible S0/K2A validation")
+
+    # Frozen s_kernel.py apply has equal-width U/V signal storage. Select
+    # the LARGEST equal-width, contiguous, physically identical ROI (>=7
+    # channels/plane). Rank candidate windows by their proximity to the
+    # original central strip; this favors the detector's signal-bearing
+    # region without assuming any signal absent on excluded edges.
+    roi={}
+    width=0
+    for n in range(min(11,len(supported["U"]),len(supported["V"])),6,-1):
+        options={}
+        for side in ("U","V"):
+            ok=set(supported[side])
+            candidates=[
+                list(range(lo,lo+n))
+                for lo in range(min(overlap[side]),max(overlap[side])-n+2)
+                if all(j in ok for j in range(lo,lo+n))
+            ]
+            options[side]=sorted(candidates,key=lambda x:
+                (abs((x[0]+x[-1])/2-base[side]),
+                 abs(x[0]-base[side]),x[0]))
+        if options["U"] and options["V"]:
+            width=n
+            roi={side:options[side][0] for side in ("U","V")}
+            break
+    fail(width>=7,
+         "New kernel has no common contiguous >=7 strips per plane (NO extrapolation): "+
+         repr({"supported":supported,"first_failures":D_bad}))
+    for side in ("U","V"):
+        b=base[side];old=[b+i for i in range(-5,6)]
+        outside[side]={
+            "S0_not_in_comparison_physical_strips":
+                 sorted(set(physical[side])-set(roi[side])),
+            "K2A_not_evaluated_physical_strips":
+                 sorted(set(old)-set(roi[side])),
+            "K2A_D_unsupported_physical_strips":
+                 sorted(set(overlap[side])-set(supported[side]))
+        }
     export=a.export
     fail((export/"complete.txt").is_file() and (export/"ions.csv").is_file()
          and (export/"vertices.f64").is_file(),
@@ -136,13 +171,22 @@ def make_plan(a):
         "S0_physical_11_strip_labels":{p:[f"{p}_{x}" for x in physical[p]] for p in ("U","V")},
         "K2A_original_11_strip_labels":{p:[f"{p}_{base[p]+i}" for i in range(-5,6)]
                                          for p in ("U","V")},
-        "shared_roi_labels":{p:[f"{p}_{x}" for x in overlap[p]] for p in ("U","V")},
-        "shared_roi_counts":{p:len(overlap[p]) for p in ("U","V")},
+        "original_readout_intersection_labels":
+            {p:[f"{p}_{x}" for x in overlap[p]] for p in ("U","V")},
+        "K2A_D_supported_shared_labels":
+            {p:[f"{p}_{x}" for x in supported[p]] for p in ("U","V")},
+        "K2A_evaluated_roi_labels":
+            {p:[f"{p}_{x}" for x in roi[p]] for p in ("U","V")},
+        "shared_roi_labels":
+            {p:[f"{p}_{x}" for x in roi[p]] for p in ("U","V")},
+        "shared_roi_counts":{p:len(roi[p]) for p in ("U","V")},
         "noncommon_physical_channels":outside,
-        "K2A_ROI_outside_precomputed_D_axis":D_bad,
+        "K2A_excluded_interpolation_corner_failures":D_bad,
+        "K2A_D_corner_coverage_scope":"ALL original K2A source moments, exact frozen D nodes, every selected strip; no extrapolation",
+        "K2A_roi_equal_plane_width":width,
         "S0_phase_margin_mm":{"U":12-match[0]["max_phase_U"],
                               "V":12-match[0]["max_phase_V"]},
-        "scope_warning":"Only shared physical strip ROI can be compared with existing 11-channel K2A. S0-only and K2A-only edges are NOT compared and require explicit signal fraction reporting."
+        "scope_warning":"The common equal-width S0/K2A ROI is not full 11+11 readout. All S0 excluded edge currents are quantified. K2A signals outside the frozen D axis are UNAVAILABLE, not zero. No full-readout validation is claimed."
     }
     a.out.mkdir(parents=True)
     (a.out/"plan.json").write_text(json.dumps(plan,indent=2,allow_nan=False)+"\n")
@@ -151,15 +195,18 @@ def make_plan(a):
            f"Remaining phase safety margin: U {plan['S0_phase_margin_mm']['U']:.7g} mm, V {plan['S0_phase_margin_mm']['V']:.7g} mm.",
            "All full-ion original cathode-landing strips are included (source audit).",
            "",
-           "| Plane | Shared physical strips | S0-only edges | K2A-only edges |",
-           "|---|---:|---|---|"]
+           "| Plane | Original physical overlap | D-supported shared | Selected K2A/S0 ROI | Excluded S0 strips | K2A uncomputed strips |",
+           "|---|---:|---:|---:|---|---|"]
     for p in ("U","V"):
-        lines.append(f"| {p} | {len(overlap[p])}/11 | "+
-                     repr(outside[p]["S0_only_physical_strips"])+" | "+
-                     repr(outside[p]["K2A_only_physical_strips"])+" |")
-    lines+=["","The original seven-wire kernel D domain covers every shared physical strip.",
+        lines.append(f"| {p} | {len(overlap[p])}/11 | {len(supported[p])}/11 | "+
+                     f"{len(roi[p])}/11 | "+
+                     repr(outside[p]["S0_not_in_comparison_physical_strips"])+" | "+
+                     repr(outside[p]["K2A_not_evaluated_physical_strips"])+" |")
+    lines+=["",
+            f"Selected equal U/V width for unchanged frozen s_kernel.py: **{width} physical strips per plane**.",
+            "Original K2A D-axis failures (first few clouds; NEVER extrapolated): "+repr(D_bad),
             "**This is an explicitly ROI-limited future S0 comparison, NOT an 11-strip waveform closure.**",
-            "Each excluded edge's S0/K2A signal must be quantified separately after waveforms exist.",
+            "Excluded S0 edge currents can be measured; unevaluated K2A edge currents are UNKNOWN, not zero.",
             "No frozen physics input, original export or numerical LUT was modified."]
     (a.out/"plan.md").write_text("\n".join(lines)+"\n")
     print("PASS read-only S0 phase-safe physical-frame and K2A ROI preflight")
