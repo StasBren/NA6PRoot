@@ -408,6 +408,39 @@ Importantly, excluded **S0** channels have measurable 0–100ns **absolute-chann
 
 The full source-true report lives at `$R/k2a_v2b_S0_recenter_replay_v1/ROI_comparison/comparison.json` and `comparison.md`. It includes further per-strip, 100/500ns leading-strip and centroid diagnostics under `common_roi_comparison.planes.*.charge`. **Next priorities:** inspect leading strip/centroids and per-strip differences in this *existing* report (no reruns), then build a new independent source-true S0 reference on `muon_0664`, with phase and D-axis preflight **before** the expensive weighting replay. Separately target high-effective-radius microscopic events with genuine S0 birth data; extension from U/V 9+9 ROI to the full 11+11 readout requires a physically valid enlarged numerical-weighting and/or K2A D domain, not extrapolation or setting omitted strips to zero. Electronics is explicitly deferred.
 
+## 2026-12-02: full spatial-observable diagnostics for independent wire-outlier muon_0599
+
+**Actual user WSL report**, from the original **9U+9V common physical ROI** at 2100V, no VMM3a electronics:
+
+| ROI observable | U at 100ns | V at 100ns | U at 500ns | V at 500ns |
+|---|---:|---:|---:|---:|
+| Leading S0→K2A physical strip | 171→171 | 187→187 | 171→171 | 187→187 |
+| Absolute centroid difference [strip] | 1.7498493e-05 | 3.4132670e-05 | 7.3104189e-05 | 1.4119389e-06 |
+| Centroid difference at **1.7mm pitch [µm]** | 0.0297474 | 0.0580255 | 0.124277 | 0.00240030 |
+| Max per-strip absolute integrated Q difference [fC] | 0.1345124 | 0.1540076 | 0.0792731 | 0.0831847 |
+| Max per-strip Q difference / largest |Q_S0 strip| | 0.171167% | 0.196504% | 0.055882% | 0.065018% |
+
+These values are numerically excellent on the *measured common physical strip ROI* and preserve the leading physical strip in both U/V and at both 100/500ns. They are **not a detector resolution measurement**, are not the errors of a large sample and **exclude non-computed edge channels**, so no full detector position/charge-collection acceptance certificate follows. The first original-source new-wire muon is physically promising. There is no motivation to optimize the compact basis or fast kernel until more independent S0 cases are checked.
+
+**Next independent second wire-outlier event:** a dedicated [run_v2b_s0_0664.sh](run_v2b_s0_0664.sh) now uses frozen source `muon_0664` alone, preventing a repeat of the previous combined `prepare v1` failure. It has THREE **nonoverwriting** stages: `check v1` (verify unsealed 977-source archives, immutable exporter/mobility/LUT/replay SHA256 and executable libraries; no output); `export v1` (ONE physical ion drift of the original archived true ion births; no Heed, new avalanches or spectral weighting replay); and `phase v1` (read-only exactly bounded LUT phase/landing-channel search plus independent seven-wire actual-ion birth domain audit on the sealed exported paths). If `phase` has no safe full 11-strip window or the physical ion start lies outside Green, this is reported and the frozen reference must be redesigned, **not patched by clipping**. Choosing a physical readout ROI and doing expensive raw/cloud-time S0 weighting replay is postponed until the *real* 0664 audit reports its strip-domain limits.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+
+bash -n "$P/run_v2b_s0_0664.sh"
+bash "$P/run_v2b_s0_0664.sh" check v1
+bash "$P/run_v2b_s0_0664.sh" export v1
+bash "$P/run_v2b_s0_0664.sh" phase v1
+
+cat "$R/k2a_v2b_S0_muon0664_phase_v1/phase.md"
+~~~
+
+The exporter/replay modules used for event 0664 are verified against the original, **not edited**. Real independent weighting replay and K2A ROI comparison have **not** been executed for muon_0664 yet. The new S0 code/data do not modify previous 0599 results or the seven-wire kernel. **Electronics remains deferred by user request.**
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
