@@ -71,7 +71,7 @@ if [[ "$MODE" == prepare ]];then
    [[ -f "$LIB/libHeed.so" ]] || {
      echo "STOP incompatible MWPC_GARFIELD_LIB_DIR: $LIB" >&2;exit 2;
    }
-   export LD_LIBRARY_PATH="$LIB:$LD_LIBRARY_PATH"
+   export LD_LIBRARY_PATH="$LIB:$(printenv LD_LIBRARY_PATH || true)"
  fi
  for x in MWPC_EXPORT_BIN MWPC_ION_MOBILITY MWPC_SPECTRAL_LUT MWPC_NUMW_DIR;do
    [[ -n "$(printenv "$x" || true)" ]] || { echo "STOP unset prior frozen dependency $x" >&2;exit 2; }
