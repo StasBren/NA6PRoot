@@ -97,6 +97,29 @@ sys.path.insert(0,sys.argv[1])
 import p3_replay_full_spectral_muon
 print("PASS frozen ROOT+Garfield runtime and Python spectral weighting imports")
 PY
+ # Strong physics provenance: both targeted S0 sources MUST use the exact
+ # already-validated November 2026 development exporter, mobility and
+ # numerical weighting replay. A tool with the correct CLI is insufficient.
+ EXISTING_PROV="$(dirname "$OLD")/provenance_prepare_0000.txt"
+ [[ -f "$EXISTING_PROV" ]] || {
+   echo "STOP frozen November 2026 S0 exporter/mobility/LUT hashes unavailable: $EXISTING_PROV" >&2
+   exit 2
+ }
+ "$V" - "$EXISTING_PROV" "$MWPC_EXPORT_BIN" "$MWPC_ION_MOBILITY" \
+        "$MWPC_SPECTRAL_LUT" "$MWPC_NUMW_DIR/p3_replay_full_spectral_muon.py" <<'PY'
+import hashlib,pathlib,sys
+prov=pathlib.Path(sys.argv[1])
+old=dict(line.split("=",1) for line in prov.read_text().splitlines() if "=" in line)
+for key,name in zip(("export_bin_sha256","mobility_sha256","lut_sha256","replay_sha256"),
+                    sys.argv[2:]):
+    if key not in old:raise SystemExit("STOP missing frozen source provenance "+key)
+    h=hashlib.sha256()
+    with open(name,"rb") as f:
+        for b in iter(lambda:f.read(1<<22),b""):h.update(b)
+    if h.hexdigest()!=old[key]:
+        raise SystemExit("STOP independent S0 reference input differs from validated source: "+key)
+print("PASS EXACT exporter/mobility/spectral-LUT/replay hashes from frozen five-muon S0")
+PY
 
  PREP="$R/k2a_v2b_S0_target_prep_$TAG"
  mkdir "$PREP"
