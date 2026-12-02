@@ -17,6 +17,8 @@ This is the standing convention for **all new physics analysis plots** in this M
 
 An existing implementation is [pi_landau_atlas_root.C](pi_landau_atlas_root.C), launched safely with [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh). It reads **existing matched_events.csv**, performs ROOT histogramming and outputs: 01 Geant4 Edep; 02 Heed electrons; 03 Garfield ion charge; 04 U+V induced ion charge at 500 ns; 05 **arithmetic-mean-normalized** 4-stage comparison; 06 Geant4 source/selection bias; 07 U/V plane comparison; 08 event-averaged ion gain and central Gaussian diagnostic; 09 ion-only 100–1000 ns U+V charge fraction. All nine as PNG, plus histograms.root.
 
+The 100 ns PI follow-up adds **figure 10**, Geant4 Edep versus K2A U+V ion charge by 100 ns. Both distributions use the same 929 accepted muons, normalized separately by their **arithmetic means**. New output versions must use new directories; avoid overwriting previously inspected v3 figures. See [PI_100NS_FRACTION_AND_GAIN.md](PI_100NS_FRACTION_AND_GAIN.md) for v4 Bash commands.
+
 ## Safe WSL commands / directly open in Windows Explorer
 
 ~~~bash
