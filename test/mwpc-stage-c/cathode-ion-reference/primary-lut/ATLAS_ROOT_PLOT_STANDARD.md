@@ -10,11 +10,11 @@ This is the standing convention for **all new physics analysis plots** in this M
 - Use concise x-axis names with **units in square brackets**, e.g. Edep [keV], Q [fC], time [ns], and y-axis units that match normalization (Muons/bin, Probability density). Do not use undefined "charge" or "Landau" titles.
 - No ROOT statistics box, opaque legend frame, crowded annotations, nonessential decorations or illegible colors.
 - One central physical message per plot, with explicit event selection, integration window, sample counts and model/source provenance in caption or adjacent notes.
-- Underlying unrounded data and complete histograms (including overflow tails) preserved in a **.root file**. Figures exported as **vector PDF plus PNG**. Do not hide upper-tail losses by plot-range cropping without an explicit note.
+- Underlying unrounded data and complete histograms (including overflow tails) preserved in a **.root file**. Figures exported as **PNG only** (plus a ROOT histogram file for full numerical reproducibility). Do not create PDFs unless specifically requested. Do not hide upper-tail losses by plot-range cropping without an explicit note.
 - ROOT-based plots are **not automatically Landau-distribution evidence**; a fitted function must be physically justified and uncertainties/selection made explicit.
 - Store run configuration (physics version, software commit, input SHA, sample selection, cuts) with or adjacent to the histograms.
 
-An existing implementation is [pi_landau_atlas_root.C](pi_landau_atlas_root.C), launched safely with [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh). It reads **existing matched_events.csv**, performs ROOT histogramming and outputs: 01 Geant4 Edep; 02 Heed electrons; 03 Garfield ion charge; 04 U+V induced ion charge at 500 ns; 05 median-normalized 4-stage comparison; 06 Geant4 source/selection bias; 07 U/V plane comparison, each as PDF and PNG, plus histograms.root.
+An existing implementation is [pi_landau_atlas_root.C](pi_landau_atlas_root.C), launched safely with [run_pi_landau_atlas_root.sh](run_pi_landau_atlas_root.sh). It reads **existing matched_events.csv**, performs ROOT histogramming and outputs: 01 Geant4 Edep; 02 Heed electrons; 03 Garfield ion charge; 04 U+V induced ion charge at 500 ns; 05 median-normalized 4-stage comparison; 06 Geant4 source/selection bias; 07 U/V plane comparison, each as PNG, plus histograms.root.
 
 ## Safe WSL commands / directly open in Windows Explorer
 
@@ -32,14 +32,14 @@ bash "$P/run_pi_landau_atlas_root.sh" run
 # Open the exact OUTPUT FOLDER, do not hunt for files:
 explorer.exe "$(wslpath -w "$R/pi_landau_root_v1")"
 
-# Open the key physics comparison PDF directly:
-explorer.exe "$(wslpath -w "$R/pi_landau_root_v1/05_median_normalized_shapes.pdf")"
+# Open the key physics comparison PNG directly:
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v1/05_median_normalized_shapes.png")"
 
 # Open methods/source directory directly:
 explorer.exe "$(wslpath -w "$P")"
 ~~~
 
-The ROOT macro has no runtime on the assistant's container and so must be verified on the actual ROOT-enabled WSL machine. The runner checks that required input files and a ROOT command exist, refuses output overwrite, and verifies that all seven PDFs plus the ROOT file were created.
+The ROOT macro has no runtime on the assistant's container and so must be verified on the actual ROOT-enabled WSL machine. The runner checks that required input files and a ROOT command exist, refuses output overwrite, and verifies that all seven PNGs plus the ROOT file were created.
 
 The preexisting Plotly HTML viewer and Python-generated HTML from earlier development are retained for provenance but are **not the recommended deliverables or the active workflow**. Do not repeat dashboard development until explicitly requested.
 
