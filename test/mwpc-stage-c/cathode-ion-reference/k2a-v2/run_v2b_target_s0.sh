@@ -3,6 +3,7 @@
 #
 #   bash run_v2b_target_s0.sh plan        v1
 #   bash run_v2b_target_s0.sh phase-audit v1 [prepare_tag]  (READ ONLY on preserved prior exporter)
+#   bash run_v2b_target_s0.sh recenter-plan v1 [prepare_tag] (READ ONLY: phase + K2A axis)
 #   bash run_v2b_target_s0.sh prepare     v1 [plan_tag]
 #   bash run_v2b_target_s0.sh analyze v1 [prepare_tag]
 #   bash run_v2b_target_s0.sh shape   v1 [analyze_tag]
@@ -29,10 +30,10 @@ BASE="v1"
 if [[ "$#" -ge 1 ]];then MODE="$1";fi
 if [[ "$#" -ge 2 ]];then TAG="$2";fi
 if [[ "$#" -ge 3 ]];then BASE="$3";fi
-[[ "$#" -le 3 ]] || { echo "Usage: $0 plan|phase-audit|prepare|analyze|shape v1 [source_tag]" >&2;exit 2; }
+[[ "$#" -le 3 ]] || { echo "Usage: $0 plan|phase-audit|recenter-plan|prepare|analyze|shape v1 [source_tag]" >&2;exit 2; }
 [[ "$TAG" =~ ^v[0-9]+$ && "$BASE" =~ ^v[0-9]+$ ]] || { echo "STOP bad version tag" >&2;exit 2; }
-[[ "$MODE" == plan || "$MODE" == phase-audit || "$MODE" == prepare || "$MODE" == analyze || "$MODE" == shape ]] || {
- echo "Usage: $0 plan|phase-audit|prepare|analyze|shape v1 [source_tag]" >&2;exit 2;
+[[ "$MODE" == plan || "$MODE" == phase-audit || "$MODE" == recenter-plan || "$MODE" == prepare || "$MODE" == analyze || "$MODE" == shape ]] || {
+ echo "Usage: $0 plan|phase-audit|recenter-plan|prepare|analyze|shape v1 [source_tag]" >&2;exit 2;
 }
 PLAN="$R/k2a_v2b_S0_target_plan_$BASE"
 PREP="$R/k2a_v2b_S0_target_prep_$BASE"
@@ -87,6 +88,31 @@ if [[ "$MODE" == phase-audit ]]; then
    fi
  done
  echo "PASS no-write-on-physics, phase audit complete; all previous failed replay/ion data preserved"
+ exit 0
+fi
+
+# Use the already completed 96,000 true-ion trajectories and full-ion phase audit.
+# Plan verifies exact physical strip translation and original K2A D support,
+# without any microscopic transport, weighting queries, or changed input.
+if [[ "$MODE" == recenter-plan ]];then
+ DST="$R/k2a_v2b_S0_recenter_plan_$TAG"
+ [[ ! -e "$DST" ]] || {
+   echo "STOP nonoverwriting recenter plan already exists: $DST" >&2;exit 2
+ }
+ [[ -f "$R/k2a_v2b_S0_phase_audit_$BASE/muon_0599.json" ]] || {
+   echo "STOP missing physical phase audit; first run phase-audit" >&2;exit 2
+ }
+ [[ -s "$PREP/muon_0599/frozen_export/vertices.f64" &&
+    -f "$EXTRACT/muon_0599.moments.csv" &&
+    -f "$NEW/kernel.json" ]] || {
+   echo "STOP original S0 ion data or new K2A kernel not found" >&2;exit 2
+ }
+ "$V" "$HERE/v2b_s0_recenter.py" plan \
+   --phase "$R/k2a_v2b_S0_phase_audit_$BASE/muon_0599.json" \
+   --export "$PREP/muon_0599/frozen_export" \
+   --moments "$EXTRACT/muon_0599.moments.csv" \
+   --kernel "$NEW" --shift-u -2 --shift-v 0 --out "$DST"
+ cat "$DST/plan.md"
  exit 0
 fi
 
