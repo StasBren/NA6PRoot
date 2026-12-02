@@ -28,7 +28,23 @@ fi
 for f in "$MATCHED" "$SUMMARY" "$GEANT" "$MACRO"; do
   if [[ ! -f "$f" ]]; then echo "ERROR: missing existing input: $f" >&2; exit 1; fi
 done
-command -v root >/dev/null 2>&1 || { echo "ERROR: ROOT executable not in PATH; load your established ROOT environment" >&2; exit 1; }
+# Use the existing NA60+ WSL ROOT installation if the current shell has not activated it.
+# This changes only this script's process environment, not the system Python or physics inputs.
+if ! command -v root >/dev/null 2>&1; then
+  ROOT_SETUP="$HOME/na6p/install/root/bin/thisroot.sh"
+  if [[ -f "$ROOT_SETUP" ]]; then
+    # shellcheck source=/dev/null
+    source "$ROOT_SETUP"
+  fi
+fi
+command -v root >/dev/null 2>&1 || {
+  echo "ERROR: ROOT executable is not available. Expected WSL setup: $HOME/na6p/install/root/bin/thisroot.sh" >&2
+  exit 1
+}
+command -v root-config >/dev/null 2>&1 || {
+  echo "ERROR: ROOT was located but root-config is missing from PATH" >&2
+  exit 1
+}
 
 # ROOT plotting consumes only the already-checked numerical join, not archives.
 python3 - "$SUMMARY" "$MATCHED" <<'PY'
