@@ -30,7 +30,15 @@ def main():
     p.add_argument("--independent-s0",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--rtol",type=float,default=1e-6)
+    p.add_argument("--shift-u",type=int,default=0,
+                   help="expected exact physical strip frame shift in U")
+    p.add_argument("--shift-v",type=int,default=0,
+                   help="expected exact physical strip frame shift in V")
     a=p.parse_args()
+    if abs(a.shift_u)>10 or abs(a.shift_v)>10:
+        raise RuntimeError("Unexpected large physical strip frame translation")
+    shift={"U":a.shift_u,"V":a.shift_v}
+    pitch=1.7
     if a.out.exists():raise RuntimeError("Refusing to overwrite "+str(a.out))
     x,y=load(a.original),load(a.independent_s0)
     if set(x)!=set(y):
@@ -38,12 +46,15 @@ def main():
     rows=[];ok=True
     for k in sorted(x):
         for j in INTEGER:
-            if int(x[k][j])!=int(y[k][j]):
-                raise RuntimeError("Original/S0 physical strip frame changed "+repr((k,j)))
+            side=j[-1]
+            if int(x[k][j])+shift[side]!=int(y[k][j]):
+                raise RuntimeError("Original/S0 physical strip frame not exactly rebased "+repr((k,j)))
     for key in FIELDS:
         maxabs=0.;maxnorm=0.;worst=None
         for k in sorted(x):
             old=float(x[k][key]);new=float(y[k][key])
+            if key in ("D_U_mm","D_V_mm"):
+                old-=pitch*shift[key[2]]
             if not (math.isfinite(old) and math.isfinite(new)):
                 raise RuntimeError("Nonfinite field "+key+" cloud "+str(k))
             diff=abs(old-new)
@@ -56,6 +67,8 @@ def main():
             "original_file":str(a.original.resolve()),
             "independent_S0_cloud_time_file":str(a.independent_s0.resolve()),
             "cloud_count":len(x),"tolerance_relative_to_max1":a.rtol,
+            "physical_strip_base_shift":shift,
+            "D_frame_rule":"new D_side = old D_side - 1.7mm * shift_side",
             "t_rms_ns":"not compared: raw microscopic spread intentionally time-collapsed",
             "fields":rows}
     a.out.write_text(json.dumps(report,indent=2)+"\n")
