@@ -275,6 +275,15 @@ class Runner:
         atomic(self.root/"status.json",self.state)
         self.done=0
         self.tag=tag
+        self.active_pid=None
+        signal.signal(signal.SIGTERM,self.stop_signal)
+        signal.signal(signal.SIGINT,self.stop_signal)
+
+    def stop_signal(self,signum,frame):
+        if self.active_pid is not None:
+            try:os.killpg(self.active_pid,signal.SIGTERM)
+            except ProcessLookupError:pass
+        raise TimeBudget("Operator requested graceful stop via signal "+str(signum))
 
     def remaining(self):
         return max(0.,self.deadline-time.monotonic())
@@ -308,6 +317,7 @@ class Runner:
             proc=subprocess.Popen([str(v) for v in cmd],stdout=f,stderr=subprocess.STDOUT,
                                   cwd=str(cwd) if cwd else None,
                                   env=self.env,start_new_session=True)
+            self.active_pid=proc.pid
             try:
                 rc=proc.wait(timeout=max(1,self.remaining()-TIME_EPSILON))
             except subprocess.TimeoutExpired:
@@ -320,7 +330,9 @@ class Runner:
                     try:os.killpg(proc.pid,signal.SIGKILL)
                     except ProcessLookupError:pass
                     proc.wait()
+                self.active_pid=None
                 raise TimeBudget("Nine-hour budget expired mid-stage "+str(log))
+            self.active_pid=None
             if rc!=0:
                 raise RuntimeError("Subprocess stage "+name+" returned "+str(rc)+
                                    "; preserve log "+str(log))
@@ -342,6 +354,10 @@ class Runner:
         if not SRC_0664.is_dir() or not PLAN_0664.is_file() or not S0_0664.is_dir():
             self.record(s0_0664_cloud_control="SKIPPED_MISSING_REFERENCE",
                         s0_0664_detail="Original muon_0664 reference not found")
+            return
+        if self.remaining()<3600:
+            self.record(s0_0664_cloud_control="SKIPPED_TIME_PRIORITY",
+                        s0_0664_detail="Skipped: preserve the remaining overnight time for radius-S0 tests")
             return
         if not self.space(MIN_0664_CLOUD_GIB):
             self.record(s0_0664_cloud_control="SKIPPED_DISK_PRIORITY",
