@@ -124,7 +124,16 @@ def main():
     require(not a.out.expanduser().exists(),
             "Output already exists; refusing overwrite: "+str(a.out))
     rows,ids,doc=load_source(source,m)
-    lut=PL.LUT(a.lut.expanduser(),a.draw,a.k)
+    lutpath=a.lut.expanduser().resolve()
+    oracle=Path(str(lutpath)+".oracle.json")
+    require(oracle.is_file(),"Missing passed LUT oracle gate: "+str(oracle))
+    oj=json.loads(oracle.read_text())
+    require(oj.get("pass") is True and
+            Path(oj.get("lut","/nonexistent")).resolve()==lutpath,
+            "LUT oracle report is not PASS for selected LUT")
+    require(Path(oj.get("extract","/nonexistent")).is_dir(),
+            "LUT oracle references missing source extraction")
+    lut=PL.LUT(lutpath,a.draw,a.k)
     require(lut.ion is not None,"Selected LUT has no trained empirical Heed ionization model")
     # Stable randomized pilot across ALL chunks/stations. Not the first 100 rows.
     ranks=sorted(range(len(rows)),key=lambda i:
@@ -135,7 +144,7 @@ def main():
     (out/"moments").mkdir()
     log=(out/"events.csv").open("w",newline="")
     job=(out/"k2a_jobs.csv").open("w",newline="")
-    ecols=("id","source","chunk","geant_event","station","path_mm","edep_eV",
+    ecols=("id","crossing_id","source","chunk","geant_event","station","path_mm","edep_eV",
            "clusters","n_electron_original","n_primaries_kept",
            "n_ion_clouds","Q_ion_fC","start_wires_outside_pm1",
            "min_start_wire","max_start_wire","kth_nn_um")
@@ -148,14 +157,18 @@ def main():
         p0,p1,frame,momentum=geometry(r)
         rng=PL.rng_for("fast10k",a.seed,cid,"fast_empirical")
         prim,st=lut.ion.generate(p0,p1,momentum/PL.ION.MU_MASS_GEV,rng,spread="empirical")
+        nn_before=len(lut.kth_mm)
         mdf=PL.moments_rows(prim,frame,
                            lambda p:lut.draw(p.du0_mm,p.v0_mm,rng))
+        kth_event=(max(lut.kth_mm[nn_before:])*1000.
+                   if a.draw=="knn" and len(lut.kth_mm)>nn_before else "")
         tag="fast_"+str(index).zfill(5)
         f=(out/"moments"/(tag+".moments.csv")).resolve()
         PL.write_moments(mdf,f)
         primary_wires=prim.k0.to_numpy() if len(prim) else np.zeros(0,int)
         outside=int(np.count_nonzero(np.abs(primary_wires)>1))
-        ew.writerow({"id":tag,"source":r["source"],"chunk":int(r["chunk"]),
+        ew.writerow({"id":tag,"crossing_id":cid,"source":r["source"],
+                     "chunk":int(r["chunk"]),
                      "geant_event":int(r["event"]),"station":int(r["station"]),
                      "path_mm":st["chord_mm"],"edep_eV":float(r["edep_eV"]),
                      "clusters":st["clusters"],"n_electron_original":st["electrons_original"],
@@ -165,7 +178,7 @@ def main():
                      "start_wires_outside_pm1":outside,
                      "min_start_wire":int(primary_wires.min()) if len(prim) else "",
                      "max_start_wire":int(primary_wires.max()) if len(prim) else "",
-                     "kth_nn_um":lut.kth_mm[-1]*1000 if a.draw=="knn" and len(lut.kth_mm) else ""})
+                     "kth_nn_um":kth_event})
         jw.writerow(dict(zip(COLS,(tag,str(f),float(r["edep_eV"]),len(prim),
                                r["source"],int(r["station"])))) )
         if(i+1)%100==0:
@@ -178,7 +191,9 @@ def main():
           "source_generated_parents":2000000,"source_channel":doc["channel"],
           "n_source_selected":10000,"events_generated":len(chosen),
           "sampling":"SHA-rank across 10000 distinct generator parents",
-          "lut":str(a.lut.expanduser().resolve()),
+          "lut":str(lutpath),
+          "lut_oracle_report":str(oracle),
+          "lut_oracle_sha256":sha(oracle),
           "lut_json_sha256":sha(Path(a.lut).expanduser()/"lut.json"),
           "lut_npz_sha256":sha(Path(a.lut).expanduser()/"lut.npz"),
           "ionization_npz_sha256":sha(Path(a.lut).expanduser()/"ionization.npz"),
