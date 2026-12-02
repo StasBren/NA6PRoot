@@ -48,7 +48,7 @@ SRC_0664=R/"k2a_v2b_S0_muon0664_export_v1/frozen_export"
 PLAN_0664=R/"k2a_v2b_S0_muon0664_ROI_plan_v1/plan.json"
 TIME_EPSILON=30
 MIN_NEW_EVENT_GIB=15
-MIN_0664_CLOUD_GIB=17
+MIN_0664_CLOUD_GIB=40  # preserve working space for higher-priority new-radius S0 cases
 
 def stamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -340,10 +340,12 @@ class Runner:
         name="0664_cloud_time_control"
         base=self.root/name
         if not SRC_0664.is_dir() or not PLAN_0664.is_file() or not S0_0664.is_dir():
-            self.record(s0_0664_detail="Original muon_0664 reference not found")
+            self.record(s0_0664_cloud_control="SKIPPED_MISSING_REFERENCE",
+                        s0_0664_detail="Original muon_0664 reference not found")
             return
         if not self.space(MIN_0664_CLOUD_GIB):
-            self.record(s0_0664_detail="Skipped: insufficient disk headroom for second 268M-vertex copy")
+            self.record(s0_0664_cloud_control="SKIPPED_DISK_PRIORITY",
+                        s0_0664_detail="Skipped: preserve disk for higher-priority new-radius S0 cases; 268M-vertex second copy not created")
             return
         base.mkdir()
         mom=EXTRACT/"muon_0664.moments.csv"
