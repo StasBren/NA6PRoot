@@ -496,8 +496,8 @@ void PlotTimeFraction(const std::string& dir,const std::vector<Row>& rows,TFile&
   leg.AddEntry(&g,"Mean #pm RMS (N = 929)","lep");
   leg.Draw();
   TLatex a;a.SetNDC();a.SetTextFont(42);a.SetTextSize(.030);
-  a.DrawLatex(.61,.69,Form("100 ns: %.1f #pm %.1f%%",avg[0],rms[0]));
-  a.DrawLatex(.61,.65,Form("500 ns: %.1f #pm %.1f%%",avg[2],rms[2]));
+  a.DrawLatex(.61,.56,Form("100 ns: %.1f #pm %.1f%%",avg[0],rms[0]));
+  a.DrawLatex(.61,.52,Form("500 ns: %.1f #pm %.1f%%",avg[2],rms[2]));
   root.cd();
   g.Write("g_UV_ion_fraction_mean_rms");
   Save(c,dir,"09_UV_ion_fraction_100_to_1000ns");
