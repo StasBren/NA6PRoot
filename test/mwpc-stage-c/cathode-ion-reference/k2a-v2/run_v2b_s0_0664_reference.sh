@@ -30,6 +30,8 @@ for f in "$PY" "$PRE/export_sha256.txt" "$PHASE/phase.json" "$PHASE/domain.json"
          "$SRC/ions.csv" "$SRC/complete.txt" "$SRC/vertices.f64" "$MOM" "$KERNEL/kernel.json";do
  [[ -f "$f" ]] || { echo "STOP missing original immutable input: $f" >&2;exit 2; }
 done
+# Original target is from the verified exactly 977 NONSEALED development muons.
+"$PY" "$HERE/v2b_target_s0.py" check  --plan "$R/k2a_v2b_S0_target_plan_v1/target_plan.json"
 # Real source is a sealed 268-million-vertex transport. Never recreate it.
 (cd "$SRC" && sha256sum -c --status "$PRE/export_sha256.txt") || {
   echo "STOP original true-ion trajectories failed checksum" >&2;exit 2;
@@ -60,8 +62,11 @@ fi
  echo "STOP no plan or original immutable replay dependencies" >&2;exit 2;
 }
 source "$HOME/t_ladder_deps.env"
-[[ -n "$(printenv MWPC_NUMW_DIR || true)" &&
-   -n "$(printenv MWPC_SPECTRAL_LUT || true)" &&
+# The pinned source file may define shell variables without exporting them.
+declare -p MWPC_NUMW_DIR MWPC_SPECTRAL_LUT >/dev/null 2>&1 || {
+ echo "STOP original nonexported numerical weighting paths not set" >&2;exit 2;
+}
+[[ -n "$MWPC_NUMW_DIR" && -n "$MWPC_SPECTRAL_LUT" &&
    -f "$MWPC_NUMW_DIR/p3_replay_full_spectral_muon.py" &&
    -f "$MWPC_SPECTRAL_LUT" ]] || {
  echo "STOP no frozen numerical weighting LUT/replay source" >&2;exit 2;
