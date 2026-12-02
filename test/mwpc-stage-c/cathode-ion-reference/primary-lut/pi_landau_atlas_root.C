@@ -41,7 +41,7 @@
 
 namespace PILandauRoot {
 struct Row {
-  double edep=0., electrons=0., ion=0., u500=0., v500=0., uv500=0.;
+  double edep=0., electrons=0., ion=0., u500=0., v500=0., uv500=0., uv100=0.;
   bool accepted=false;
   double gainIonsPerElectron=std::numeric_limits<double>::quiet_NaN();
   std::array<double,4> ionFractionUV{{0.,0.,0.,0.}};
@@ -132,6 +132,11 @@ std::vector<Row> ReadMatched(const std::string& csv) {
         const double v=f.Numeric(r,"V_ion_t"+t+"_fC");
         z.ionFractionUV[i]=(z.ion>0.) ? 100.*(u+v)/z.ion : 0.;
       }
+      z.uv100=f.Numeric(r,"UV_ion_t100_fC");
+      const double u100=f.Numeric(r,"U_ion_t100_fC");
+      const double v100=f.Numeric(r,"V_ion_t100_fC");
+      if(std::abs(z.uv100-u100-v100)>1e-7*std::max(1.,std::abs(z.uv100)))
+        throw std::runtime_error("U+V induced charge mismatch at 100 ns");
       z.u500=f.Numeric(r,"U_ion_t500_fC");
       z.v500=f.Numeric(r,"V_ion_t500_fC");
       z.uv500=f.Numeric(r,"UV_ion_t500_fC");
@@ -318,6 +323,65 @@ void PlotShapes(const std::string& dir,const std::vector<Row>& rows,TFile& root)
   note.SetTextSize(.027);note.DrawLatex(.19,.765,"Each curve scaled by its own mean; upper tails in ROOT");
   Save(c,dir,"05_mean_normalized_shapes");
 }
+// Two-stage shape check at the PI's proposed 100 ns time window.
+// This compares the same crossing selection, but Geant4 and Heed ionizations
+// are separate stochastic realizations, not a causal Edep -> Q100 mapping.
+void PlotGeant4K2A100(const std::string& dir,
+                      const std::vector<Row>& rows,TFile& root) {
+  std::vector<double> edep, induced;
+  for(const auto& r:rows) {
+    if(!r.accepted) continue;
+    edep.push_back(r.edep);
+    induced.push_back(r.uv100);
+  }
+  if(edep.size()!=induced.size() || edep.empty())
+    throw std::runtime_error("Invalid common Geant4/K2A 100 ns sample");
+  const double eMean=Mean(edep),qMean=Mean(induced);
+  if(!(eMean>0.) || !(qMean>0.))
+    throw std::runtime_error("Invalid Geant4 Edep or 100 ns induced-charge mean");
+  const std::size_t n=edep.size();
+  for(auto& x:edep)x/=eMean;
+  for(auto& x:induced)x/=qMean;
+  const double xMax=8.;
+  auto hE=MakeHist("h_geant4_k2a100_Edep_over_mean",edep,xMax,80);
+  auto hQ=MakeHist("h_geant4_k2a100_UV_ion_over_mean",induced,xMax,80);
+  SetHist(*hE,kBlack,"Observable / arithmetic mean","Probability density");
+  SetHist(*hQ,kGreen+2,"Observable / arithmetic mean","Probability density");
+  // Normalize to ALL selected muons, even with entries above display range.
+  const double bw=hE->GetXaxis()->GetBinWidth(1);
+  hE->Scale(1./(n*bw));
+  hQ->Scale(1./(n*bw));
+  root.cd();
+  hE->Write();
+  hQ->Write();
+
+  TCanvas c("c_geant4_k2a100","Geant4 versus K2A, first 100 ns",1000,730);
+  CanvasStyle(c);
+  hE->SetMinimum(0.);
+  hE->SetMaximum(1.48*std::max(hE->GetMaximum(),hQ->GetMaximum()));
+  hE->Draw("HIST");
+  hQ->Draw("HIST SAME");
+  Header("Geant4 E_{dep} vs K2A U+V, ion signal at 100 ns; N = "+std::to_string(n));
+  TLegend leg(.52,.61,.91,.74);
+  leg.SetFillStyle(0);
+  leg.SetBorderSize(0);
+  leg.SetTextFont(42);
+  leg.SetTextSize(.033);
+  leg.AddEntry(hE.get(),"Geant4 gas E_{dep}","l");
+  leg.AddEntry(hQ.get(),"K2A U+V ion-induced, 100 ns","l");
+  leg.Draw();
+  TLatex note;
+  note.SetNDC();note.SetTextFont(42);note.SetTextSize(.029);
+  note.DrawLatex(.55,.54,Form("Mean E_{dep} = %.3g keV",eMean));
+  note.DrawLatex(.55,.49,Form("Mean Q_{U+V}(100 ns) = %.3g fC",qMean));
+  note.SetTextColor(kGray+2);note.SetTextSize(.024);
+  note.DrawLatex(.19,.76,"Same muons; independent Geant4 and Heed energy-loss draws");
+  Save(c,dir,"10_geant4_vs_k2a_100ns_mean_normalized");
+  std::cout<<"Geant4 vs K2A 100 ns, matched="<<n
+           <<" mean Edep [keV]="<<eMean
+           <<" mean induced U+V [fC]="<<qMean<<"\n";
+}
+
 void PlotSelection(const std::string& dir,const std::vector<Row>& rows,
                    const std::vector<double>& original,TFile& root) {
   std::vector<double> all,valid;
@@ -536,6 +600,7 @@ void pi_landau_atlas_root(const char* matched_csv,const char* original_csv,const
   SaveSingle(out,"03_garfield_ions",Pick(rows,2),"Garfield++ avalanche ion charge [fC]",kBlue+1,*file,z.size());
   SaveSingle(out,"04_k2a_induced_500ns",z,"K2A U+V ion charge at 500 ns [fC]",kGreen+2,*file,z.size());
   PlotShapes(out,rows,*file);
+  PlotGeant4K2A100(out,rows,*file);
   PlotSelection(out,rows,source,*file);
   PlotUV(out,rows,*file);
   PlotGainPerMuon(out,rows,*file);
