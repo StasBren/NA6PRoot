@@ -33,6 +33,43 @@ def st(x):
             "p90":float(np.percentile(x,90))}
 
 
+def record_sources(lut, z, meta, n_records):
+    """Return extra-record mask and provenance; support actual legacy LUT2.
+
+    In pre-v2.2 builds, rec_extra was not stored. Their builder sorted all
+    records by (event, primary, cloud_rank), and extra_* events sort before
+    archive muon_* events. Infer only if saved event lists prove that
+    ordering and metadata counts agree; otherwise preserve unknown status.
+    """
+    n_extra = int(meta.get("records_extra", 0))
+    n_archive = int(meta.get("records_archive", n_records - n_extra))
+    ensure(n_extra >= 0 and n_archive >= 0 and
+           n_extra + n_archive == n_records,
+           "LUT metadata archive/extra record counts inconsistent")
+    if "rec_extra" in z.files:
+        extra = np.asarray(z["rec_extra"], dtype=bool)
+        ensure(extra.shape == (n_records,), "Stored rec_extra has wrong shape")
+        ensure(int(extra.sum()) == n_extra,
+               "Stored rec_extra conflicts with LUT metadata")
+        return extra, "stored"
+    if n_extra == 0:
+        return np.zeros(n_records, dtype=bool), "no extra records"
+    train_path = lut / "train_events.txt"
+    extra_path = lut / "extra_events.txt"
+    if not train_path.is_file() or not extra_path.is_file():
+        return None, "unknown: no rec_extra or complete build event lists"
+    train = train_path.read_text().split()
+    extra_events = extra_path.read_text().split()
+    if (not train or not extra_events or
+        not all(v.startswith("extra_") for v in extra_events) or
+        not all(not v.startswith("extra_") for v in train) or
+        min(train) <= max(extra_events)):
+        return None, "unknown: could not prove archive/extra event sorting"
+    result = np.zeros(n_records, dtype=bool)
+    result[:n_extra] = True
+    return result, "inferred from frozen event-id sort order (legacy LUT)"
+
+
 def main():
     a=argparse.ArgumentParser(description=__doc__)
     a.add_argument("--lut",required=True,type=Path)
@@ -55,8 +92,9 @@ def main():
     rweighted=np.bincount(owners,weights=z["cl_N_fC"]*z["cl_r_eff_um"],minlength=nr)
     tail=np.bincount(owners,weights=z["cl_N_fC"]*(z["cl_r_eff_um"]>40.),minlength=nr)
     cells=z["rec_cell"].astype(int)
-    extras=z["rec_extra"].astype(bool)
+    extras, source_method = record_sources(x.lut, z, meta, nr)
     ensure(cells.min()>=0 and cells.max()<meta["cells"],"Bad folded-cell number")
+    ensure(len(cells)==nr, "Record/cell census mismatch")
     rng=np.random.default_rng(x.seed)
     rows=[]
     for c in range(meta["cells"]):
@@ -90,13 +128,16 @@ def main():
                 metrics[field]={"full":original,"repeats":st(estimates),
                                 "mean_bias_vs_full":float(np.mean(estimates)-original)}
             rows.append({"cell":c,"records_available":len(ix),
-                         "archive_records":int((~extras[ix]).sum()),
-                         "extra_records":int(extras[ix].sum()),
+                         "archive_records":int((~extras[ix]).sum()) if extras is not None else None,
+                         "extra_records":int(extras[ix].sum()) if extras is not None else None,
                          "sample_per_cell":size,"statistics":metrics})
     ensure(bool(rows),"No sampled cells: check LUT coverage and sample sizes")
     x.out.mkdir(parents=True)
     output={"scope":"TRAINING RECORDS ONLY (no heldout, no sealed, no Garfield)",
             "LUT":str(x.lut.resolve()),"records":nr,"cells":meta["cells"],
+            "source_classification":source_method,
+            "records_archive_metadata":int(meta.get("records_archive", nr-int(meta.get("records_extra",0)))),
+            "records_extra_metadata":int(meta.get("records_extra",0)),
             "replicates":x.replicates,"seed":x.seed,"rows":rows,
             "warning":"This measures sampling precision and source heterogeneity, not true-vs-fast physics accuracy. "
                       "Reducing records cannot cure spatial aliasing without a conditional model."}
@@ -113,7 +154,8 @@ def main():
                              r["extra_records"],r["sample_per_cell"],key,stats["full"],
                              stats["repeats"]["mean"],stats["repeats"]["RMS"],
                              stats["mean_bias_vs_full"]])
-    print("PASS LUT2 record-density diagnostic: ",len(rows),"cell x size rows")
+    print("PASS LUT2 record-density diagnostic:",len(rows),"cell x size rows")
+    print("Record source classification:",source_method)
     print("This is NOT heldout physics validation.")
     print("CSV:",table)
 
