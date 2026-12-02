@@ -59,11 +59,14 @@ class FrameTests(unittest.TestCase):
             old_hash=sha(a.export/"vertices.f64")
             make_plan(a)
             data=json.loads((a.out/"plan.json").read_text())
-            self.assertEqual(data["shared_roi_counts"],{"U":9,"V":11})
+            self.assertEqual(data["shared_roi_counts"],{"U":9,"V":9})
+            self.assertEqual(data["K2A_evaluated_roi_labels"],
+                             data["shared_roi_labels"])
+            self.assertEqual(len(data["original_readout_intersection_labels"]["V"]),11)
             self.assertEqual(data["noncommon_physical_channels"]["U"]
-                             ["S0_only_physical_strips"],[1,2])
+                             ["S0_not_in_comparison_physical_strips"],[1,2])
             self.assertEqual(data["noncommon_physical_channels"]["U"]
-                             ["K2A_only_physical_strips"],[12,13])
+                             ["K2A_not_evaluated_physical_strips"],[12,13])
             b=Args();b.plan=a.out/"plan.json";b.export=None
             b.out=Path(t)/"physical_reframed_S0"
             reframe(b)
@@ -94,9 +97,30 @@ class FrameTests(unittest.TestCase):
             (a.kernel/"kernel.json").write_text(json.dumps({"green_axes":{
                 "D_mm":(np.arange(-20,21)*.17).round(10).tolist(),
                 "dD_mm":.17,"d_sub":10}}))
-            with self.assertRaisesRegex(RuntimeError,"cannot represent"):
+            with self.assertRaisesRegex(RuntimeError,"no common contiguous"):
                 make_plan(a)
             self.assertFalse(a.out.exists())
+
+    def test_frozen_121_node_D_axis_excludes_one_V_edge_but_supports_9_each(self):
+        # Real failure: original V +5 physical strip exceeds frozen D table
+        # by one or more grid corners for some original source clouds.
+        with tempfile.TemporaryDirectory() as t:
+            a,_=fixture(t)
+            with a.moments.open("w",newline="") as f:
+                w=csv.writer(f)
+                w.writerow(["primary","wire","D_U_mm","D_V_mm","base_U","base_V"])
+                w.writerow([0,2,0.,-1.9,8,9])
+            make_plan(a)
+            data=json.loads((a.out/"plan.json").read_text())
+            self.assertEqual(data["shared_roi_counts"],{"U":9,"V":9})
+            self.assertNotIn("V_14",data["shared_roi_labels"]["V"])
+            self.assertIn("V_14",
+                [f"V_{x}" for x in data["noncommon_physical_channels"]["V"]
+                 ["K2A_D_unsupported_physical_strips"]])
+            self.assertEqual(len(data["K2A_evaluated_roi_labels"]["U"]),9)
+            self.assertEqual(len(data["K2A_evaluated_roi_labels"]["V"]),9)
+            self.assertEqual(data["K2A_roi_equal_plane_width"],9)
+            self.assertTrue(data["K2A_excluded_interpolation_corner_failures"]["V"])
 
     def test_no_reframe_after_source_has_changed(self):
         with tempfile.TemporaryDirectory() as t:
