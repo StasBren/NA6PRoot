@@ -2,6 +2,8 @@
 
 
 
+**New 100 ns PI comparison:** [PI_100NS_FRACTION_AND_GAIN.md](PI_100NS_FRACTION_AND_GAIN.md) documents the new ROOT figure `10_geant4_vs_k2a_100ns_mean_normalized.png`, comparing Geant4 gas Edep with K2A's 100 ns U+V ion-only signal using the same 929 muons, arithmetic-mean normalized. Use a new v4 output directory.
+
 **Current PI plotting convention:** arithmetic-mean scaling and mean/RMS annotations only; v3 ROOT plotting outputs are nine PNGs plus histograms.root, with the gain/fraction legends positioned away from the data.
 
 **Charge-fraction literature and per-muon gain follow-up:** [PI_100NS_FRACTION_AND_GAIN.md](PI_100NS_FRACTION_AND_GAIN.md), showing which 100 ns denominators are comparable and the new ROOT plots 08 and 09.
