@@ -152,7 +152,6 @@ def main():
            "min_start_wire","max_start_wire","kth_nn_um")
     ew=csv.DictWriter(log,fieldnames=ecols);ew.writeheader()
     jw=csv.DictWriter(job,fieldnames=COLS);jw.writeheader()
-    from pathlib import Path
     started=time.perf_counter()
     for i,index in enumerate(chosen):
         r=rows[index]; cid=ids[index]
