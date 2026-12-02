@@ -32,8 +32,23 @@ def make_comparison(plan_path,s0_path,k2a_path,out_path,domain_path=None):
     plan=json.loads(plan_path.read_text())
     need(plan["status"].startswith("S0_REFERENCE_FRAME_SAFE;"),
          "No source-verified phase and D-axis physical ROI plan")
-    need(plan["shift"]=={"U":0,"V":0},
-         "Raw S0 reference requires UNCHANGED strip origins; use recentered workflow instead")
+    shift=plan["shift"]
+    need(set(shift)=={"U","V"} and all(isinstance(v,int) and abs(v)<=4 for v in shift.values()),
+         "Unexpected source physical strip shift")
+    # For phase-safe shifted readout the original ion positions/weights remain
+    # unchanged, but the S0 replay uses an explicitly relabeled physical
+    # strip base. Refuse such a comparison without the exact nonoverwriting
+    # reframe provenance produced by v2b_s0_recenter.py.
+    if shift!={"U":0,"V":0}:
+        proof=s0_path.parent/"S0_reframed_export/frame_provenance.json"
+        need(proof.is_file(),"Shifted S0 physical strip frame has no immutable source provenance")
+        f=json.loads(proof.read_text())
+        need(f["shifts"]==shift and
+             f["new_frame"]==plan["new_strip_base"] and
+             f["original_source_vertices_sha256"]==plan["source_vertices_sha256"] and
+             f["original_source_ions_sha256"]==plan["source_ions_sha256"] and
+             f["all_ion_xy_t_unchanged"] and f["all_ion_weights_unchanged"],
+             "Physical strip-frame translation provenance changed")
     S0=plan["S0_physical_11_strip_labels"]
     Klabels=plan["K2A_evaluated_roi_labels"]
     shared=plan["shared_roi_labels"]
@@ -100,6 +115,8 @@ def make_comparison(plan_path,s0_path,k2a_path,out_path,domain_path=None):
         "source_physical_ROI_plan":str(plan_path.resolve()),
         "source_full_ion_domain":sourceDomain,
         "S0_full_11x2_channels":S0,
+        "physical_readout_strip_shift":shift,
+        "shifted_source_verified_from_original_full_true_ion_export":bool(shift!={"U":0,"V":0}),
         "K2A_computed_physical_channels":Klabels,
         "common_physical_ROI":shared,
         "full_11x2_readout_compared":full,
