@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # K2A-v2b seven-wire Green/kernel RESEARCH, isolated from original S0/K2A.
 #   bash run_v2b.sh plan v1   (no physics)
+#   bash run_v2b.sh check v1  (runtime libs / exact frozen dependencies; NO output)
 #   bash run_v2b.sh build v1  (frozen P3 Green transport + S0 comparison)
 # Every output is versioned, never overwritten. Kernel build is NOT approval.
 set -euo pipefail
@@ -18,7 +19,7 @@ mode="plan"
 tag="v1"
 if [[ "$#" -ge 1 ]];then mode="$1";fi
 if [[ "$#" -ge 2 ]];then tag="$2";fi
-[[ "$mode" == plan || "$mode" == build ]] || { echo "Usage: bash $0 plan|build v1" >&2; exit 2; }
+[[ "$mode" == plan || "$mode" == check || "$mode" == build ]] || { echo "Usage: bash $0 plan|check|build v1" >&2; exit 2; }
 [[ "$tag" =~ ^v[0-9]+$ ]] || { echo "Bad version tag $tag" >&2;exit 2; }
 PL="$R/k2a_v2b_grid_plan_$tag"
 OUT="$R/k2a_v2b_green_kernel_$tag"
@@ -53,8 +54,34 @@ fi
 [[ -f "$PL/grid_plan.json" && -f "$PL/wires.txt" && -f "$PL/radii.txt" ]] || {
  echo "STOP missing preflight; first run: bash $0 plan $tag" >&2;exit 2;
 }
-[[ ! -e "$OUT" ]] || { echo "STOP versioned Green output exists: $OUT" >&2;exit 2; }
+# Build-only output check happens AFTER dependency checks so 'check' can
+# inspect a failed v1 installation without touching or overwriting it.
 if [[ -f "$HOME/t_ladder_deps.env" ]];then source "$HOME/t_ladder_deps.env";fi
+# Source the existing ROOT runtime if root-config is not already available.
+# This does not change the physical ion or weighting model.
+if ! command -v root-config >/dev/null 2>&1; then
+  ROOT_ENV="$HOME/na6p/install/root/bin/thisroot.sh"
+  [[ -f "$ROOT_ENV" ]] || { echo "STOP ROOT environment missing: $ROOT_ENV" >&2; exit 2; }
+  source "$ROOT_ENV"
+fi
+# Optionally provide the exact installed Garfield++ lib directory with
+# MWPC_GARFIELD_LIB_DIR or an already configured GARFIELD_HOME.
+# Never silently select an arbitrary different Garfield++ install.
+if [[ -n "${MWPC_GARFIELD_LIB_DIR:-}" ]];then
+  GF_LIB="$MWPC_GARFIELD_LIB_DIR"
+  [[ -f "$GF_LIB/libHeed.so" ]] || {
+    echo "STOP MWPC_GARFIELD_LIB_DIR does not contain libHeed.so: $GF_LIB" >&2; exit 2;
+  }
+  export LD_LIBRARY_PATH="$GF_LIB:${LD_LIBRARY_PATH:-}"
+elif [[ -n "${GARFIELD_HOME:-}" ]];then
+  for GF_LIB in "$GARFIELD_HOME/lib" "$GARFIELD_HOME/lib64" \
+                "$GARFIELD_HOME/build/lib" "$GARFIELD_HOME/build"; do
+    if [[ -f "$GF_LIB/libHeed.so" ]];then
+      export LD_LIBRARY_PATH="$GF_LIB:${LD_LIBRARY_PATH:-}"
+      break
+    fi
+  done
+fi
 set +u
 if [[ -z "$MWPC_GREEN_BIN" ]];then MWPC_GREEN_BIN="$HOME/na6p/build-spatial/p3_green_grid_paths";fi
 if [[ -z "$MWPC_ION_MOBILITY" || -z "$MWPC_SPECTRAL_LUT" || -z "$MWPC_NUMW_DIR" ]];then
@@ -66,6 +93,39 @@ for p in "$MWPC_GREEN_BIN" "$MWPC_ION_MOBILITY" "$MWPC_SPECTRAL_LUT" \
          "$MWPC_NUMW_DIR/p3_replay_full_spectral_muon.py";do
  [[ -f "$p" ]] || { echo "STOP missing frozen transport/weighting input $p" >&2;exit 2; }
 done
+[[ -x "$MWPC_GREEN_BIN" ]] || { echo "STOP frozen Green binary is not executable" >&2;exit 2; }
+command -v ldd >/dev/null 2>&1 || {
+ echo "STOP ldd is required for shared-library preflight" >&2;exit 2;
+}
+# IMPORTANT: check ALL transitively required libraries before creating $OUT.
+# An ELF binary can exist but still fail on libHeed.so/libGarfield.so/ROOT.
+LD_REPORT="$(ldd "$MWPC_GREEN_BIN" 2>&1)" || {
+ echo "$LD_REPORT" >&2
+ echo "STOP ldd could not inspect the frozen Green executable" >&2;exit 2;
+}
+MISSING_LIBS="$(printf '%s\n' "$LD_REPORT" | grep 'not found' || true)"
+if [[ -n "$MISSING_LIBS" ]];then
+  echo "STOP frozen Green executable has unresolved runtime libraries:" >&2
+  echo "$MISSING_LIBS" >&2
+  echo "Find the matching Garfield++ installation with:" >&2
+  echo "  find \"\$HOME/na6p\" \"\$HOME\" -name libHeed.so -print 2>/dev/null" >&2
+  echo "Then export MWPC_GARFIELD_LIB_DIR=/ACTUAL/DIRECTORY/CONTAINING/libHeed.so" >&2
+  echo "The same frozen Garfield++ installation used to build p3_green_grid_paths is required." >&2
+  exit 2
+fi
+# Confirm this is the *frozen transport* executable rather than a
+# similarly named or stale program; a no-argument call is non-destructive.
+USAGE="$("$MWPC_GREEN_BIN" 2>&1 || true)"
+if [[ "$USAGE" != *"usage: p3_green_grid_paths"* ]];then
+  echo "$USAGE" >&2
+  echo "STOP frozen Green binary did not report expected usage" >&2;exit 2;
+fi
+echo "PASS frozen Green executable runtime dependencies; no missing shared libraries"
+if [[ "$mode" == check ]];then
+  echo "PASS K2A-v2b runtime preflight only; no outputs created"
+  exit 0
+fi
+[[ ! -e "$OUT" ]] || { echo "STOP versioned Green output exists: $OUT" >&2;exit 2; }
 "$PY" - "$PL/grid_plan.json" "$OLD" "$MICRO" "$F/events.csv" "$R" <<'PY'
 import hashlib,json,pathlib,shutil,sys
 plan=pathlib.Path(sys.argv[1]);old=pathlib.Path(sys.argv[2])
