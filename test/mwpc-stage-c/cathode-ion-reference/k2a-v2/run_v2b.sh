@@ -135,7 +135,7 @@ try:
     importlib.import_module("p3_spectral_weighting_lut")
 except Exception as exc:
     raise SystemExit("STOP weighting-table Python preflight: "+str(exc)+
-        "\\nCheck/install SciPy in the RUNNER interpreter, e.g. "+
+        "\nCheck/install SciPy in the RUNNER interpreter, e.g. "+
         "$HOME/na6p/venvs/mwpc-viz-isolated/bin/python -m pip install scipy")
 print("PASS weighting Python imports: numpy",numpy.__version__,
       "scipy",scipy.__version__)
@@ -217,7 +217,7 @@ import json,pathlib,sys,numpy,scipy
 p=pathlib.Path(sys.argv[1])/"python_environment.json"
 if not p.exists():
     p.write_text(json.dumps({"python":sys.version,"numpy":numpy.__version__,
-        "scipy":scipy.__version__},indent=2)+"\\n")
+        "scipy":scipy.__version__},indent=2)+"\n")
 PY
 W="$(cat "$PL/wires.txt")"; RU="$(cat "$PL/radii.txt")"
 read -r DMAX NTAU TAUMAX < <("$PY" - "$PL/grid_plan.json" <<'PY'
