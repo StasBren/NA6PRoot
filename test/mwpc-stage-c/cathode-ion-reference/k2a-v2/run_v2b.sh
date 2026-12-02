@@ -57,6 +57,12 @@ for case in cases:
         raise SystemExit("STOP missing or duplicate Green/K2A waveform for "+case.name)
 print("PASS prior kernel regression and 5 complete read-only S0 waveform pairs")
 PY
+ # Check BOTH comparison variants fully before creating either report
+ # folder. This prevents a later K2A mismatch from stranding a G report.
+ "$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
+   --prediction "$OUT/S0_comparison" --variant G --out "$OUT/S0_green_closure_report" --check-only
+ "$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
+   --prediction "$OUT/S0_comparison" --variant K2Akern --out "$OUT/S0_k2a_waveform_report" --check-only
  "$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
    --prediction "$OUT/S0_comparison" --variant G --out "$OUT/S0_green_closure_report"
  "$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
