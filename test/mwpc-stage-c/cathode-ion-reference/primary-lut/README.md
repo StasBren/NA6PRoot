@@ -32,6 +32,8 @@ Heed primary (u, v, w, t0)                                    [real or fast]
 
 > **Status (2026-12-02, extended research path).** The new high-statistics *preliminary* Poisson/empirical-Heed + primary-LUT + existing-K2A study has source code, and its geometry frame gate (977/977) and K2A 100 ns batch parity gate (30 usable + 8 blocked; maximum difference 1.42e-13 fC) have PASSED on real WSL data. The 100/10000-muon fast-model prediction and LUT training-density audit are still pending. Existing 10,000-muon Heed/Garfield production from the original 2M-parent Geant4 campaign is at **1800 V**, not the 2100 V microscopic reference. See [FAST10K_2100V_PLAN.md](FAST10K_2100V_PLAN.md) for approved order: audit numerical K2A domain → compile and parity-gate 100ns batch → 100-muon fast pilot → 10k prediction, plus separate LUT training-data-density and kNN diagnostics. Do not use the new fast plot as true 10k Garfield++ data.
 
+> **K2A-v2 development started (2026-12-02):** [separate k2a-v2 component](../k2a-v2/README.md) now provides an experimental fail-closed radius-only proposal with byte-identical K2A-v1 passthrough, 977 nonsealed-event replay, synthetic out-of-domain tests and ±wire coverage inventory. It is **source-committed but not yet WSL-tested or physically S0 validated**. The original K2A kernel, 929/977 reference acceptance, LUT2 and sealed data remain unchanged. Do **not** count the 46 proposed radius-only candidates as experimentally or microscopically validated rescued events; full S0/extended-radius and wider-wire kernel validation remain pending.
+
 ## Status
 
 | Level | What |
