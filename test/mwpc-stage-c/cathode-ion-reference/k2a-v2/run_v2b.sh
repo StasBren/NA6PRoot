@@ -4,6 +4,7 @@
 #   bash run_v2b.sh check v1  (runtime libs / exact frozen dependencies; NO output)
 #   bash run_v2b.sh build v1  (frozen P3 Green transport + S0 comparison)
 #   bash run_v2b.sh resume v2 (ONLY after Green paths completed and before Green table creation)
+#   bash run_v2b.sh report v2 (ONLY compare existing S0/G/K2A waveform files)
 # Every output is versioned, never overwritten. Kernel build is NOT approval.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -20,7 +21,7 @@ mode="plan"
 tag="v1"
 if [[ "$#" -ge 1 ]];then mode="$1";fi
 if [[ "$#" -ge 2 ]];then tag="$2";fi
-[[ "$mode" == plan || "$mode" == check || "$mode" == build || "$mode" == resume ]] || { echo "Usage: bash $0 plan|check|build|resume v1" >&2; exit 2; }
+[[ "$mode" == plan || "$mode" == check || "$mode" == build || "$mode" == resume || "$mode" == report ]] || { echo "Usage: bash $0 plan|check|build|resume|report v1" >&2; exit 2; }
 [[ "$tag" =~ ^v[0-9]+$ ]] || { echo "Bad version tag $tag" >&2;exit 2; }
 PL="$R/k2a_v2b_grid_plan_$tag"
 OUT="$R/k2a_v2b_green_kernel_$tag"
@@ -28,6 +29,43 @@ for p in "$PY" "$MICRO" "$F/events.csv" "$OLD/kernel.json" "$SA/s_green_table.py
  [[ -f "$p" ]] || { echo "STOP missing $p" >&2;exit 2; }
 done
 [[ -d "$EXTRACT" && -d "$F/moments" ]] || { echo "STOP missing previous moments" >&2;exit 2; }
+
+# REPORT-ONLY recovery: both the physical seven-wire Green table and the
+# K2A waveforms already exist after a formatter/comparator failure. We must
+# NOT re-run RKF, Green weighting or harmonic-kernel construction.
+if [[ "$mode" == report ]];then
+ [[ -d "$OUT/S0_comparison" && -f "$OUT/kernel_regression/kernel_overlap.json" &&
+    -f "$OUT/green/axes.json" && -f "$OUT/kernel/kernel.json" ]] || {
+   echo "STOP cannot compare: complete existing Green/kernel/regression data are missing" >&2
+   exit 2
+ }
+ [[ ! -e "$OUT/S0_green_closure_report" && ! -e "$OUT/S0_k2a_waveform_report" ]] || {
+   echo "STOP report output already exists; refusing overwrite" >&2;exit 2
+ }
+ "$PY" - "$OUT" <<'PY'
+import json,pathlib,sys
+out=pathlib.Path(sys.argv[1])
+overlap=json.loads((out/"kernel_regression/kernel_overlap.json").read_text())
+if overlap["status"]!="PASS_NUMERICAL_OVERLAP":
+    raise SystemExit("STOP old/new K2A kernel overlap was not passed")
+cases=sorted((out/"S0_comparison").glob("muon_*"))
+if len(cases)!=5:
+    raise SystemExit("STOP need exactly 5 previously prepared S0 cases")
+for case in cases:
+    if len(list(case.glob("G_v2b_*/replay/waveforms.csv")))!=1 or len(
+        list(case.glob("K2Akern_v2b_*/replay/waveforms.csv")))!=1:
+        raise SystemExit("STOP missing or duplicate Green/K2A waveform for "+case.name)
+print("PASS prior kernel regression and 5 complete read-only S0 waveform pairs")
+PY
+ "$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
+   --prediction "$OUT/S0_comparison" --variant G --out "$OUT/S0_green_closure_report"
+ "$PY" "$HERE/v2b_waveform_compare.py" --s0-run "$S0" \
+   --prediction "$OUT/S0_comparison" --variant K2Akern --out "$OUT/S0_k2a_waveform_report"
+ cat "$OUT/S0_green_closure_report/waveform_comparison.md"
+ cat "$OUT/S0_k2a_waveform_report/waveform_comparison.md"
+ echo "PASS reports generated from existing files only; physics validity NOT established"
+ exit 0
+fi
 
 if [[ "$mode" == plan ]];then
  [[ -d "$S0" ]] || { echo "STOP existing S0 development source missing: $S0" >&2;exit 2; }
