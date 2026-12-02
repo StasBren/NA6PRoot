@@ -55,14 +55,18 @@ def main():
             np.allclose(R[:700,0],K[:,0],rtol=0,atol=1e-10),
             "S0 and K2A full model 0-7000ns numerical time grids differ")
     expectedS0=p["S0_physical_11_strip_labels"]
-    expectedK=p["K2A_original_11_strip_labels"]
+    expectedK=p["K2A_evaluated_roi_labels"]
+    originalK=p["K2A_original_11_strip_labels"]
+    require(len(expectedK["U"])==len(expectedK["V"])>=7 and all(
+        len(expectedK[side])==p["shared_roi_counts"][side] for side in ("U","V")),
+        "S0/K2A common physical ROI must be equal-width and at least seven strips")
     for side in ("U","V"):
         source=[s for s in ch[1:] if s.startswith(side+"_")]
         model=[s for s in kh[1:] if s.startswith(side+"_")]
         require(source==expectedS0[side],
                 "S0 output physical channel identity differs from audited recentered source")
         require(model==expectedK[side],
-                "K2A output physical channel identity differs from frozen original kernel")
+                "K2A output physical channel identity differs from planned supported D-axis ROI")
         shared=p["shared_roi_labels"][side]
         require(set(source)&set(model)==set(shared),
                 "S0 and K2A actual physical strip union/intersection changed")
@@ -77,28 +81,28 @@ def main():
             "source_S0_cloud":str(cpath.resolve()),
             "source_K2A":str(kpath.resolve()),
             "full_S0_strips":expectedS0,
-            "full_K2A_strips":expectedK,
+            "evaluated_K2A_strips":expectedK,
+            "nominal_original_K2A_strips":originalK,
             "common_physical_ROI":p["shared_roi_labels"],
             "S0_and_K2A_edge_channels_differ":True,
             "ROI_scope_not_full_readout":True,
             "excluded_edge_charge":{}}
     for side in ("U","V"):
         uniqueS=sorted(set(expectedS0[side])-set(p["shared_roi_labels"][side]))
-        uniqueK=sorted(set(expectedK[side])-set(p["shared_roi_labels"][side]))
-        d={"S0_only_channel_names":uniqueS,"K2A_only_channel_names":uniqueK}
+        uniqueK=sorted(set(originalK[side])-set(p["shared_roi_labels"][side]))
+        d={"S0_not_compared_channel_names":uniqueS,
+           "K2A_not_evaluated_physical_channel_names":uniqueK,
+           "K2A_unevaluated_edge_charge_is_unknown":True}
         for ns in (10,50,700):
             _,fullS=channel_q(C,ch,expectedS0[side],ns)
             _,edgeS=channel_q(C,ch,uniqueS,ns)
-            _,fullK=channel_q(K,kh,expectedK[side],ns)
-            _,edgeK=channel_q(K,kh,uniqueK,ns)
             d[str(10*ns)+"ns"]={
-                "S0_only_edge_abs_charge_fC":edgeS,
-                "S0_edge_fraction_of_S0_abs_channel_charge":
+                "S0_excluded_edge_abs_charge_fC":edgeS,
+                "S0_excluded_edge_fraction_of_S0_abs_channel_charge":
                      edgeS/fullS if fullS>0 else None,
-                "K2A_only_edge_abs_charge_fC":edgeK,
-                "K2A_edge_fraction_of_K2A_abs_channel_charge":
-                     edgeK/fullK if fullK>0 else None,
-                "EXPLICITLY_NOT_COMPARED":"S0-only and K2A-only physical strips differ"}
+                "K2A_excluded_edge_abs_charge_fC":None,
+                "K2A_excluded_edge_fraction":None,
+                "EXPLICITLY_NOT_COMPARED":"K2A outside selected D-supported ROI was NOT COMPUTED"}
         result["excluded_edge_charge"][side]=d
     a.out.mkdir(parents=True)
     # Cropped waveforms are NEW analysis products only; original S0/K2A
@@ -118,9 +122,9 @@ def main():
     lines=["# Independent S0 2100V versus seven-wire K2A on EXACT physical-strip ROI",
            "",
            "**This is NOT full readout closure.** The frozen ±12mm phase LUT",
-           "requires a safe recentered S0 11-strip window, whereas K2A retains",
-           "the original 11-strip physical channel set. Only their real",
-           "intersection is compared, using all K2A 700 10ns bins (0–7000ns).",
+           "requires a safe recentered S0 11-strip window. Frozen K2A D",
+           "interpolation is unavailable on certain original edge channels.",
+           "Only its verified common physical ROI is evaluated: 700 bins (0–7000ns).",
            "No channel is renamed, extrapolated, interpolated or replaced by zero.",
            "",
            "| Plane | Shared strips | L2 on shared 7us | ΔQ100 (fC) | rel ΔQ100 | ΔQ500 (fC) |",
@@ -134,19 +138,18 @@ def main():
                      f"{q['difference_sum_fC']:+.7g} | "+
                      ("undefined" if r is None else f"{100*r:+.5g}%")+" | "+
                      f"{q5['difference_sum_fC']:+.7g} |")
-    lines+=["","## Uncompared physical edge signal (absolute 100ns channel charge)",
+    lines+=["","## Physical strip signals excluded from the ROI (absolute 100ns charge)",
             "",
-            "| Plane | S0-only channels | S0 outside-ROI charge | K2A-only channels | K2A outside-ROI charge |",
-            "|---|---|---:|---|---:|"]
+            "| Plane | Excluded S0 physical channels | S0 excluded 100ns charge fraction | K2A unevaluated physical channels | K2A excluded charge |",
+            "|---|---|---:|---|---|"]
     for side in ("U","V"):
         x=result["excluded_edge_charge"][side]
         z=x["100ns"]
-        s=z["S0_edge_fraction_of_S0_abs_channel_charge"]
-        k=z["K2A_edge_fraction_of_K2A_abs_channel_charge"]
-        lines.append("| "+side+" | "+repr(x["S0_only_channel_names"])+
-                     " | "+("undefined" if s is None else f"{100*s:.6g}%")+
-                     " | "+repr(x["K2A_only_channel_names"])+
-                     " | "+("undefined" if k is None else f"{100*k:.6g}%")+" |")
+        frac=z["S0_excluded_edge_fraction_of_S0_abs_channel_charge"]
+        lines.append("| "+side+" | "+repr(x["S0_not_compared_channel_names"])+
+                     " | "+("undefined" if frac is None else f"{100*frac:.6g}%")+
+                     " | "+repr(x["K2A_not_evaluated_physical_channel_names"])+
+                     " | **not calculated (outside supported ROI)** |")
     lines+=["","## Independent raw-ion timing versus cloud-time S0",
             "","This difference measures the timing approximation, not the K2A spatial interpolation."]
     for side in ("U","V"):
@@ -155,7 +158,8 @@ def main():
                      f"{x['full_waveform_relative_L2']:.6g}")
     lines+=["","**No detector hit-efficiency or VMM3a electronics simulation has been performed.**",
             "Even excellent ROI accuracy cannot establish full 11-strip closure if the excluded edge",
-            "channels carry significant signal; that must be investigated independently."]
+            "channels carry significant signal; that must be investigated independently.",
+            "K2A excluded-edge charge is UNKNOWN and cannot be inferred to be zero."]
     (a.out/"comparison.md").write_text("\n".join(lines)+"\n")
     print("PASS ROI-only source-true K2A/S0 diagnostic, separate edge fractions and S0 timing ablation")
     print((a.out/"comparison.md").read_text())
