@@ -83,7 +83,8 @@ for file in histograms.root 01_geant4_energy.png 02_heed_electrons.png \
   03_garfield_ions.png 04_k2a_induced_500ns.png \
   05_mean_normalized_shapes.png 06_geant4_selection_bias.png \
   07_U_V_induced_500ns.png 08_effective_ion_gain_per_muon.png \
-  09_UV_ion_fraction_100_to_1000ns.png; do
+  09_UV_ion_fraction_100_to_1000ns.png \
+  10_geant4_vs_k2a_100ns_mean_normalized.png; do
   if [[ ! -s "$OUTPUT/$file" ]]; then
     cat "$OUTPUT/root_plot.log"
     echo "ERROR: missing nonempty ROOT output: $OUTPUT/$file" >&2
