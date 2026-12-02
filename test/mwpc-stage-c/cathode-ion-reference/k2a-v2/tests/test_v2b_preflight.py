@@ -78,6 +78,74 @@ class WaveformTests(unittest.TestCase):
             self.assertAlmostEqual(x["planes"]["U"]["full_waveform_relative_L2"],0.)
             self.assertAlmostEqual(x["planes"]["V"]["full_waveform_relative_L2"],0.)
 
+    def test_full_700_bin_model_matches_first_700_of_10000_bin_S0(self):
+        # Actual K2A-v2b development scope: 7 us model vs 100 us S0.
+        # The later 93 us of S0 must NOT contaminate the common-window L2.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            s0=root/"s0"/"replay"
+            model=root/"model"/"replay"
+            s0.mkdir(parents=True);model.mkdir(parents=True)
+            t_ref=np.arange(10000)*10.+5.
+            t_model=t_ref[:700]
+            u=np.full(10000,.2)
+            v=np.full(10000,.1)
+            u[700:]=1e5
+            v[700:]=-1e5
+            np.savetxt(s0/"waveforms.csv",
+                       np.column_stack([t_ref,u,v]),delimiter=",",
+                       header="time_ns,U_1,V_-1",comments="")
+            np.savetxt(model/"waveforms.csv",
+                       np.column_stack([t_model,np.full(700,.2),np.full(700,.1)]),
+                       delimiter=",",header="time_center_ns,U_1,V_-1",
+                       comments="")
+            x=analyze(root/"s0",root/"model")
+            self.assertEqual(x["alignment"]["S0_total_time_bins"],10000)
+            self.assertEqual(x["alignment"]["candidate_total_time_bins"],700)
+            self.assertEqual(x["alignment"]["S0_tail_bins_excluded"],9300)
+            self.assertEqual(x["comparison_window_ns"],[0.,7000.])
+            self.assertAlmostEqual(x["planes"]["U"]["full_waveform_relative_L2"],0.)
+            self.assertAlmostEqual(x["planes"]["V"]["full_waveform_relative_L2"],0.)
+            self.assertAlmostEqual(x["planes"]["U"]["charge"]["100"]["S0_sum_fC"],20.)
+            self.assertAlmostEqual(x["planes"]["U"]["charge"]["500"]["S0_sum_fC"],100.)
+
+    def test_time_mismatch_inside_common_700_bins_still_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            s0=root/"s0"/"replay"
+            model=root/"model"/"replay"
+            s0.mkdir(parents=True);model.mkdir(parents=True)
+            t_ref=np.arange(10000)*10.+5.
+            t_model=t_ref[:700].copy()
+            t_model[500]+=.1
+            y=np.ones(10000)
+            np.savetxt(s0/"waveforms.csv",
+                       np.column_stack([t_ref,y,y]),delimiter=",",
+                       header="t_ns,U_1,V_-1",comments="")
+            np.savetxt(model/"waveforms.csv",
+                       np.column_stack([t_model,y[:700],y[:700]]),
+                       delimiter=",",header="time_center_ns,U_1,V_-1",comments="")
+            with self.assertRaisesRegex(RuntimeError,"NUMERIC TIME"):
+                analyze(root/"s0",root/"model")
+
+    def test_reference_shorter_than_model_refuses_extrapolation(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            s0=root/"s0"/"replay"
+            model=root/"model"/"replay"
+            s0.mkdir(parents=True);model.mkdir(parents=True)
+            t_ref=np.arange(600)*10.+5.
+            t_model=np.arange(700)*10.+5.
+            y=np.ones(700)
+            np.savetxt(s0/"waveforms.csv",
+                       np.column_stack([t_ref,y[:600],y[:600]]),
+                       delimiter=",",header="t_ns,U_1,V_-1",comments="")
+            np.savetxt(model/"waveforms.csv",
+                       np.column_stack([t_model,y,y]),delimiter=",",
+                       header="time_center_ns,U_1,V_-1",comments="")
+            with self.assertRaisesRegex(RuntimeError,"SHORTER"):
+                analyze(root/"s0",root/"model")
+
     def test_real_numeric_time_offset_is_rejected(self):
         # A 5ns offset is a PHYSICAL binning ambiguity, not just metadata.
         with tempfile.TemporaryDirectory() as d:
