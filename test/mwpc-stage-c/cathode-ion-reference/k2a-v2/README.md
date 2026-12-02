@@ -1,6 +1,6 @@
 # NA60+ K2A-v2: versioned response development
 
-**Checkpoint 2026-12-02. Code committed; new v2a needs first WSL build and replay. NOT PHYSICS VALIDATED.** No frozen K2A, S-ladder kernel, Garfield archive, LUT2 or sealed event is modified.
+**Checkpoint 2026-12-02. K2A-v2a C++ tests and 977-event replay PASSED on WSL; 46 experimental radius proposals remain NOT PHYSICS VALIDATED. K2A-v2b wider-wire Green/K2A source workflow is committed but has NOT yet been built or compared against S0.** No frozen K2A, S-ladder kernel, Garfield archive, LUT2 or sealed event is modified.
 
 ## Two different problems
 
@@ -8,7 +8,7 @@
 
 **v2b — additional collecting wires.** New kernel data and S0 waveform validation are needed for wires ±2, ±3 and beyond, especially high-angle/higher-multiplicity tracks. A new particle-specific summation algorithm is NOT necessary: the existing K2AStrip evaluator already reads arbitrary wire axes and linearly superposes clouds. Its existing reference kernel is the restriction, as are upstream nonlinear avalanche assumptions.
 
-The 10k fast J/ψ-muon study has 9549/10000 K2A-domain-usable muons; 422 radius-only, 21 wire-only and 8 mixed domain failures. These are not experimental hit inefficiencies.
+The 10k fast J/ψ-muon study has 9549/10000 K2A-domain-usable muons; 422 radius-only, 21 wire-only and 8 mixed domain failures. These are not experimental hit inefficiencies. WSL v2a replay reproduced all 929 original v1-accepted signals to max 2.27374e-13 fC, flagged **46 experimental radius-only proposals** (no recalculated strip shifts), and kept two unsupported-wire events blocked. The separate wire inventory found two of 977 microscopic and 29 of 10000 fast-model muons on wires outside ±1, and **none outside ±3**. These muon-only datasets do not establish high-angle hadron coverage.
 
 ## The implemented v2a experiment
 
@@ -60,6 +60,39 @@ cat "$R/k2a_v2b_wire_inventory_v1/inventory.md"
 ~~~
 
 The source inventory is 977 existing nonsealed microscopic and 10k already-generated *preliminary* fast-model J/ψ muons. These do NOT establish acceptance of arbitrary hadrons or large-angle tracks.
+
+## v2b: plan and build a new physically transported seven-wire Green kernel
+
+The standalone [v2b_grid_plan.py](v2b_grid_plan.py) performs a no-physics scan of exactly the existing 977 microscopic and 10,000 fast-model nonsealed moments plus the **full ion-birth radii** from the existing independently prepared S0 development exports. It retains every original kernel radius node, D coordinate and time/angle axis, and extends radius only if an observed cloud or S0 individual ion requires it. It plans a symmetric −3,−2,−1,0,+1,+2,+3 wire axis, predicts Green/K memory and disk consumption, and rejects unsupported physical radii beyond the original nine-wire model's generator domain.
+
+The [run_v2b.sh](run_v2b.sh) tool has two explicitly separate, versioned stages:
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+
+# ONLY a read-only preflight; requires existing nonsealed S0 full-ion exports.
+bash "$P/run_v2b.sh" plan v1
+cat "$R/k2a_v2b_grid_plan_v1/grid_plan.md"
+~~~
+
+**Review the radius maximum, 7-wire table memory/disk estimates and S0 source selection first.** The second command actually runs the original P3 single-ion RKF transport generator, applies the frozen spectral weighting LUT, compresses a new K2A harmonic kernel and checks every original common-wire/common-radius K0/Kc/Ks/KA row for numerical consistency. Nothing overwrites original kernel outputs. This step is resource-intensive:
+
+~~~bash
+# Only after successful, reviewed plan and frozen T-ladder dependency setup:
+# source ~/t_ladder_deps.env     # run_v2b.sh sources it automatically if present
+bash "$P/run_v2b.sh" build v1
+
+cat "$R/k2a_v2b_green_kernel_v1/S0_waveform_report/waveform_comparison.md"
+~~~
+
+The resulting **S0 versus new K2A-v2b** U/V waveforms are compared on the same nonsealed development ion starts, with full signed waveform relative L2, per-strip and plane 100/500 ns integrated charge, leading strip and charge centroids. This is a descriptive comparison, **not an automatic physics PASS**. Shaped pulse, threshold/timing, reconstruction and larger-angle/multitrack validation require subsequent checks. Do not promote the new kernel for production merely because it covers ±3 collecting wires or reproduces old K rows.
+
+The current original local nine-wire analytic patch is physically distinct from an arbitrary full chamber; the seven-wire kernel is valid only after closure in its actual field/weighting geometry.
 
 ## Mandatory physics work after the v2a replay
 
