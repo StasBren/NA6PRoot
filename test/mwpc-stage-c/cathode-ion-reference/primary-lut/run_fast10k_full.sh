@@ -22,11 +22,9 @@ MODE="${1:-check}"
 }
 check_file() { [[ -f "$1" ]] || { echo "STOP missing $1" >&2; exit 2; }; }
 verify_gates() {
-  for file in "$V" "$SRC" "$SRC/../selection_manifest.json" "$LUT/lut.json" "$LUT/lut.npz" \
+  for file in "$V" "$SRC" "$LUT/lut.json" "$LUT/lut.npz" \
               "$LUT/ionization.npz" "$BATCH" "$PILOT/manifest.json" "$PILOT_REPORT/report.json"; do
-    # SRC/../selection_manifest.json is a path with the CSV filename as an intermediate:
-    # use the parent directory explicitly below instead.
-    if [[ "$file" != "$SRC/../selection_manifest.json" ]]; then check_file "$file"; fi
+    check_file "$file"
   done
   check_file "$(dirname "$SRC")/selection_manifest.json"
   "$V" - "$R" "$SRC" "$LUT" <<'PY'
