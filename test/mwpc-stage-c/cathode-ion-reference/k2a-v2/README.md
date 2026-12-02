@@ -441,6 +441,45 @@ cat "$R/k2a_v2b_S0_muon0664_phase_v1/phase.md"
 
 The exporter/replay modules used for event 0664 are verified against the original, **not edited**. Real independent weighting replay and K2A ROI comparison have **not** been executed for muon_0664 yet. The new S0 code/data do not modify previous 0599 results or the seven-wire kernel. **Electronics remains deferred by user request.**
 
+## 2026-12-02: second real extended-wire muon_0664 source and phase audit completed
+
+**Actual user WSL result:** the dedicated `run_v2b_s0_0664.sh` stages `check v1`, `export v1` and `phase v1` all passed with frozen source hashes and a complete independent RKF transport of **188,161 original ion trajectories**, **31,247,757 exact positive ions in weighted multiplicity**, and **268,155,038 frozen trajectory vertices** at the 2100V static gas/field. Frozen transport is at `$R/k2a_v2b_S0_muon0664_export_v1/frozen_export`. **No weighting replay was yet performed**. NEVER repeat this completed expensive transport.
+
+Physical source range: collecting wires **0,1,2,3**, charge by collecting wire (fC): 0 **156.9936034**, +1 **938.5618013**, +2 **3013.3223834**, +3 **897.5648250**. Total original ion-birth charge **5006.4426130 fC**; fraction on old ±1-unsupported wires **78.1170885%**. Microscopic radial start range **15.000000966–209.8704344 µm**. Original 3-wire Green radius excluded **3 ions**, carrying **9.28754×10⁻⁶** of source birth charge; 7-wire expanded Green radius excludes only **2 actual ion starts**, while all collecting wire indices are supported. This prevents claiming **exact complete true-ion Green-versus-S0 closure**, but **does NOT prevent full independent S0-versus-K2A** on the original cloud moments, because all 977 microscopic events had already passed expanded K2A cloud coverage.
+
+The phase/landing audit confirms original centered **11 physical U and 11 physical V strips** are BOTH valid (no readout translation needed): max `|eta_U|=10.0586645 mm`, max `|eta_V|=9.9880859 mm`, frozen source phase limit **12 mm**. It found 9 fully phase-safe 11×11 window translations, and the preferred **shift U=0, V=0** preserves original absolute strip labels. This is better than `muon_0599`, which required U−2 and a 9×9 common readout ROI due to frozen phase and longitudinal D domain restrictions.
+
+**Important next independent preflight:** The phase/landing audit does **not** test every cloud's K2A **121-node longitudinal D-grid** at each of the original 11+11 strips. Reuse [v2b_s0_recenter.py](v2b_s0_recenter.py) **with shift U=0,V=0** to select the largest complete *D-supported* equal-width absolute U/V strip ROI **before** any frozen 100µs S0 replay. Full 11+11 can be claimed only if all original clouds pass all 11 D interpolation corners; otherwise physically identified excluded edges are explicitly reported as unknown K2A signal, not zero.
+
+New [run_v2b_s0_0664_reference.sh](run_v2b_s0_0664_reference.sh) provides separate `plan/check/run/report` stages. It checks immutable source/transport/LUT/replay SHA256, a nonsealed target-plan checksum, exact phase-and-D-supported strips, and disk headroom before ONE frozen original-TIMED 100µs S0 weighting replay. It evaluates the already physically built seven-wire K2A on the same planned original-strip ROI for the first 7µs. [v2b_s0_raw_roi_compare.py](v2b_s0_raw_roi_compare.py) writes signed waveform/charge/leading-strip/centroid comparisons on exact absolute physical common strips and quantifies S0 excluded edge currents, while marking K2A uncomputed edges unknown. **No raw-S0 versus S0_cloud time-collapse experiment is run in this first stage**: the raw true-ion versus K2A residual **contains both the original ion timing approximation and spatial/harmonic approximation**. A separate expensive cloud-time S0 replay may be warranted only if needed to disentangle the error. This differs from `muon_0599`, where both independent timing variants were already performed.
+
+Commands (not yet run in WSL):
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+bash -n "$P/run_v2b_s0_0664_reference.sh"
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_s0_raw_roi.py' -v
+bash "$P/run_v2b_s0_0664_reference.sh" plan v1
+cat "$R/k2a_v2b_S0_muon0664_ROI_plan_v1/plan.md"
+bash "$P/run_v2b_s0_0664_reference.sh" check v1
+
+# ONLY if the audit passes and selected physical ROI is scientifically
+# adequate: reuse 268M complete frozen vertices; ONE weighting replay.
+bash "$P/run_v2b_s0_0664_reference.sh" run v1
+
+# Separate report; NO recomputation of expensive RKF or weighting fields
+bash "$P/run_v2b_s0_0664_reference.sh" report v1
+cat "$R/k2a_v2b_S0_muon0664_raw_v1/ROI_comparison/comparison.md"
+~~~
+
+These source changes are committed and have **not been executed locally in the user's WSL**; the observed audit data above are actual user WSL output. A failed versioned output is preserved. The seven-wire LUT and kernel, the original 3-wire source, and the 188161-ion transport remain immutable. **Electronics is deferred until K2A is finalized.**
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
