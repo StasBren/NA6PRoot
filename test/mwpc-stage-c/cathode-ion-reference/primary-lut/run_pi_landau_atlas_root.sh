@@ -79,10 +79,10 @@ root -l -b -q "$MACRO(\"$MATCHED\",\"$GEANT\",\"$OUTPUT\")" \
     echo "ERROR: ROOT plot generation failed; inspect $OUTPUT/root_plot.log" >&2
     exit 1
   }
-for file in histograms.root 01_geant4_energy.pdf 02_heed_electrons.pdf \
-  03_garfield_ions.pdf 04_k2a_induced_500ns.pdf \
-  05_median_normalized_shapes.pdf 06_geant4_selection_bias.pdf \
-  07_U_V_induced_500ns.pdf; do
+for file in histograms.root 01_geant4_energy.png 02_heed_electrons.png \
+  03_garfield_ions.png 04_k2a_induced_500ns.png \
+  05_median_normalized_shapes.png 06_geant4_selection_bias.png \
+  07_U_V_induced_500ns.png; do
   if [[ ! -s "$OUTPUT/$file" ]]; then
     cat "$OUTPUT/root_plot.log"
     echo "ERROR: missing nonempty ROOT output: $OUTPUT/$file" >&2
