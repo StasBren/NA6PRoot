@@ -328,7 +328,7 @@ A new **preliminary fast-model**, versioned and separate from the 929-muon micro
 - [k2a_domain_audit.py](k2a_domain_audit.py) identifies actual wire/radial blocking clouds from unchanged nonsealed 2100 V moments; their charge and multiplicity are diagnosed without clipping or rescuing events.
 - [lut_subsample_audit.py](lut_subsample_audit.py) resamples existing LUT2 training *primary records*, not independent clouds, to quantify sampling precision at 100/250/500/1000 records per folded start cell. This does not validate microscopic predictive accuracy.
 
-**All newly added tools are awaiting execution/validation in the WSL research environment.** This documentation snapshot asserts implementation, **not** that the batch numerical parity or 10k predictions have passed. No sealed event, frozen source, kernel, validation criteria or prior physics results have been changed.
+**Validation status updated 2026-12-02:** the geometry/frame mapping passed 977/977 nonsealed microscopic events. The corrected 150 ns K2A batch computation passed strict first-100 ns parity against the original 7 µs K2A computation for 30 usable and 8 blocked nonsealed events; the maximum U/V charge difference was 1.4210854715202004e-13 fC. The LUT training-density audit, fast 100-muon pilot and full 10k model prediction remain pending and must not be treated as validated physics. No sealed event, frozen source, kernel, validation criteria or prior physics results have been changed.
 
 Detailed run commands and gating rationale are at [FAST10K_2100V_PLAN.md](FAST10K_2100V_PLAN.md).
 
