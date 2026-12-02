@@ -3,6 +3,7 @@
 #   bash run_v2b.sh plan v1   (no physics)
 #   bash run_v2b.sh check v1  (runtime libs / exact frozen dependencies; NO output)
 #   bash run_v2b.sh build v1  (frozen P3 Green transport + S0 comparison)
+#   bash run_v2b.sh resume v2 (ONLY after Green paths completed and before Green table creation)
 # Every output is versioned, never overwritten. Kernel build is NOT approval.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -19,7 +20,7 @@ mode="plan"
 tag="v1"
 if [[ "$#" -ge 1 ]];then mode="$1";fi
 if [[ "$#" -ge 2 ]];then tag="$2";fi
-[[ "$mode" == plan || "$mode" == check || "$mode" == build ]] || { echo "Usage: bash $0 plan|check|build v1" >&2; exit 2; }
+[[ "$mode" == plan || "$mode" == check || "$mode" == build || "$mode" == resume ]] || { echo "Usage: bash $0 plan|check|build|resume v1" >&2; exit 2; }
 [[ "$tag" =~ ^v[0-9]+$ ]] || { echo "Bad version tag $tag" >&2;exit 2; }
 PL="$R/k2a_v2b_grid_plan_$tag"
 OUT="$R/k2a_v2b_green_kernel_$tag"
@@ -121,11 +122,68 @@ if [[ "$USAGE" != *"usage: p3_green_grid_paths"* ]];then
   echo "STOP frozen Green binary did not report expected usage" >&2;exit 2;
 fi
 echo "PASS frozen Green executable runtime dependencies; no missing shared libraries"
+# The frozen numerical-weighting module imports scipy.special.k0. A successful
+# C++ runtime check does not establish Python dependencies, and an import error
+# must never occur AFTER creating the several-GiB Green-path output.
+"$PY" - "$MWPC_NUMW_DIR" <<'PY'
+import importlib,sys
+try:
+    import numpy, scipy
+    from scipy.special import k0
+    sys.path.insert(0,sys.argv[1])
+    importlib.import_module("p3_replay_full_spectral_muon")
+    importlib.import_module("p3_spectral_weighting_lut")
+except Exception as exc:
+    raise SystemExit("STOP weighting-table Python preflight: "+str(exc)+
+        "\\nCheck/install SciPy in the RUNNER interpreter, e.g. "+
+        "$HOME/na6p/venvs/mwpc-viz-isolated/bin/python -m pip install scipy")
+print("PASS weighting Python imports: numpy",numpy.__version__,
+      "scipy",scipy.__version__)
+PY
 if [[ "$mode" == check ]];then
   echo "PASS K2A-v2b runtime preflight only; no outputs created"
   exit 0
 fi
-[[ ! -e "$OUT" ]] || { echo "STOP versioned Green output exists: $OUT" >&2;exit 2; }
+if [[ "$mode" == build ]]; then
+  [[ ! -e "$OUT" ]] || { echo "STOP versioned Green output exists: $OUT" >&2;exit 2; }
+else
+  [[ -d "$OUT" ]] || { echo "STOP resume requires previous failed output dir: $OUT" >&2;exit 2; }
+  [[ -f "$OUT/green_paths/complete.txt" && -f "$OUT/green_paths/grid.csv" &&
+     -f "$OUT/green_paths/ions.csv" && -f "$OUT/green_paths/vertices.f64" &&
+     -f "$OUT/green_paths.log" && -f "$OUT/source_provenance.txt" ]] || {
+    echo "STOP cannot resume incomplete or unverified Green transport" >&2;exit 2;
+  }
+  [[ ! -e "$OUT/green" && ! -e "$OUT/kernel" && ! -e "$OUT/kernel_regression" &&
+     ! -e "$OUT/S0_comparison" ]] || {
+    echo "STOP resume would overwrite an existing Green/kernel/physics product" >&2;exit 2;
+  }
+  (cd / && sha256sum -c --status "$OUT/source_provenance.txt") || {
+    echo "STOP Green output provenance differs from current binary/mobility/LUT/plan" >&2;exit 2;
+  }
+  grep -q '^PASS green grid' "$OUT/green_paths.log" || {
+    echo "STOP previous Green transport did not print PASS" >&2;exit 2;
+  }
+  "$PY" - "$OUT/green_paths" "$PL/grid_plan.json" <<'PY'
+import csv,json,pathlib,sys
+d=pathlib.Path(sys.argv[1]);plan=json.loads(pathlib.Path(sys.argv[2]).read_text())
+seal=dict(line.strip().split("=",1) for line in (d/"complete.txt").read_text().splitlines() if "=" in line)
+with (d/"grid.csv").open(newline="") as h: g=list(csv.DictReader(h))
+with (d/"ions.csv").open(newline="") as h: ions=list(csv.DictReader(h))
+want=plan["estimated"]["Green_ion_path_count"]
+if int(seal["rows"])!=want or len(g)!=want or len(ions)!=want:
+    raise SystemExit("STOP previous Green transport row census does not match plan")
+if (d/"vertices.f64").stat().st_size!=int(seal["vertices"])*40:
+    raise SystemExit("STOP Green transport vertices size does not match seal")
+ws=sorted({int(x["wire"]) for x in g})
+rs=sorted({float(x["r_um"]) for x in g})
+if ws!=plan["grid"]["wires"] or len(rs)!=len(plan["grid"]["r_um"]):
+    raise SystemExit("STOP previous Green grid axes mismatch")
+if any(abs(a-b)>1e-10 for a,b in zip(rs,plan["grid"]["r_um"])):
+    raise SystemExit("STOP previous Green grid radius nodes differ")
+print("PASS resume Green path seal:",want,"ion starts,",
+      int(seal["vertices"]),"vertices; original output preserved")
+PY
+fi
 "$PY" - "$PL/grid_plan.json" "$OLD" "$MICRO" "$F/events.csv" "$R" <<'PY'
 import hashlib,json,pathlib,shutil,sys
 plan=pathlib.Path(sys.argv[1]);old=pathlib.Path(sys.argv[2])
@@ -147,11 +205,20 @@ if free<gib*1.5+2:
  raise SystemExit(f"STOP only {free:.3g} GiB free; need >{gib*1.5+2:.3g} GiB")
 print("PASS source/hash/space preflight; new Green+K estimated GiB",gib)
 PY
-mkdir "$OUT"
-{
- sha256sum "$MWPC_GREEN_BIN" "$MWPC_ION_MOBILITY" "$MWPC_SPECTRAL_LUT"
- sha256sum "$PL/grid_plan.json" "$OLD/K.npy" "$OLD/KPHI0.npy" "$OLD/kernel.json"
-} > "$OUT/source_provenance.txt"
+if [[ "$mode" == build ]];then
+  mkdir "$OUT"
+  {
+   sha256sum "$MWPC_GREEN_BIN" "$MWPC_ION_MOBILITY" "$MWPC_SPECTRAL_LUT"
+   sha256sum "$PL/grid_plan.json" "$OLD/K.npy" "$OLD/KPHI0.npy" "$OLD/kernel.json"
+  } > "$OUT/source_provenance.txt"
+fi
+"$PY" - "$OUT" <<'PY'
+import json,pathlib,sys,numpy,scipy
+p=pathlib.Path(sys.argv[1])/"python_environment.json"
+if not p.exists():
+    p.write_text(json.dumps({"python":sys.version,"numpy":numpy.__version__,
+        "scipy":scipy.__version__},indent=2)+"\\n")
+PY
 W="$(cat "$PL/wires.txt")"; RU="$(cat "$PL/radii.txt")"
 read -r DMAX NTAU TAUMAX < <("$PY" - "$PL/grid_plan.json" <<'PY'
 import json,sys
@@ -159,14 +226,18 @@ g=json.load(open(sys.argv[1]))["grid"]
 print(repr(g["D_max_mm"]),g["n_tau"],repr(g["tau_max_ns"]))
 PY
 )
-echo "BUILD physical frozen 2100V paths on seven wires"
-"$MWPC_GREEN_BIN" "$MWPC_ION_MOBILITY" "$OUT/green_paths" \
- --wires "$W" --r-um "$RU" --ntheta 72 > "$OUT/green_paths.log" 2>&1 || {
- tail -n 50 "$OUT/green_paths.log" >&2;exit 2;
-}
-grep -q '^PASS green grid' "$OUT/green_paths.log" || {
- echo "STOP Green paths were not successfully generated" >&2;exit 2;
-}
+if [[ "$mode" == build ]];then
+  echo "BUILD physical frozen 2100V paths on seven wires"
+  "$MWPC_GREEN_BIN" "$MWPC_ION_MOBILITY" "$OUT/green_paths" \
+   --wires "$W" --r-um "$RU" --ntheta 72 > "$OUT/green_paths.log" 2>&1 || {
+   tail -n 50 "$OUT/green_paths.log" >&2;exit 2;
+  }
+  grep -q '^PASS green grid' "$OUT/green_paths.log" || {
+   echo "STOP Green paths were not successfully generated" >&2;exit 2;
+  }
+else
+  echo "RESUME existing sealed Green ion paths (NO repeated RKF trajectories)"
+fi
 echo "BUILD Green weighting table (unchanged spectral LUT)"
 "$PY" "$SA/s_green_table.py" "$MWPC_SPECTRAL_LUT" "$OUT/green_paths" \
  "$OUT/green" --replay-dir "$MWPC_NUMW_DIR" --d-max-mm "$DMAX" \
