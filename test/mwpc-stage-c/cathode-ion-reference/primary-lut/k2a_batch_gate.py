@@ -60,7 +60,10 @@ def main():
                        "--manifest",str(jobs),"--out",str(out)],
                       capture_output=True,text=True)
     (a.out/"batch.log").write_text(cp.stdout+"\n"+cp.stderr)
-    check(cp.returncode==0, f"Batch C++ evaluator failed; inspect {a.out/'batch.log'}")
+    check(cp.returncode==0, "Batch C++ evaluator failed (exit code "
+          + str(cp.returncode) + "): "
+          + (cp.stderr.strip() or cp.stdout.strip())[-1200:]
+          + f"\nFull log: {a.out/'batch.log'}")
     with out.open(newline="") as f:
         new={r["id"]:r for r in csv.DictReader(f)}
     errors=[]
