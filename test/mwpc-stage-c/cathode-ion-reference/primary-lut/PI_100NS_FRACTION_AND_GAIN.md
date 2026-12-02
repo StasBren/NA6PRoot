@@ -38,6 +38,31 @@ ROOT plot **08_effective_ion_gain_per_muon.png** includes **all matched nonseale
 
 ROOT plot **09_UV_ion_fraction_100_to_1000ns.png** plots the mean event fraction and event RMS error bars, across the 929 K2A-usable muons at t = 100, 200, 500, 1000 ns. This is **ion-only**, prior to the real electronics.
 
+## Additional plot: Geant4 versus K2A, 100 ns (mean-normalized)
+
+The new **10_geant4_vs_k2a_100ns_mean_normalized.png** provides a direct two-curve ATLAS-style comparison on the **same 929 nonsealed K2A-usable muon crossings**:
+- black: Geant4 gas deposited energy, in keV before normalization;
+- green: K2A U+V **ion-only** charge accumulated during the first 100 ns, in fC before normalization.
+
+Each event's value is divided by the **arithmetic mean of its own observable**, so the horizontal axis is dimensionless, and both histograms are normalized as probability densities to the original full population (including entries outside the displayed 0-8 range). This is a shape comparison, **not** an assertion that K2A's 100 ns cathode signal equals Geant4 deposited energy. The two energy-loss simulations (Geant4 and Heed) are independent realizations of the same incident gas crossing.
+
+Both histograms, including overflow, are retained in histograms.root. This plot supplements the existing four-stage, 500 ns comparison; it does not modify prior files.
+
+**Use a new v4 directory.**
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git status --short
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/primary-lut
+R="$HOME/na6p/primary_lut_2100_runs"
+bash "$P/run_pi_landau_atlas_root.sh" check "$R/pi_landau_root_v4"
+bash "$P/run_pi_landau_atlas_root.sh" run   "$R/pi_landau_root_v4"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v4/10_geant4_vs_k2a_100ns_mean_normalized.png")"
+explorer.exe "$(wslpath -w "$R/pi_landau_root_v4")"
+tail -n 16 "$R/pi_landau_root_v4/root_plot.log"
+~~~
+
 ## Run new version without overwriting historical ROOT outputs
 
 ~~~bash
