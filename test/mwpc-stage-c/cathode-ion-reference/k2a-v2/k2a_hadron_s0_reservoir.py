@@ -136,6 +136,8 @@ def direct_lut(export,d,lut):
         need(maxphase<=12.-1e-9,"S0 phase outside frozen LUT (no clipping)")
         elapsed=EDGES-d["tmean"][i]
         active=elapsed>=0
+        if not active.any():
+            continue
         xx=np.column_stack([np.interp(elapsed[active],p[:,0],p[:,k]) for k in (1,2)])
         for si,sign in enumerate((1.,-1.)):
             # Start potential is explicitly evaluated even when first live
@@ -175,8 +177,12 @@ def main():
               a.replay_dir/"p3_replay_full_spectral_muon.py",solver):
         need(f.is_file(),"missing "+str(f))
     need(sha(a.lut)==ax["lut_sha256"],"weighting LUT differs from kernel LUT")
-    # Pin original grid binary and mobility against the recorded v2 grid
-    # provenance if available via the sealed frozen green grid metadata.
+    # Verify the actual original Green transport executable used for v2.
+    provenance=(kernel.parent/"source_provenance.txt").read_text().splitlines()
+    binary_hashes=[line.split()[0] for line in provenance
+                   if Path(line.split(maxsplit=1)[1].strip().lstrip("*")).name=="p3_green_grid_paths"]
+    need(len(binary_hashes)==1 and sha(a.green_bin)==binary_hashes[0],
+         "transport binary differs from original v2 Green transport")
     pin=Path.home()/"na6p/wt-validation/test_runs/mwpc_stage_c/s_ladder_2100/run_20261124_124740/provenance_prepare_0000.txt"
     known=dict(l.split("=",1) for l in pin.read_text().splitlines() if "=" in l)
     need(sha(a.mobility)==known["mobility_sha256"],"mobility differs from original S0")
@@ -207,7 +213,9 @@ def main():
     for name,d in prepared.items():
         dest=out/name;dest.mkdir()
         report["cases"][name]={"status":"RUNNING","paths":len(d["pts"]),
-                               "birth_charge_fC":float(d["weights"].sum())}
+                               "birth_charge_fC":float(d["weights"].sum()),
+                               "source_sha256":{n:sha(src/name/n) for n in ("birth_reservoir.csv","birth_moments.csv","sampled_avalanches.csv","summary.txt")},
+                               "original_waveform_sha256":sha(response/name/"K2Akern/replay/waveforms.csv")}
         save()
         mp=dest/"reservoir_moments.csv";write_mom(mp,d["moments"])
         pts=dest/"points.csv"
