@@ -90,3 +90,28 @@ cmake --build "$OPT" --target k2a_central33_combined_pilot -j2
 "$OPT/k2a_central33_combined_pilot" "$R/k2a_central33_v1/kernel" "$R/k2a_central33_v2/kernel" "$R/mixed_fast_10000_v1/k2a_jobs.csv" "$R/k2a_central33_combined_pilot_v1"
 ```
 After this finite domain check prioritize electron/positron Heed source support (do not apply muon model), integration into fresh mixed campaign, old/new identical-source comparison, independent held-out microscopic cases, LUT2 profiling and optimization, electronics afterward. No additional kernel optimization without measured need.
+
+
+## Combined central33 v2 domain pilot — actual WSL PASS
+
+User supplied terminal PASS_CENTRAL33_COMBINED_DOMAIN_PILOT strict_accepted=4294 radial_recovered=3 longitudinal_recovered=1 still_blocked=0 kernel_id=44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97. All 4297 prepared sources computed, 4294 strict and 3 with bounded radial omission, not 100% detector efficiency or all native crossing coverage. 00001459 recovered through D extension; 00003462 and 00006254 one cloud each .000160218fC, 00006891 two .000320435fC. Maximum central33 v1 vs extended strict waveform absolute difference 7.1054273576010019e-14 fC/ns, relative L2 1.9398315609833722e-15. All prior 4293 usable preserved to floating tolerance; strict vs bounded unchanged exactly where strict usable. Combined driver also checked tighter omission negative controls and preserved channel windows. Numerical/domain development stage closed on this development sample; independent microscopic physics accuracy still pending, including eight wide recoveries, physical edge limits and radial omissions. Do not conflate exact optimization with physical changes. Retain all previous kernel versions.
+
+## Electron/positron candidate mixed chain — committed, not compiled or executed
+
+New phaseA_heed_native_mixed_v2.cxx (e872d41), target mwpc_heed_native_mixed_v2 (29ec90a). Retains existing native-chord Heed hadron source, adds PDG 11 -> e-, -11 -> e+; electron minimum entrance momentum 1 MeV/c provisional exploratory guard (hadron unchanged 30 MeV/c), not a physical ionization threshold or validated applicability criterion. Existing L>.05mm and geometric domain checks retained; failures recorded. Uses species-specific TrackHeed and transported delta-electron conduction starts, NOT empirical muon primary model. Same single thermalized electron LUT conditional on local start. Verify installed Garfield Track::SetParticle and TrackHeed particle dispatch locally, review Heed log; public older source confirms e-/e+ aliases but installed version must be checked. Straight native chord at entrance p does not reproduce low-energy scattering/stopping, gas steps, or microscopic electron energy-loss history. Native Geant4 secondaries plus independent Heed delta transport may have overlapping ionization contributions; check Geant4 production cuts/energy accounting before quantitative occupancy; retain separate tracks and ancestry. No physical coverage claim for newly supported species.
+
+New k2a_batch_central33_100ns (2d9cdd7,4bcd6a5), optimized endpoint using central33 bounded header and anode aggregation; explicitly reports omitted_fC/omitted_clouds and original status; 100ns single-bin integrated ion charge, not waveform electronics. Candidate mixed_full_geometry_fast_v2.py (6059d10), all native rows, existing source/LUT gates plus central33 v2 array hashes and combined pilot census, expected central kernel ID enforced by batch. Runs original K2A batch and new endpoint batch on identical moments, preserves unknown blocked charge as blank in ledger, separates omitted count, common accepted Q100 L2/absolute error, per-stage timing and electron statuses. Adds seed option, defaults old 202612037 for reproducibility on existing bank; fresh campaign use distinct seed. Keeps entrance/exit p and angular changes for e/positron domain audit. Original runner and frozen sources untouched. First run on existing 8897 crossing transport bank, not fresh Geant4. Existing sample 4597 e+/e- previously unsupported; inspect actual coverage and low-momentum/domain/failure counts, physical accuracy not established. Old and new K2A compute timings differ in physics and time window (old 150ns waveform for Q100 vs new endpoint); compare same-output Q100, retain full-waveform benchmarks separately. 
+WSL:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+MB="$R/mixed_heed_build_v1"
+cmake -S "$REPO/test/mwpc-avalanche" -B "$MB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$GARFIELD_INSTALL;$HOME/na6p/install/root"
+cmake --build "$MB" --target mwpc_heed_native_mixed_v2 -j2
+cmake -S "$PL" -B "$OPT" -DCMAKE_BUILD_TYPE=Release -DPRIMARY_LUT_NO_ROOT=ON
+cmake --build "$OPT" --target k2a_batch_central33_100ns -j2
+ARGS=(--transport "$R/mixed_full_geometry_10000_v1" --out "$R/mixed_fast_10000_v2" --heed-bin "$MB/mwpc_heed_native_mixed_v2" --central-bin "$OPT/k2a_batch_central33_100ns")
+"$V" -m py_compile "$P/mixed_full_geometry_fast_v2.py"
+"$V" "$P/mixed_full_geometry_fast_v2.py" check "${ARGS[@]}"
+"$V" "$P/mixed_full_geometry_fast_v2.py" run "${ARGS[@]}"
+```
+Then inspect summary.md, summary.json electron_coverage and timing.json, heed.log. New integration unexecuted. Next fresh ~100k native crossing campaign (distinct from 100k PbPb collision events), original/new on identical moments, microscopic references including e+/e-, profile LUT2, electronics only after model validation.
