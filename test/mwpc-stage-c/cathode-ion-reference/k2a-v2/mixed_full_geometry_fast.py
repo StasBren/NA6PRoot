@@ -237,6 +237,9 @@ def main():
             "tracks_by_pdg":{str(k):timings([x for x in tr if x["pdg"]==k]) for k in sorted({x["pdg"] for x in tr})},
             "machine":{"platform":platform.platform(),"python":platform.python_version(),"logical_cpus":os.cpu_count(),
                        "cpu_model":next((l.split(":",1)[1].strip() for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("model name")),"unknown")}}
+    timing["crossings_computed_by_pdg"]={str(k):timings([x for x in ledger if x["pdg"]==k and x["status"]=="K2A_COMPUTED"]) for k in sorted({x["pdg"] for x in ledger})}
+    timing["tracks_complete_by_pdg"]={str(k):timings([x for x in tr if x["pdg"]==k and x["all_crossings_computed"]]) for k in sorted({x["pdg"] for x in tr})}
+    timing["crossings_by_station"]={str(k):timings([x for x in ledger if x["station"]==k]) for k in range(6)}
     (out/"timing.json").write_text(json.dumps(timing,indent=2)+"\n")
     timinglines=["# Laptop response timing","",
                  "Measured per crossing; full gas-reaching track sums include every visited chamber. Partial outcomes are not successful-response timing.",
@@ -245,6 +248,14 @@ def main():
         q=t["response_compute_ms"]
         vals=[f"{q[k]:.6g}" if q["n"] else "UNKNOWN" for k in ("mean_ms","median_ms","p95_ms","p99_ms","max_ms")]
         timinglines.append("| "+" | ".join([pdg,str(q["n"]),*vals])+" |")
+    timinglines+=["","## Gas-reaching track timing (all chamber crossings summed)","",
+                  "| PDG | Tracks measured | All crossings computed | Mean compute ms | Median ms | P95 ms | Max ms |",
+                  "|---:|---:|---:|---:|---:|---:|---:|"]
+    for pdg,t in timing["tracks_by_pdg"].items():
+        q=t["response_compute_ms"]
+        vals=[f"{q[k]:.6g}" if q["n"] else "UNKNOWN" for k in ("mean_ms","median_ms","p95_ms","max_ms")]
+        done=sum(x["all_crossings_computed"] for x in tr if str(x["pdg"])==pdg)
+        timinglines.append("| "+" | ".join([pdg,str(q["n"]),str(done),*vals])+" |")
     timinglines+=["","Per-stage and successful-only distributions: timing.json. Per-track sums: particle_timing.csv."]
     (out/"timing.md").write_text("\n".join(timinglines)+"\n")
     bystation={};byPDG={}
