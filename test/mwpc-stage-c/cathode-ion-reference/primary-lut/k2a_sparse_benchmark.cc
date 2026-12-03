@@ -1,5 +1,7 @@
 // Compare original and sparse-time evaluator in separate executables (same source).
-#ifdef SPARSE_EVAL
+#if defined(TRANSLATED_EVAL)
+#include "K2AStripEvaluatorTranslated.hh"
+#elif defined(SPARSE_EVAL)
 #include "K2AStripEvaluatorSparse.hh"
 #else
 #include "../k2a-inline/K2AStripEvaluator.hh"
