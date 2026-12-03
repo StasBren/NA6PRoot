@@ -286,3 +286,19 @@ S0ARGS=(--tag v1 --green-bin "$GREEN" --mobility "$MWPC_ION_MOBILITY" --lut "$MW
 cat "$R/k2a_hadron_s0_reservoir_v1/summary.md"
 ```
 Preserve failed partial version outputs and completed paths, inspect logs rather than overwrite. No new avalanche or kernel construction required.
+
+
+### Matched-reservoir independent reference — actual WSL results (2026-12-03)
+
+User ran k2a_hadron_s0_reservoir.py run v1. Both cases completed on all 11+11 local strips, 700 x 10 ns bins, same weighted reservoir and mean times. deuteron_0: 2816 actual ion paths in 44 nonzero birth clouds, 5718.541095561677 fC; alpha_70: 3456 paths in 54 clouds, 25031.522906568534 fC. No new avalanches.
+
+| Case | Plane | K2A vs S0 L2 % | Q100 signed error % | Leading S0/K2A | Exact-moment vs reservoir K2A L2 % |
+|---|---|---:|---:|---|---:|
+| deuteron_0 | U | 0.45088 | -0.13621 | 0/0 | 0.28611 |
+| deuteron_0 | V | 0.46162 | -0.13889 | 0/0 | 0.29473 |
+| alpha_70 | U | 0.37084 | -0.17576 | 0/0 | 0.37553 |
+| alpha_70 | V | 0.37438 | -0.17217 | 0/0 | 0.31214 |
+
+The reported observables meet the proposed <1% L2/Q100 and unchanged leading-strip gates; Q500 and centroid still need read-only inspection of summary.json. Exact-vs-reservoir discrepancy is separate, not independent physical truth. These results validate compact ion response conditional on the matched weighted sources/static field/mean birth times; do not validate primary sampling convergence, space charge, real electronics, or raw hadron ion timing. Recommend keeping kernel unchanged and ending routine high-charge/six-wire S0 repetition after reading remaining metrics. New S0 only for actual new response domains/geometry or detector-critical failures.
+
+Detector-driven next priorities (proposals, not executed): August 30 2026 chamber design memo sections 1, 3, 4 and proposal section 2.4.3 emphasize >99% per-station efficiency, MuTr SHR about 0.1 mm across field and 0.5 mm along field in memo (proposal ranges 0.1–0.2 and 0.5–1 mm), DHR not yet specified, background shower hits near signal muons, high local occupancy, U/V amplitude asymmetry, 1.5–2 mm width, stereo tan 0.1, shorter modules, extra MS0 layer and 2-to-1 multiplexing alternatives. Use existing Geant4 full-background smoke truth to inspect gas-step species, momentum, both projected angles, positions/ancestry and station distribution before choosing realistic backgrounds (10 events not rate-calibrated). Next meaningful detector pilot is a signal muon plus one background track, same physical channel frame, signed waveforms added before electronics; scan relative transverse/longitudinal position, strip phase, time, and charge ratio, including strong backgrounds and both-track overlap. Measure muon hit efficiency, position bias/resolution, merged/split/ghost clusters, U/V matching and charge asymmetry, with provisional shaper initially, then calibrated VMM3a response including noise, threshold, dynamic range/saturation, time walk, deadtime/FIFO. Sampling convergence and raw timing can be targeted checks, not another extensive kernel campaign. Test off-center strip phases and along-wire/combined incidence; across-wire-only inclination at zero longitudinal phase did not test broad strip occupancy. Keep station/channel maps and multiplexing explicit. Geometry/HV/gas/B changes require revalidation of affected field/kernel stages. No code or frozen input changes in this documentation update.
