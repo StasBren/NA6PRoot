@@ -70,9 +70,11 @@ if [[ "$MODE" == run ]];then
   export NA6P_MWPC_STORE_GAS_STEPS=1
   export NA6P_MWPC_STORE_REFERENCE_PLANES=1
   echo "Running $N complete mixed events in native geometry (not $TARGET events)"
-  (cd "$REPO";na6psim_parallel --workers 1 --keep-worker-output -n "$N" -r "$SEED" -g "$GEN" -u "$HOOK" \
-      --doDigitization false --configKeyValues "beam.energyPerNucleon=40;keyval.output_dir=$OUT") > "$D/transport.log" 2>&1 || {
+  TIMEFORMAT=%R
+  { time (cd "$REPO";na6psim_parallel --workers 1 --keep-worker-output -n "$N" -r "$SEED" -g "$GEN" -u "$HOOK" \
+      --doDigitization false --configKeyValues "beam.energyPerNucleon=40;keyval.output_dir=$OUT") > "$D/transport.log" 2>&1; } 2> "$D/transport_seconds.txt" || {
       tail -n 80 "$D/transport.log";exit 2; }
+  echo "Native transport wall seconds: $(cat "$D/transport_seconds.txt")"
   find_bank "$OUT" > "$D/native_bank.txt"
   echo "PASS transport process and matched ROOT files; run export next"
   exit 0
@@ -104,9 +106,22 @@ result=dict(events=n,generated_primary_hadrons=h,generated_signal_muons=m,genera
 for st in range(6):
  s=stations[st];result["stations"][st]=dict(crossings=s["hits"],chambers_hit=sorted(s["detectors"]),
                                           unique_gas_tracks=len(s["tracks"]),pdg_crossings=dict(s["pdg"]))
+clock=d/"transport_seconds.txt"
+if clock.is_file():
+    elapsed=float(clock.read_text().strip())
+    assert elapsed>=0
+    result["transport_wall_seconds"]=elapsed
+    result["transport_amortized_ms_per_generated_particle"]=1000*elapsed/(h+m)
+    result["transport_amortized_ms_per_collision_event"]=1000*elapsed/n
+else:
+    result["transport_wall_seconds"]=None
+    result["transport_amortized_ms_per_generated_particle"]=None
+    result["transport_amortized_ms_per_collision_event"]=None
+result["transport_timing_note"]="Whole run wall time, including startup and ROOT output; not individual particle transport latency."
 result["crossings_sha256"]=hashlib.sha256((d/"crossings.csv").read_bytes()).hexdigest()
 (d/"transport_summary.json").write_text(json.dumps(result,indent=2)+"\n")
 print("Generated primary hadrons",h,"signal muons",m,"total",h+m)
+print("Transport wall seconds",result["transport_wall_seconds"],"amortized ms per generated particle",result["transport_amortized_ms_per_generated_particle"])
 print("Native gas crossings",len(seen),"distinct gas-reaching tracks",len(tracks))
 for st,s in result["stations"].items():
  print("MS"+str(st), "crossings",s["crossings"],"chambers",len(s["chambers_hit"]),"PDG",s["pdg_crossings"])
