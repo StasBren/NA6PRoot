@@ -238,3 +238,17 @@ All five user-run source summaries report COMPLETE_SAMPLED_SOURCE, zero failed a
 | alpha_70 | 1779 | 4281 | 64 | -2: 13223324.444; -1: 32785524.800; 0: 36698242.615; 1: 19852533.000; 2: 38293961.709; 3: 15380890.800 | 156234477.369 |
 
 User asked to clarify sampling: no per-cluster primary cap. All Heed clusters and conduction electron starts retrieved, eligibility cuts recorded (zero in these runs). Total track sample budget (muon 0deg 128, actual 49; other cases 64) allocated approximately proportionally across nearest-initial-u wire strata, at least one per stratum; random without replacement. Weight N_k/m_k applied to ion counts and moment contributions after uncapped actual single-electron avalanches; not to collision physics. Exact moments for each simulated primary/birth-wire group; separate 64-ion reservoir per group for future weighted S0. Weighted estimates do not preserve exact event-level avalanche fluctuations or guarantee sampling each cluster. Six active wires in alpha 70deg are within seven-wire index range, but radial/D/physical strip coverage remains untested. Next audit moments and sampling stability before waveform comparisons. No frozen source modifications.
+
+
+### First K2A application to new physical inclined-track sources — committed, not run (2026-12-03)
+
+New [k2a_hadron_angle_response.py](k2a_hadron_angle_response.py) (bb1929b). Uses five completed sampled source cases under `$R/k2a_hadron_angle_pilot_v1` and unchanged seven-wire/23-radius K2A-v2b kernel. Verified frozen coordinate convention from spatial-ablation/s_green_table.py and v2b_s0_phase_audit.py: eta_U=D_U-0.1*u-1.7*j, eta_V=D_V+0.1*u-1.7*j. For these direct-gas tracks no detector-global crossing/strip phase exists; choose explicitly local U_0 and V_0 at w=0,u=0, set D_U=D_V=mean birth w in mm, base_U=base_V=0. This is a declared geometry choice, not inferred physical global channel mapping. Do not include stereo u term in D, because frozen weighting kernel already does it. N_fC already includes primary sampling weight, never multiply twice. Exact per-simulated-primary/birth-wire moments preserved. Check primary sample weights sum to eligible population, cloud exact counts match avalanche callbacks and weighted wire charges match summary, unique cloud keys, complete statuses, finite values, frozen axes and exact D interpolation corners for every requested channel. Default eleven local strips per plane (-5..+5), 700 bins of 10ns. Unsupported wire/radius/D blocks affected event, no clipping or silent ROI reduction. Can explicitly choose a smaller centered ROI with --half-strips under a fresh tag only after reviewing limitations; uncomputed signals unknown. Save per-strip signed 100/500/7000ns charge, absolute-charge centroids and leading strips, full ion waveform and separate prompt kernel component (not complete microscopic electron current), domain reports and source/solver/kernel metadata hashes. K2A-only predictions, not independent S0 accuracy or sample convergence.
+
+```bash
+"$V" -m py_compile "$P/k2a_hadron_angle_response.py"
+"$V" "$P/k2a_hadron_angle_response.py" check --tag v1
+"$V" "$P/k2a_hadron_angle_response.py" run --tag v1
+cat "$R/k2a_hadron_angle_response_v1/summary.md"
+```
+
+No recompilation or avalanche reruns necessary. WSL preflight/execution pending; next examine K2A domain and strip responses, then selective independent weighted S0 on matched sources, respecting the distinction between exact moments and finite birth reservoirs. No frozen kernel or source archive modified.
