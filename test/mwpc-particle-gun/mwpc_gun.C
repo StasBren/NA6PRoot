@@ -11,7 +11,10 @@
 #include <string>
 #endif
 
-// One forward muon per event. By default the gun is centred on the chamber.
+// One forward CHARGED PARTICLE per event. By default centred on chamber.
+ // Uses Geant4 FTFP_BERT and the ACTUAL prototype chamber geometry.
+ // Direct gas injection is an intentionally UNREALISTIC upper-stress case:
+ // it does not represent particle survival of the upstream absorber.
 // If MWPC_GUN_GRID_N and MWPC_GUN_AREA_CM are set, the source walks over a
 // regular square grid while keeping every muon normal to the chamber plane.
 class MWPCGun final : public NA6PGenerator
@@ -23,8 +26,12 @@ class MWPCGun final : public NA6PGenerator
     if (mMomentum <= 0.) {
       throw std::runtime_error("MWPCGun momentum must be positive");
     }
-    if (mPdg != 13 && mPdg != -13) {
-      throw std::runtime_error("MWPCGun supports mu- (13) and mu+ (-13) only");
+    switch (mPdg) {
+      case 13: case -13: case 211: case -211:
+      case 321: case -321: case 2212: case -2212:
+      case 1000010020: case 1000020040: break;
+      default:
+        throw std::runtime_error("Unsupported gun PDG: use mu±, pi±, K±, p/pbar, deuteron, alpha");
     }
 
     const char* gridN = std::getenv("MWPC_GUN_GRID_N");
@@ -65,7 +72,18 @@ class MWPCGun final : public NA6PGenerator
       mPositions.flush();
     }
 
-    const double mass = TDatabasePDG::Instance()->GetParticle(mPdg)->Mass();
+    // Nuclear PDG codes may not be registered in ROOT's TDatabasePDG:
+    // use their physical nuclear rest masses. Geant4VMC/FTFP_BERT must
+    // independently recognize ion identity; fail in runtime otherwise.
+    double mass=0.;
+    if (mPdg==1000010020) mass=1.87561294257;  // deuteron nucleus
+    else if (mPdg==1000020040) mass=3.7273794066; // 4He alpha nucleus
+    else {
+      auto* particle=TDatabasePDG::Instance()->GetParticle(mPdg);
+      if (!particle) throw std::runtime_error("TDatabasePDG lacks requested charged hadron");
+      mass=particle->Mass();
+    }
+    if (!(mass>0.))throw std::runtime_error("Nonphysical hadron/ion rest mass");
     const double energy = std::sqrt(mMomentum * mMomentum + mass * mass);
 
     auto* stack = getStack();
