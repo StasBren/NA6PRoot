@@ -1,0 +1,53 @@
+# Independent large mixed response benchmark and microscopic reference plan — 2026-12-03
+
+Continuation of WIDE_CENTRAL_KERNEL_20261203.md. All figures below are user-reported completed WSL outputs, not newly executed remotely.
+
+## Independent 93,158 crossing response benchmark — COMPLETE
+
+Native bank $R/mixed_crossings_100000_v1, 147 collisions seed 202612038, 121153 generated primary hadrons + signal muons, 93158 gas crossings, 35737 unique gas-reaching tracks, all 298 chambers. Native SHA256 0436d081b1ec50106fee919d7304d9806300bd328dcbcaa26e9d222846824292. Transport 2999.883s. Response $R/mixed_fast_crossings_100000_v1, same seed, frozen LUT2 and central33 v2 (kernel ID 44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97), original and new K2A computed on same moments. 85710 geometry-ready.
+
+| Outcome | Count |
+|---|---:|
+| K2A_COMPUTED | 75975 |
+| GEOMETRY_BLOCKED | 7441 |
+| OUTSIDE_HEED_SOURCE_DOMAIN | 9234 |
+| UNSUPPORTED_PDG | 7 |
+| K2A_BLOCKED_DOMAIN | 452 |
+| NO_PRIMARY_ELECTRONS | 39 |
+| NO_AVALANCHE_CLOUDS | 10 |
+
+Coverage 75975/93158=81.5549926% of crossings, 75975/76427=99.4085860% of K2A jobs. Old accepted 74141, common accepted 74141, new only 1834, bounded accepted 21. No loss of old accepted. None of these are detector efficiency. Electron 20276/37091 computed, geometry 7411, source 9050, K2A 330, no primary 19, no avalanche 5; positron 8755/9083 computed, source184, K2A108, geometry27, no primary9. Momentum bins recorded in summary for geometry-ready subset, not all native crossings: below 1MeV/c 9050/184; 1–30MeV/c 15921/5154. Non-e +/- computed 46944/46984 including seven unsupported species. Full blocked case reasons not yet inspected in large sample.
+
+| Station | Native | Computed |
+|---|---:|---:|
+| MS0 | 32706 | 26046 |
+| MS1 | 25621 | 20588 |
+| MS2 | 12532 | 10313 |
+| MS3 | 11151 | 9344 |
+| MS4 | 5554 | 4838 |
+| MS5 | 5594 | 4846 |
+
+Common 74141 Q100 plane-total relative L2 U .0016860310613550677 V .0016376902373688683; max absolute delta U 37.81683921367403fC V 36.09226952373683fC. Not per-strip or absolute physical validation.
+
+Wall seconds setup 2.103843789023813, Heed 258.757585741987, LUT_prepare 284.09036636399105 (includes moment preparation/I/O), new batch 13.181225381995318, old batch 230.37320921500213, total before report incl old 793.5299095800146. New stage sum 558.133021277s, 2.36% K2A. Batch wall speedup 17.477x for same integrated observable (not full waveform), coverage differs; earlier common-source evaluation speedup 53.82x from pilot, not measured common-only compute ratio for large bank yet. Native transport separate. No further K2A speed optimization warranted now.
+
+Measured stage-summed per crossing times (including partial refusals) n/mean/median/p95/p99/max ms: -321 87/7.87968/7.52042/10.1727/13.7294/16.1085; -211 2217/7.93409/7.48998/10.3614/14.8871/38.7149; -13 18071/2.19916/1.92625/3.61032/8.05008/25.2978; -11 9056/8.23841/7.84516/11.5407/16.8764/35.9021; 11 29680/5.81399/7.43868/10.6574/15.2427/51.7867; 13 17754/2.19891/1.93648/3.60181/7.70193/24.5493; 211 2457/7.93791/7.49705/10.287/15.6471/46.9139; 321 592/8.0495/7.41647/10.2976/17.4066/92.8461; 2212 5752/10.7435/8.27777/19.093/44.2968/799.979; d 43/26.5181/10.679/53.8125/305.669/397.653; alpha 1/130.004 throughout. Unsupported unknown, not zero. Per-track timings archived timing.json/md and particle_timing.csv; do not confuse crossing, track and event denominators.
+
+## Independent microscopic validation selection — committed, not executed
+
+select_microscopic_panel.py (7f04ff2) verifies native CSV identity/hash and large summary/ledger counts; seed 202612039. Up to 16 random ordinary common strict accepted crossings per signed major PDG (mu+/-,e+/-,pi+/-,K+/-,p), balanced across available stations by round-robin and distinct native event/track pairs, plus up to 4 d and 1 alpha if available; nominal maximum ordinary 149. Deliberate edge strata: top 4 per-plane absolute Q100 differences, top 4 normalized by old max absolute plane total, high/low nonzero birth charge, long chord, deflection, new-only recoveries, bounded radial, K2A domain refusal (random and long), low-momentum source refusals, short/long geometry refusals, no-primary/no-avalanche controls, all 7 unsupported species. Deduplicate crossing IDs while retaining multiple selection labels. Actual panel size depends on overlap and availability; ordinary stratum not population-weighted, targeted edges not random. All original identities and raw native coords, old/new fast metrics, selected moment paths + hashes preserved. No source mutation. Chord-eligible references get 20 independent true-Heed repeats with new seeds, actual species, chord/phase/momentum and exact existing geometry. Guard-refused/unsupported get NATIVE_STEPS_OR_SPECIES_MODEL_REQUIRED instead of made-up references. Muon Heed reference uses 30MeV/c lower guard for this diagnostic; below-domain requires special treatment. Candidate status does not establish chord physical validity, especially for low-energy e-/e+ scattering. Output $R/mixed_microscopic_panel_v1/{panel.csv,heed_reference_jobs.csv,heed_reference_index.csv,summary.json}. 
+
+New independent primary reference executable mwpc_heed_native_reference_v1 (ee768a4,13ff3e5) derives from existing executed mixed v2 source and adds mu- and mu+ TrackHeed particle map. Retains guards, gas, delta transport, output schema, no change to fast source. Needs local compile/run and log/species checks. Run:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/select_microscopic_panel.py" --tag v1
+MB="$R/mixed_heed_build_v1"
+cmake -S "$REPO/test/mwpc-avalanche" -B "$MB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$GARFIELD_INSTALL;$HOME/na6p/install/root"
+cmake --build "$MB" --target mwpc_heed_native_reference_v1 -j2
+REF="$R/mixed_microscopic_panel_v1"
+mkdir "$REF/heed_reference" &&
+"$MB/mwpc_heed_native_reference_v1" "$REF/heed_reference_jobs.csv" "$REF/heed_reference/primaries.csv" "$REF/heed_reference/status.csv" "$REF/heed_reference/clusters.csv" > "$REF/heed_reference/heed.log" 2>&1
+```
+Inspect per-crossing outcomes, cluster/electron distributions and conditional path length/momentum, not one stochastic realization as pointwise truth. Repeat same geometry empirical muon source for matched distributions. Hadron/electron fast primary already true Heed on chord; independent repeats test statistics, NOT validate chord vs real steps. Low energy/short chord and production cuts/delta overlap require native step-level reference; no claim of absolute physical accuracy from repeated chord model.
+
+Next stage: matched conduction starts (same Heed starts) LUT2 vs uncapped AvalancheMicroscopic with controlled reference field (nine-wire source patch consistent with LUT, separate wide-field physics check); compare distributions of gain, drift/birth time, wire, radial/angular moments and resulting charge. Start limited microscopic pilot, estimate cost/sampling convergence before expanding. Use independent seeds, repeated avalanches, stratified primary sampling if heavy tracks, record weights and uncertainty. Then compare K2A to direct weighting of same microscopic births (full/reservoir with convergence and mean-time distinction), including recovered wide cases and actual domain refusals with explicit scope; separate finite-chamber edge/space-charge limitations. Full per-strip waveforms and charge/centroid comparisons remain pending. Do not change LUT or fit to held-out comparisons without reserving independent confirmation set. Profile primary and LUT2 after physics validation, electronics last. Preserve both large ledgers, moments and native gas-step ROOTs; cleanup script reversible diagnostic archive only. No new microscopic results yet.
