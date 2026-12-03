@@ -14,10 +14,12 @@
 #include <vector>
 int main(int argc,char** argv){
  try{
-  if(argc!=5)throw std::runtime_error("usage: KERNEL JOBS.csv OUT.csv WINDOW_NS");
+  if(argc!=5 && argc!=6)throw std::runtime_error("usage: KERNEL JOBS.csv OUT.csv WINDOW_NS [endpoint]");
+  const bool endpoint=argc==6 && std::string(argv[5])=="endpoint";
+  if(argc==6&&!endpoint)throw std::runtime_error("unknown mode");
   if(std::filesystem::exists(argv[3]))throw std::runtime_error("refusing overwrite");
   auto k=K2AStrip::KernelTable::Open(argv[1],"",true,false);
-  K2AStrip::Config cfg;cfg.window_ns=std::stod(argv[4]);cfg.dt_ns=10.;
+  K2AStrip::Config cfg;cfg.window_ns=std::stod(argv[4]);cfg.dt_ns=endpoint?cfg.window_ns:10.;
   K2AStrip::Evaluator eval(*k,cfg);
   std::ifstream jobs(argv[2]);std::ofstream out(argv[3]);if(!jobs||!out)throw std::runtime_error("open failed");
   std::string l;std::getline(jobs,l);if(!l.empty()&&l.back()=='\r')l.pop_back();
