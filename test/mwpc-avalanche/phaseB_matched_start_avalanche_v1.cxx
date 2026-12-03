@@ -1,7 +1,7 @@
 // Matched thermalized-electron starts: independent 9-wire microscopic avalanche pilot.
 // No K2A, S0, electronics, or space-charge calculation here.
-// Exact per-simulated-primary/nearest-birth-wire moments, weighted sampling
-// of true Heed conduction electrons, bounded independent ion reservoirs.
+// Exact per-electron/nearest-birth-wire moments and bounded ion reservoirs.
+// No primary-ionisation generation; read matched conduction starts from CSV.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -74,4 +74,81 @@ void ion(double u,double v,double w,double t,int,int,Garfield::Medium*) {
 void need(bool ok,const std::string& msg) {
   if(!ok)throw std::runtime_error(msg);
 }
+}
+
+int main(int argc,char** argv) {
+  try {
+    need(argc==3,"Usage: START_JOBS.csv FRESH_OUTPUT_DIR");
+    std::ifstream in(argv[1]);need(bool(in),"input open");
+    const std::filesystem::path out=argv[2];
+    need(!std::filesystem::exists(out),"no overwrite");
+    std::string line;std::getline(in,line);
+    if(!line.empty()&&line.back()=='\r')line.pop_back();
+    need(line=="id,du0_mm,v0_mm,seed","job header");
+    std::filesystem::create_directories(out);
+    auto make=[&](const std::string& n){
+      std::ofstream f(out/n);need(bool(f),"output open");
+      f<<std::setprecision(17);return f;
+    };
+    auto st=make("status.csv"),mom=make("clouds.csv"),birth=make("reservoir.csv");
+    st<<"id,ok,ne,ni,callback_births,collected,other_endpoints,n_clouds,compute_ms\n";
+    mom<<"id,dk,N_fC,dw_mm,delay_ns,t_rms_ns,r_eff_um,C1,S1,C2,S2,A,r_min_um,r_max_um\n";
+    birth<<"id,dk,u_mm,v_mm,w_mm,t_ns,birth_weight\n";
+    seedGarfield(202612040);
+    Garfield::MediumMagboltz gas;gas.SetComposition("ar",70.,"co2",30.);
+    gas.SetTemperature(293.15);gas.SetPressure(760.);
+    gas.SetMaxElectronEnergy(200.);gas.Initialise(false);
+    gas.EnablePenningTransfer(.57,0.,"ar");
+    Garfield::ComponentAnalyticField field;field.SetMedium(&gas);
+    for(int k=-4;k<=4;++k)field.AddWire(k*pitch,0.,.003,2100.,"anode");
+    field.AddPlaneY(-gap,0.,"cathode_minus");field.AddPlaneY(gap,0.,"cathode_plus");
+    field.SetMagneticField(0.,0.,0.);
+    Garfield::Sensor sensor;sensor.AddComponent(&field);sensor.SetArea(-1.35,-gap,-5.,1.35,gap,5.);
+    std::set<std::string> ids;
+    std::size_t done=0,failures=0;
+    while(std::getline(in,line)){
+      if(line.empty())continue;
+      if(line.back()=='\r')line.pop_back();
+      std::stringstream ss(line);std::string id,x,y,seedstr,extra;
+      need(bool(std::getline(ss,id,','))&&bool(std::getline(ss,x,','))&&bool(std::getline(ss,y,','))&&bool(std::getline(ss,seedstr,','))&&!std::getline(ss,extra,','),"bad job");
+      need(!id.empty()&&ids.insert(id).second,"duplicate or empty id");
+      const double u=.1*std::stod(x),v=.1*std::stod(y);const unsigned seed=std::stoul(seedstr);
+      need(std::isfinite(u)&&std::isfinite(v)&&std::abs(u)<=.15&&std::abs(v)<gap&&std::hypot(u,v)>radius&&seed>0,"invalid gas start: "+id);
+      seedGarfield(seed);
+      Garfield::AvalancheMicroscopic av(&sensor);av.DisableAvalancheSizeLimit();
+      Census census(U64(seed)+0x9e3779b97f4a7c15ULL);
+      active=&census;av.SetUserHandleIonisation(ion);
+      const auto t0=std::chrono::steady_clock::now();
+      const bool ok=av.AvalancheElectron(u,v,0.,0.,.1,0.,0.,0.);
+      active=nullptr;
+      int ne=0,ni=0;av.GetAvalancheSize(ne,ni);
+      need(ne>=0&&ni>=0,"counter overflow");
+      U64 collected=0,other=0,total=0;
+      for(std::size_t i=0;i<av.GetNumberOfElectronEndpoints();++i){
+        double x0,y0,z0,tstart,E0,x1,y1,z1,t1,E1;int status;
+        av.GetElectronEndpoint(i,x0,y0,z0,tstart,E0,x1,y1,z1,t1,E1,status);
+        int k=int(std::nearbyint(x1/pitch));
+        if(std::hypot(x1-k*pitch,y1)<1.5*radius&&k>=-4&&k<=4)++collected;else ++other;
+      }
+      for(const auto& item:census.clouds)total+=item.second.n;
+      const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-t0).count();
+      need(ni==0||total>0,"missing ion callback");
+      if(ok)for(const auto& item:census.clouds){
+        int k=item.first;const auto& c=item.second;double n=c.n,tm=c.st/n;
+        mom<<id<<","<<k<<","<<n*efc<<","<<c.sw/n<<","<<tm<<","<<std::sqrt(std::max(0.,c.st2/n-tm*tm))
+           <<","<<std::exp(c.slr/n)<<","<<c.c1/n<<","<<c.s1/n<<","<<c.c2/n<<","<<c.s2/n<<","<<c.a/n<<","<<c.rmin<<","<<c.rmax<<"\n";
+        for(const auto& b:c.sample)birth<<id<<","<<k<<","<<10*b.u<<","<<10*b.v<<","<<10*b.w<<","<<b.t<<","<<n/c.sample.size()<<"\n";
+      }
+      st<<id<<","<<ok<<","<<ne<<","<<ni<<","<<total<<","<<collected<<","<<other<<","<<census.clouds.size()<<","<<elapsed<<"\n";
+      if(!ok)++failures;
+      st.flush();mom.flush();birth.flush();
+      std::cout<<"sample "<<++done<<" "<<id<<" ok="<<ok<<" ions="<<total<<" ms="<<elapsed<<std::endl;
+    }
+    need(done>0&&bool(st)&&bool(mom)&&bool(birth),"empty or failed output");
+    auto summary=make("summary.txt");
+    summary<<"jobs="<<done<<"\nfailed="<<failures<<"\nstatus="<<(failures?"COMPLETED_WITH_FAILURES":"COMPLETE_MATCHED_START_PILOT")<<"\n";
+    summary.flush();need(bool(summary),"summary write failed");
+    std::cout<<"COMPLETE matched-start pilot jobs="<<done<<" failed="<<failures<<std::endl;
+    return 0;
+  }catch(const std::exception& e){active=nullptr;std::cerr<<"MATCHED START ERROR: "<<e.what()<<std::endl;return 2;}
 }
