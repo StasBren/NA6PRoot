@@ -554,6 +554,19 @@ cat "$R/k2a_v2b_overnight_v1/ensemble_analysis_v1/summary.md"
 
 **Before freezing the seven-wire 23-radius compact response**, review the worst outliers and whether independent S0 waveform/charge/centroid errors grow as the newly added radius domain is exercised. Distinguish original true-ion birth time vs per-cloud K2A timing approximation (not isolated for these 44), and distinguish **full 11-strip** samples from restricted ROI. Only then decide whether the two phase-limited cases or a new 0664 cloud-time ablation are worth additional compute. Electronics explicitly deferred.
 
+## 2026-12-03: transition from K2A muon validation to slow charged-hadron stress
+
+**Decision:** the 44 nonsealed radius-outlier original-S0 comparisons show median 0.55–0.56% L2 and worst 0.839%, 100ns relative charge maximum 0.266%, no 100/500ns leading-strip changes. The second independent extended-wire 0664 model has full 11+11 S0 comparison with 0.441% L2 and tiny raw-versus-cloud timing difference. The K2A response is sufficiently accurate for current **muon-like cloud inputs**; no need to enlarge development validation indefinitely. This does NOT prove full physical efficiency or a hadron-ionization source distribution.
+
+**User priority now is slow highly ionizing hadrons/ions entering the MWPC, especially background secondaries after an absorber.** Source code has been committed and remains unbuilt/unexecuted in user's WSL:
+
+- [HADRON_STRESS_20261203.md](HADRON_STRESS_20261203.md): complete build, scenario and interpretation guide; the three simulation stages and their limits.
+- [hadron_stress_panel.py](hadron_stress_panel.py): 13 independent direct-to-prototype Geant4 FTFP_BERT gun plus native Garfield TrackHeed source-ionization cases: μ control, π/K, slow p/pbar, d, α. Geant4 may stop a slow particle in FR4 before gas; Heed is injected inside gas by design. Both physically relevant but **NOT the same event**. No Garfield avalanche or K2A induced signal from hadrons has yet been calculated.
+- [run_hadron_bg_full_geometry_smoke.sh](run_hadron_bg_full_geometry_smoke.sh): full detector Geant4 at 40 AGeV, existing source `genDimuonBgEvent.C` **Bg=true**, actual absorbers and six MWPC stations; exactly 10 small exploratory events, not absolute flux/occupancy simulation. The previous 6M J/ψ/φ/ω parent campaign used **Bg=false**, so cannot simply be relabeled hadron background.
+- `test/mwpc-particle-gun/mwpc_gun.C` and `mwpc_particle_gun.cxx`: original isolated test extended to selected charged-hadron/light-ion PDG IDs; original muon smoke behavior unchanged. `test/mwpc-avalanche/phaseA_heed_hadron_stress.cxx`: independent seeded 2100V Heed ionization with bounded source electron counts, explicit no-K2A label. Its own new CMake target does not modify previously frozen muon physics.
+
+**Physics boundary:** K2A uses per-primary avalanche ion birth moments, **not raw Geant4 deposited energy** and not bare Heed primary-electron counts. The muon-trained empirical cluster/LUT may not be reused for low-β hadrons. Before a real K2A hadron-ion signal, run species-correct TrackHeed primary electrons into true +2100V Garfield avalanche, build exact original ion-cloud moments and then evaluate the unchanged seven-wire K2A. Dense high-ionization events could be affected by space charge/discharges outside K2A's linear model; no physics-accuracy or detector-safety claims from this pilot. **Electronics remains deferred.**
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
