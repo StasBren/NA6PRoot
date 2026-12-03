@@ -82,3 +82,9 @@ add_executable(k2a_benchmark_translated k2a_sparse_benchmark.cc kernel_eval_spar
 target_compile_definitions(k2a_benchmark_translated PRIVATE TRANSLATED_EVAL)
 target_compile_features(k2a_benchmark_translated PRIVATE cxx_std_17)
 target_compile_options(k2a_benchmark_translated PRIVATE -O3)
+
+# Experimental central33 physical model; exact anode accumulation backend.
+add_executable(k2a_benchmark_central33 k2a_sparse_benchmark.cc kernel_eval_anode_accum.cc)
+target_compile_definitions(k2a_benchmark_central33 PRIVATE CENTRAL33_EVAL)
+target_compile_features(k2a_benchmark_central33 PRIVATE cxx_std_17)
+target_compile_options(k2a_benchmark_central33 PRIVATE -O3)
