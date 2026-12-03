@@ -58,3 +58,12 @@ foreach(f IN ITEMS "${CMAKE_CURRENT_SOURCE_DIR}/PrimaryRecords.hh" "${CMAKE_CURR
 endforeach()
 file(WRITE "${CMAKE_BINARY_DIR}/primary_lut_build_info.txt"
   "compiler ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}\nno_root ${PRIMARY_LUT_NO_ROOT}\n${SRC_SHAS}")
+
+# Isolated optimization experiments. Frozen production targets unchanged.
+add_executable(k2a_benchmark_reference k2a_sparse_benchmark.cc "${CIR}/spatial-ablation/engine/kernel_eval.cc")
+add_executable(k2a_benchmark_sparse k2a_sparse_benchmark.cc kernel_eval_sparse_time.cc)
+target_compile_definitions(k2a_benchmark_sparse PRIVATE SPARSE_EVAL)
+foreach(t IN ITEMS k2a_benchmark_reference k2a_benchmark_sparse)
+  target_compile_features(${t} PRIVATE cxx_std_17)
+  target_compile_options(${t} PRIVATE -O3)
+endforeach()
