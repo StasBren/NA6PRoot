@@ -576,3 +576,7 @@ cat "$R/k2a_v2b_overnight_v1/ensemble_analysis_v1/summary.md"
 - Keep full acceptance accounting and fail closed on all unsupported regions until independent physics evidence supports extending it.
 
 The goal is a general *interior-anode linear induced-signal evaluator*, not a different readout algorithm per particle species. This commit introduces **experimental v2a code and a v2b coverage audit**, not an already validated general K2A-v2 detector response.
+
+
+### 2026-12-03 K2A 3 stress focus
+Hadron source panel v2 passed all 13 Geant4/Heed cases (small samples only). User prioritizes high ion charge per anode and many active anodes for inclined tracks; fixed-field linear avalanche model, no space charge/gain suppression. See [hadron supplementary log](HADRON_STRESS_20261203.md) for WSL runtime recovery, per-track observations and revised bounded microscopic plan. [Controlled high-charge/multiwire runner](k2a_charge_multiwire_stress.py) committed (004412e), not yet executed; reuses original 0664 moments and 11+11 physical strip frame for numerical scaling/superposition, no new S0/avalanche physics. The new inclined hadron microscopic pilot remains pending. Frozen kernels and previous source archives unchanged.
