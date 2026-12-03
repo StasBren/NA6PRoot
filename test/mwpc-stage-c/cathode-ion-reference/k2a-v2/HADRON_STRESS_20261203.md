@@ -151,3 +151,28 @@ User confirmed that prepending `$MWPC_GARFIELD_LIB_DIR` to `LD_LIBRARY_PATH` res
 ### Heed database directory correction (2026-12-03)
 
 The second standalone muon control reached photoabsorption database initialization, then exited (1) because `$GARFIELD_INSTALL/share/Heed/shelllist.dat` could not be opened. User's directory listing shows a nested `database` directory. Correct the previous proposed HEED_DATABASE value to `$GARFIELD_INSTALL/share/Heed/database`, verify `shelllist.dat` exists directly there, then run the same seeded muon control in `hadron_heed_runtime_check_v3`. Only after successful initialization and complete tracks should panel v2 be launched. This corrected path is inferred from the directory listing and loader error, not yet verified by successful execution. No source changes or physics results.
+
+
+### Stress panel v2 — all 13 Geant4 and TrackHeed cases PASS (2026-12-03)
+
+User supplied completed summary from `~/na6p/primary_lut_2100_runs/k2a_v2b_hadron_stress_v2/summary.md`. After runtime library and nested Heed database correction, all 13 cases returned PASS/PASS. The displayed Geant4 values reproduce v1 exactly at printed precision. Heed direct gas: 3 injected tracks per configuration, Ar/CO2 70/30, 3+3 mm gaps, 2100 V, 3 mm pitch, 30 um wire. The standalone corrected muon log was not supplied separately, but panel execution confirms successful Heed operation. Working runtime configuration from preceding recovery: GARFIELD_INSTALL=~/na6p/install/garfieldpp, HEED_DATABASE=$GARFIELD_INSTALL/share/Heed/database, prepend $GARFIELD_INSTALL/lib to LD_LIBRARY_PATH.
+
+| Scenario | Geant4 entry fraction | Geant4 Edep sum 8 shots (keV) | Heed mean conduction electrons/track | Heed max electrons/cluster |
+|---|---:|---:|---:|---:|
+| muon_control_3p0 | 1 | 7.95401 | 77.3333 | 40 |
+| pi_plus_0p15 | 0.875 | 14.7952 | 47.6667 | 21 |
+| pi_plus_0p50 | 1 | 9.72582 | 27 | 13 |
+| kaon_plus_0p20 | 1 | 39.2407 | 194.333 | 72 |
+| kaon_plus_0p60 | 1 | 28.1738 | 32.3333 | 42 |
+| proton_0p15 | 0 | 0 | 832.333 | 391 |
+| proton_0p35 | 1 | 53.2269 | 308.667 | 140 |
+| proton_1p00 | 1 | 10.6447 | 71.3333 | 105 |
+| antiproton_0p40 | 1 | 43.6357 | 353.667 | 469 |
+| deuteron_0p30 | 1 | 340.345 | 1006.33 | 251 |
+| deuteron_1p00 | 1 | 40.674 | 141 | 46 |
+| alpha_0p30 | 0 | 0 | 11765 | 226 |
+| alpha_1p00 | 1 | 504.901 | 1770 | 378 |
+
+Ratios to sampled muon mean: deuteron 0.30 ~13.01, alpha 1.00 ~22.89, direct-gas alpha 0.30 ~152.13 (no Geant4 primary gas entry). Antiproton 0.40 has largest observed individual cluster (469 electrons). Three tracks per case are a smoke test, not converged distributions; Geant4 and Heed tracks are independent, and their energy/electron totals cannot be paired. No hadron rate, gain, or K2A validity conclusion.
+
+Proposed next: inspect per-track CSVs and status, then choose muon control, proton 0.35, antiproton 0.40, deuteron 0.30, alpha 1.00 for bounded independent microscopic avalanche pilot, using actual Heed conduction-electron coordinates/times (not cluster-centre replication or muon LUT). Existing CSV source records cluster aggregates, not individual electron coordinates; extend/reuse true-electron microscopic interface only after inspecting existing code. Start with bounded samples and preserve frozen references; evaluate actual collecting-wire and ion-birth moments, K2A domain and selected S0 comparisons. Extreme direct-gas alpha 0.30 optional later. Analyze the ten-event full geometry truth in parallel before deciding realistic species/momentum coverage. Fixed-field independent avalanches remain the explicitly chosen first-order approximation.
