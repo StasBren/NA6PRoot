@@ -88,3 +88,7 @@ add_executable(k2a_benchmark_central33 k2a_sparse_benchmark.cc kernel_eval_anode
 target_compile_definitions(k2a_benchmark_central33 PRIVATE CENTRAL33_EVAL)
 target_compile_features(k2a_benchmark_central33 PRIVATE cxx_std_17)
 target_compile_options(k2a_benchmark_central33 PRIVATE -O3)
+
+add_executable(k2a_central33_combined_pilot k2a_central33_combined_pilot.cc kernel_eval_anode_accum.cc)
+target_compile_features(k2a_central33_combined_pilot PRIVATE cxx_std_17)
+target_compile_options(k2a_central33_combined_pilot PRIVATE -O3)
