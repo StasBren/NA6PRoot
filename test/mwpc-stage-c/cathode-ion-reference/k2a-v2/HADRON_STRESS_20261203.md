@@ -104,3 +104,8 @@ Confirmed paths on WSL:
 - Runtime activation and full-geometry `check v1` explicitly PASSED: ROOT/hadd consistency, native executables and library discovery, Bg=true parametric PbPb 40 AGeV configuration. No physics simulation was launched by that check.
 
 Next: run full-geometry smoke v1, build the two isolated hadron executables and resume the existing stress v1 plan (do not repeat plan). For isolated gun configure, use the explicit dependency CMake package paths from the new native cache if package discovery fails. For Heed configure include both the existing Garfield and ROOT prefixes. No hadron physics results, validated hadron waveforms or occupancy claims yet. Frozen muon/K2A reference data remain outside these runs.
+
+
+### Full-geometry transport execution — PASS (2026-12-03)
+
+User terminal confirms `run_hadron_bg_full_geometry_smoke.sh run v1` completed with `PASS 10 full-background Geant4 events; original ROOT truth preserved.` Native command used one worker, seed 202612031, `-n 10`, `--doDigitization false`, `beam.energyPerNucleon=40`, and `genDimuonBgEvent.C+(1,"Jpsi",0.,5.,0.,6.,true)`. Output directory: `~/na6p/primary_lut_2100_runs/k2a_v2b_real_hadron_bg_v1`. Wrapper also reported retaining worker output. This establishes successful execution and the runner's output-file checks, not independent verification of ROOT tree content, event counts, PDG composition, ancestry or gas-step momentum. Next inspect ROOT files and reconcile worker truth track IDs to gas steps; no background-rate, occupancy or hadron K2A claims. Isolated stress panel execution remains unconfirmed. `tail -f` may remain open after the completed run; Ctrl+C exits the log viewer only.
