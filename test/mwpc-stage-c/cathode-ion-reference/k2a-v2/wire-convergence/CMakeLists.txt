@@ -5,3 +5,8 @@ add_executable(wire_convergence wire_convergence.cc)
 target_link_libraries(wire_convergence PRIVATE Garfield::Garfield)
 target_compile_features(wire_convergence PRIVATE cxx_std_17)
 target_compile_options(wire_convergence PRIVATE -O3)
+
+add_executable(central_grid central_grid.cc)
+target_link_libraries(central_grid PRIVATE Garfield::Garfield)
+target_compile_features(central_grid PRIVATE cxx_std_17)
+target_compile_options(central_grid PRIVATE -O3)
