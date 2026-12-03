@@ -9,8 +9,8 @@ V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
 MODE="${1:-plan}"
 TAG="${2:-v1}"
 TARGET="${3:-10000}"
-[[ $# -le 3 && "$MODE" =~ ^(plan|run|export)$ && "$TAG" =~ ^v[0-9]+$ && "$TARGET" =~ ^[0-9]+$ ]] || {
- echo "Usage: bash $0 plan|run|export v1 10000" >&2; exit 2; }
+[[ $# -le 3 && "$MODE" =~ ^(plan|run|export|summarize)$ && "$TAG" =~ ^v[0-9]+$ && "$TARGET" =~ ^[0-9]+$ ]] || {
+ echo "Usage: bash $0 plan|run|export|summarize v1 10000" >&2; exit 2; }
 [[ "$TARGET" == 10000 || "$TARGET" == 100000 ]] || { echo "Use target 10000 or 100000" >&2; exit 2; }
 D="$R/mixed_full_geometry_${TARGET}_$TAG"
 SMOKE="$R/k2a_v2b_real_hadron_bg_v1"
@@ -71,14 +71,16 @@ if [[ "$MODE" == run ]];then
   export NA6P_MWPC_STORE_REFERENCE_PLANES=1
   echo "Running $N complete mixed events in native geometry (not $TARGET events)"
   TIMEFORMAT=%R
-  { time (cd "$REPO";na6psim_parallel --workers 1 --keep-worker-output -n "$N" -r "$SEED" -g "$GEN" -u "$HOOK" \
-      --doDigitization false --configKeyValues "beam.energyPerNucleon=40;keyval.output_dir=$OUT") > "$D/transport.log" 2>&1; } 2> "$D/transport_seconds.txt" || {
+  { time { (cd "$REPO";na6psim_parallel --workers 1 --keep-worker-output -n "$N" -r "$SEED" -g "$GEN" -u "$HOOK" \
+      --doDigitization false --configKeyValues "beam.energyPerNucleon=40;keyval.output_dir=$OUT") > "$D/transport.log" 2>&1; }; } 2> "$D/transport_seconds.txt" || {
       tail -n 80 "$D/transport.log";exit 2; }
   echo "Native transport wall seconds: $(cat "$D/transport_seconds.txt")"
   find_bank "$OUT" > "$D/native_bank.txt"
   echo "PASS transport process and matched ROOT files; run export next"
   exit 0
 fi
+[[ ! -e "$D/transport_summary.json" ]] || { echo "STOP summary already exists" >&2; exit 2; }
+if [[ "$MODE" == export ]]; then
 [[ -s "$D/native_bank.txt" && ! -e "$D/crossings.csv" && ! -e "$D/generated_census.csv" ]] || {
   echo "STOP missing completed transport or previous export exists" >&2;exit 2; }
 BANK="$(cat "$D/native_bank.txt")"
@@ -86,9 +88,12 @@ census "$BANK" "$D/generated_census.csv" > "$D/export_census.log" 2>&1 || { tail
 MACRO="$REPO/test/mwpc-stage-c/export_c_geant_muon_crossings.C"
 # Despite its historical name, exporter iterates ALL MuonSpec hits with matching PDG truth.
 root -l -b -q "$MACRO+(\"$BANK/HitsMuonSpec.root\",\"$BANK/geometry.root\",\"$D/crossings.csv\",\"$BANK/MCKine.root\")" > "$D/export.log" 2>&1 || { tail -n 50 "$D/export.log";exit 2; }
+fi
+[[ -s "$D/native_bank.txt" && -s "$D/crossings.csv" && -s "$D/generated_census.csv" && -s "$D/export.log" && -s "$D/export_census.log" ]] || { echo "STOP missing completed export inputs" >&2; exit 2; }
 grep -q 'GEANT MWPC crossing export COMPLETE' "$D/export.log"
+grep -q 'CENSUS events=' "$D/export_census.log"
 "$V" - "$D" "$N" <<'PY'
-import csv,json,pathlib,sys,collections,hashlib
+import csv,json,pathlib,sys,collections,hashlib,re,math
 d=pathlib.Path(sys.argv[1]);n=int(sys.argv[2])
 g=list(csv.DictReader((d/"generated_census.csv").open()))
 assert len(g)==n and [int(r["event"]) for r in g]==list(range(n))
@@ -107,9 +112,23 @@ for st in range(6):
  s=stations[st];result["stations"][st]=dict(crossings=s["hits"],chambers_hit=sorted(s["detectors"]),
                                           unique_gas_tracks=len(s["tracks"]),pdg_crossings=dict(s["pdg"]))
 clock=d/"transport_seconds.txt"
-if clock.is_file():
-    elapsed=float(clock.read_text().strip())
-    assert elapsed>=0
+raw=clock.read_text().strip() if clock.is_file() else ""
+timing_source=None
+if re.fullmatch(r"\d+(?:\.\d+)?",raw):
+    timing_source="transport_seconds.txt"
+elif not raw:
+    # Recover the historical Bash redirection bug only from a terminal
+    # numeric timing line immediately following successful worker retention.
+    lines=[x.strip() for x in (d/"transport.log").read_text().splitlines() if x.strip()]
+    if len(lines)>=2 and lines[-2].startswith("kept worker output:") and re.fullmatch(r"\d+(?:\.\d+)?",lines[-1]):
+        raw=lines[-1]
+        timing_source="transport.log terminal timing line (recovered)"
+else:
+    raise ValueError("Malformed transport_seconds.txt; inspect original logs")
+result["transport_timing_source"]=timing_source
+if timing_source:
+    elapsed=float(raw)
+    assert math.isfinite(elapsed) and elapsed>=0
     result["transport_wall_seconds"]=elapsed
     result["transport_amortized_ms_per_generated_particle"]=1000*elapsed/(h+m)
     result["transport_amortized_ms_per_collision_event"]=1000*elapsed/n
