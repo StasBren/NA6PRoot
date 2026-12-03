@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
   // Fast Heed-only ensemble for primary-ionisation statistics.
   //
   // This intentionally stops BEFORE Garfield electron drift/avalanche.
-  // For every muon track we store:
+  // For every independently injected charged-particle track we store:
   //   - number of Heed ionisation clusters,
   //   - total number of conduction electrons,
   //   - total energy transferred in the gas.
@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
   //   - cluster position/time.
   //
   // This lets us study separately:
-  //   1) total ionisation electrons per muon;
+  //   1) total primary ionisation electrons per incident particle;
   //   2) cluster-size fluctuations;
   //   3) dE_track vs N_e(track);
   //   4) dE_cluster vs N_e(cluster).
@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
     }
 
     int nClusters = 0;
-    int nElectrons = 0;
+    long long nElectrons = 0;
     int maxClusterElectrons = 0;
     double dETrack = 0.;
     double maxClusterDE = 0.;
@@ -201,6 +201,11 @@ int main(int argc, char** argv) {
 
       ++nClusters;
       nElectrons += nc;
+      if (nElectrons>2000000) {
+        std::cerr<<"INCOMPLETE: >2 million primary electrons in one ionizing track, stop before memory/overflow risk\n";
+        incomplete=true;
+        break;
+      }
       dETrack += ec;
       maxClusterElectrons = std::max(maxClusterElectrons, nc);
       maxClusterDE = std::max(maxClusterDE, ec);
@@ -233,9 +238,9 @@ int main(int argc, char** argv) {
   }
 
   std::cout << std::fixed << std::setprecision(3);
-  std::cout << "\n=== HEED PRIMARY-IONISATION STATISTICS ===\n"
+  std::cout << "\n=== HEED HADRON/ION PRIMARY-IONISATION STRESS ===\n"
             << "tracks                    : " << tracks << "\n"
-            << "particle                  : mu-\n"
+            << "particle                  : " <<particle<< "\n"
             << "momentum                  : "
             << momentumEv * 1.e-9 << " GeV/c\n"
             << "gas                       : Ar/CO2 70/30\n"
