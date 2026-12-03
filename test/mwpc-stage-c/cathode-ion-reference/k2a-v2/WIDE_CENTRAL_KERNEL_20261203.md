@@ -50,3 +50,22 @@ cmake --build "$OPT" --target k2a_benchmark_central33 k2a_benchmark_sparse -j2
 ```
 
 Next direct-weighting checks for actual wider-field sources (full microscopic birth records where available, matched effective cloud quadrature as a separate diagnostic if needed), radial pilot inspection, electron/positron source, 100k benchmark and held-out microscopic validation. No physical-model acceptance claimed. 
+
+
+## Central33 event audit — actual WSL diagnostic complete
+
+User supplied compact summary from k2a_central33_event_audit_v1/summary.json. 150 ns: all 4286 old accepted COMPARED, seven RECOVERED_NOT_VALIDATED, four STILL_BLOCKED, zero newly blocked (all eight translated-nine-wire D refusals resolved). 4293/4297=99.9069% of prepared K2A jobs, not efficiency/all crossings. 7 us selected 43 jobs: 32 compared, seven recovered, four blocked. Recovered IDs crossing_00001460,00001632,00003741,00003745,00004387,00006618,00008394; no old response reference, require independent microscopic comparisons. Still blocked 00001459 D_U_OUTSIDE_TABLE, 00003462/00006254/00006891 R_EFF_ABOVE_GRID. Radial omission not enabled. 
+| Window | Max abs wire | N compared | Ion L2 median | p95 | max |
+|---|---:|---:|---:|---:|---:|
+|150ns|0|2857|1.89058863e-5|2.14838827e-5|2.53693628e-5|
+|150ns|1|1323|8.86242885e-5|1.86801678e-4|3.55107409e-4|
+|150ns|2|89|3.61863869e-4|1.13110990e-3|1.31695650e-3|
+|150ns|3|17|1.79613081e-3|3.71809076e-3|5.05005957e-3|
+|7000ns|0|6|1.77256787e-5|1.82246583e-5|1.83739905e-5|
+|7000ns|1|13|7.50266022e-5|1.83959069e-4|1.85767845e-4|
+|7000ns|2|4|3.25648241e-4|6.45878535e-4|6.92453261e-4|
+|7000ns|3|9|2.04298654e-3|4.24459098e-3|4.86341544e-3|
+
+Old sparse vs new central33 with aggregation evaluator computation time 2.237933121 vs 1.444769922 s at 150ns (1.549x, not same physical kernel, archive timing for old, includes seven additional evaluations). 7us 1.195553887 vs 1.659229258 s, old evaluates 32 accepted vs new 39; not a fair like-for-like speed comparison. Max observed old-vs-new ion waveform discrepancy .505% and .486%; not independent physical accuracy. Prompt, leading-strip, centroid and charge metrics in full CSV/JSON not yet inspected from user compact output. No production switch.
+
+Read-only remaining_domain_audit.py (96cc223) reconstructs actual per-primary shifts and required D interpolation nodes for last 00001459, reports affected cloud charge (not missing strip charge), per-query plane and physical strip, checks archived radial pilot census and tighter controls without overwrite, summarizes Q100 leading/centroid/peak metrics. Run after git pull: `"$V" "$WC/remaining_domain_audit.py"`. The spectral phase limit is +/-12mm; conservative full-path D ceiling =12-.1*1.46230686=11.853769314mm. A wider D axis may only help if required interpolation nodes fit within that bound (or separately demonstrated phase coverage). A shift of coordinates cannot change D for a given physical cloud-strip pair. Changing which strips are evaluated is a new truncation/window policy, requiring tail/charge-sharing validation; do not silently clip/drop. If needed keep lone wide refusal explicitly for microscopic benchmark instead of delaying 100k campaign for a marginal extension. Existing radial pilot output was previously refused overwrite; verify archived result and integrate bounded omission separately with new central33, not assumed done. Next priorities unchanged electron/positron source, 100k fresh crossing benchmark and independent Heed/Garfield physics validation (include recovered seven, remaining D case, radial outliers and representative ordinary cases), profile LUT2 then electronics. No new physical evaluator changes in this step.
