@@ -109,3 +109,28 @@ Next: run full-geometry smoke v1, build the two isolated hadron executables and 
 ### Full-geometry transport execution — PASS (2026-12-03)
 
 User terminal confirms `run_hadron_bg_full_geometry_smoke.sh run v1` completed with `PASS 10 full-background Geant4 events; original ROOT truth preserved.` Native command used one worker, seed 202612031, `-n 10`, `--doDigitization false`, `beam.energyPerNucleon=40`, and `genDimuonBgEvent.C+(1,"Jpsi",0.,5.,0.,6.,true)`. Output directory: `~/na6p/primary_lut_2100_runs/k2a_v2b_real_hadron_bg_v1`. Wrapper also reported retaining worker output. This establishes successful execution and the runner's output-file checks, not independent verification of ROOT tree content, event counts, PDG composition, ancestry or gas-step momentum. Next inspect ROOT files and reconcile worker truth track IDs to gas steps; no background-rate, occupancy or hadron K2A claims. Isolated stress panel execution remains unconfirmed. `tail -f` may remain open after the completed run; Ctrl+C exits the log viewer only.
+
+
+### Isolated charged-particle stress v1 execution — PARTIAL PASS (2026-12-03)
+
+User supplied the completed summary from `~/na6p/primary_lut_2100_runs/k2a_v2b_hadron_stress_v1/summary.md`. All 13 Geant4 scenarios returned PASS; all 13 TrackHeed scenarios returned FAILED, including the muon control. Both binaries were thus runnable by the panel's executable-file preflight, but the reason for Heed failure is not yet known. No Heed primary yields are available.
+
+| Scenario | Primary gas-entry fraction | Total gas Edep, keV (8 injections) |
+|---|---:|---:|
+| muon_control_3p0 | 1 | 7.95401 |
+| pi_plus_0p15 | 0.875 | 14.7952 |
+| pi_plus_0p50 | 1 | 9.72582 |
+| kaon_plus_0p20 | 1 | 39.2407 |
+| kaon_plus_0p60 | 1 | 28.1738 |
+| proton_0p15 | 0 | 0 |
+| proton_0p35 | 1 | 53.2269 |
+| proton_1p00 | 1 | 10.6447 |
+| antiproton_0p40 | 1 | 43.6357 |
+| deuteron_0p30 | 1 | 340.345 |
+| deuteron_1p00 | 1 | 40.674 |
+| alpha_0p30 | 0 | 0 |
+| alpha_1p00 | 1 | 504.901 |
+
+Mean gas Edep per injected particle (including zero-deposition shots): muon 0.9943 keV, deuteron 0.30 GeV/c 42.543 keV (~42.79x control), alpha 1.00 GeV/c 63.113 keV (~63.48x control). These are small-sample total gas deposition observations, not primary-only dE/dx, Heed electron yields, avalanche gains, post-absorber rates or K2A waveforms. Primary non-entry is observed for the 0.15 GeV/c proton and 0.30 GeV/c alpha; actual stopping mechanism requires track-level inspection.
+
+Next diagnose the shared Heed failure using `cases/muon_control_3p0/heed.log`, `cases/alpha_1p00/heed.log`, return codes and elapsed times in `status.json`, executable ldd and Garfield/Heed environment variables. Preserve v1 unchanged; recover Heed in a separately versioned run after identifying the cause. No new physics implementation is justified until the logs are examined. Full-geometry ten-event run also passed earlier; particle composition analysis remains pending.
