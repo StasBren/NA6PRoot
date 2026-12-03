@@ -1,0 +1,92 @@
+# Slow charged hadrons / light ions: detector-material and primary-ionization stress
+
+**3 December 2026. Status: source committed, NOT yet built or executed in researcher's WSL.** This is a bounded source-validation pilot, not a claim that a pion, proton, deuteron or alpha produces a validated K2A strip waveform.
+
+## Why this test (and why TWO simulation levels)
+
+The seven-wire, 23-radius K2A cloud response has now been validated against genuinely independent 2100 V microscopic S0 on 44 of the original 46 previously radial-outlier blocked nonsealed muons and both original unsupported-wire muons; the one full-11×11 wire-outlier gave 0.4412% waveform L2 and 0.16% signed 100ns charge difference. The 44-event radius ensemble had median 0.56% waveform L2 and maximum 0.839%, no leading-strip mismatch at 100 or 500 ns, and maximum absolute 100ns relative integrated charge discrepancy 0.266%. These support using K2A on ordinary muon-like **input cloud moments** for now, without more broad muon S0 campaigns.
+
+K2A is a linear **ion-cloud response conditional on the source cloud moments**. The original Heed-primary LUT and empirical Poisson cluster generator were trained on **muons**. For a slow charged proton, deuteron, alpha or hadronic recoil, it is invalid to scale muon ionization or sample muon clusters and present them as independent species validation. The physics source must be species-appropriate first. Saturation, space-charge, discharge/streamer, gain quenching and real VMM3a deadtime are **not** simulated by K2A, which assumes linear ion induction on frozen field/weighting maps. Very dense avalanche bursts may break this assumption before any K2A numerical domain failure.
+
+NA60+/DiCE's muon spectrometer sits after a thick hadron absorber, with a further absorber before downstream MS stations. Low-momentum *target-origin* hadrons cannot simply be assumed to arrive at a muon chamber. The local slow-ion gun is a deliberately exaggerated **if it reached the chamber** test; the full detector event must separately establish the flux and species/energies of absorber punch-through and material-produced secondaries. A primary charged particle with low momentum can stop in FR4/honeycomb/Cu before reaching the gas; this is a physics outcome, not a failed generator.
+
+## Existing generators discovered
+
+1. \`test/genDimuonBgEvent.C\`: NA6PRoot parametric **Pb–Pb π−, π+, K−, K+, proton** cocktail and forced signal (enable **Bg=true**), with parameters available for **40 and 158 GeV/n** in the source. It is not a correlated heavy-ion event generator with spectator fragments; especially 158GeV proton parameter placeholders are suspicious, so the small pilot runs at **40GeV/n** only. Existing Stage-C 2M-parent campaign used **Bg=false**, so it **does not contain the target hadronic background**. No re-use of pure-muon ROOT gas hits as background truth.
+2. \`test/mwpc-particle-gun/mwpc_gun.C\` and \`mwpc_particle_gun.cxx\`: isolated real prototype MWPC ROOT/TGeo geometry, material navigation and Geant4 **FTFP_BERT**, now supports PDGs ±13, ±211, ±321, ±2212, **1000010020 (deuteron)** and **1000020040 (alpha)**. These last two can fail in Geant4VMC nuclear PDG registration even with correct input nuclear masses; treat that as a **FAILED PHYSICS SETUP** in the log, not a particle reaching the gas. Existing muon gun default and muon all-gas-entry smoke PASS condition are preserved.
+3. \`test/mwpc-avalanche/phaseA_heed_hadron_stress.cxx\`: standalone **original gas injection** of \`mu-, pi±, K±, p, pbar, d, alpha\` using native \`Garfield::TrackHeed\`, Ar(70%)/CO2(30%), 293.15 K, 760 Torr, +2100V, pitch 3mm, wire diameter 30µm, 3+3mm gap; seeded and limited clusters. Counts actual Heed primary-ionization clusters, conduction electrons and transferred energy **without** drift-to-wire, avalanche or K2A. A small number of independent three-track trials is illustrative, not a rate or fitted ionization spectrum.
+
+External references: official NA60+/DiCE detector-study website (absorber and muon system); Geant4 FTFP_BERT physics-list reference; Garfield++ \`TrackHeed::SetParticle\` lists all supported light charged hadrons/ions.
+
+## Build once in the correct installed NA6PRoot and Garfield environment
+
+Source the EXACT Stage-C native simulator built/installed from this checkout and use its Geant4/ROOT libraries. Do **not** link an older NA6PRoot executable against a newer incompatible \`simLib\`. If activation fails, stop; do not overwrite previous original production install.
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+
+REPO="$(pwd -P)"
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+export REPO NA6P_STAGEC_REQUIRE_ROOT_HADD=1
+source test/mwpc-stage-c/activate_pi_stagec_env.sh
+
+# Geant4 real MWPC material navigation; no modification of source install
+cmake -S test/mwpc-particle-gun -B "$R/hadron_stress_geant_build_v1" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DNA6P_INSTALL="$NA6P_STAGEC_INSTALL_PREFIX"
+cmake --build "$R/hadron_stress_geant_build_v1" --target mwpc_particle_gun -j 2
+
+# Garfield++ TrackHeed ionisation, separately built isolated target.
+# CMAKE_PREFIX_PATH supplements the existing ROOT/FairRoot/Geant4 environment.
+cmake -S test/mwpc-avalanche -B "$R/hadron_stress_heed_build_v1" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$HOME/na6p/install/garfieldpp:$NA6P_STAGEC_INSTALL_PREFIX"
+cmake --build "$R/hadron_stress_heed_build_v1" \
+  --target mwpc_phase_a_heed_hadron_stress -j 2
+
+"$V" -m py_compile "$P/hadron_stress_panel.py"
+"$V" -m unittest discover -s "$P/tests" -p 'test_hadron_stress_panel.py' -v
+~~~
+
+If cmake cannot find Garfield, use the actual preexisting Garfield CMake installation prefix or source your previously validated Garfield environment; do not install an arbitrary new version just for the pilot.
+
+## Run independent Geant4 and Heed slow-particle stress probes
+
+13 scenarios: mu− at total p=3.0GeV/c as control; π+ 0.15/0.50; K+ 0.20/0.60; p 0.15/0.35/1.0; pbar 0.40; deuteron 0.30/1.0; alpha 0.30/1.0 GeV/c. **All momentum values are total laboratory momentum, not momentum per nucleon.** Each case uses 8 injected tracks through Geant4 and 3 independent true-Heed tracks from inside gas. The statistics are intentionally tiny; only pathological source multiplicity, material stopping and basic software stability are in scope.
+
+~~~bash
+"$V" "$P/hadron_stress_panel.py" plan --tag v1
+"$V" "$P/hadron_stress_panel.py" run --tag v1 \
+  --geant-bin "$R/hadron_stress_geant_build_v1/mwpc_particle_gun" \
+  --heed-bin "$R/hadron_stress_heed_build_v1/mwpc_phase_a_heed_hadron_stress" \
+  --max-generator-seconds 180
+
+cat "$R/k2a_v2b_hadron_stress_v1/summary.md"
+~~~
+
+Every case has a fresh \`cases/<scenario>/\` directory with original \`geant/events.csv\` and \`geant/gas_steps.csv\`, the true Heed \`heed_tracks.csv\` and \`heed_clusters.csv\`, all run logs and individual status. Failed deuteron/alpha ion registration and extreme Heed cluster-census caps are marked as failures/incomplete rather than interpreted as zero signal. No original 2100V muon data are touched. One source is not reweighted into the other: they have different geometry/transport assumptions.
+
+## Ten-event full target→absorber→MWPC smoke
+
+The existing **native parametric** PbPb generator is activated with **Bg=true**, unlike the frozen signal-only source campaign. This tests the actual *route* through all apparatus materials and both absorbers, with real Geant4 FTFP_BERT transport and saved native gas-step ROOT data. It does NOT model spectator fragments with realistic correlations, and 10 events do not give sufficient statistics for occupancy, flux or rare heavy-ion tails.
+
+~~~bash
+bash "$P/run_hadron_bg_full_geometry_smoke.sh" check v1
+bash "$P/run_hadron_bg_full_geometry_smoke.sh" run v1
+
+cat "$R/k2a_v2b_real_hadron_bg_v1/scope.txt"
+~~~
+
+The native generator/hook and Geant4 executable/loaded lib hashes are saved. ROOT \`MCKine.root\`, \`HitsMuonSpec.root\`, \`geometry.root\` and their raw-worker files are retained, enabling a **later PDG/track-ancestry match** to each gas hit. Note that generated hadrons and actual MWPC gas crossings are distinct populations; the muon/secondary selection and remapped ROOT track IDs require explicit reconciliation.
+
+## The real K2A hadron question: phase 2, conditional on phase 1
+
+After the first Heed/Geant4 source panel, choose the most extreme **gas-reaching** charged species and momentum (plus typical muon). Use the actual Heed conduction-electron positions and times as seed input to the existing +2100V Garfield++ **AvalancheMicroscopic**, preserving all primary-electron and ion-birth counts; reduce the sample or stop if per-track size is prohibitive. Group the true avalanche ion births into \`(primary,collecting wire)\` clouds using the exact unchanged \`BirthMoments\` / \`MomentAccumulator\` pipeline, **then** pass those moments to the same frozen seven-wire K2A evaluator. Report blocked statuses \`WIRE/R_EFF/D\`, runtime, total true ion gain, peak per-cloud ion count and induced U/V ion charge; compare against S0 on a small number of cases if scientifically required.
+
+Do not use Geant4 gas Edep as a surrogate for a specific micro-ionization electron cloud, duplicate muon primary templates for alphas, or silently extrapolate K2A beyond its calibrated wire/radius/\`D\` domain. Also do not claim that passing K2A's linear numerical checks establishes space-charge stability or absence of discharges. It would be scientifically invalid to conclude actual NA60+ MWPC occupancy or post-absorber ion flux from only the direct-to-chamber panel.
+
+**No electronics simulation until K2A/avalanche physical source is assessed, by user's request.**
