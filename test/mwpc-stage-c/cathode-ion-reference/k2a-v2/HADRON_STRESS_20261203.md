@@ -44,7 +44,7 @@ cmake --build "$R/hadron_stress_geant_build_v1" --target mwpc_particle_gun -j 2
 # CMAKE_PREFIX_PATH supplements the existing ROOT/FairRoot/Geant4 environment.
 cmake -S test/mwpc-avalanche -B "$R/hadron_stress_heed_build_v1" \
   -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_PREFIX_PATH="$HOME/na6p/install/garfieldpp:$NA6P_STAGEC_INSTALL_PREFIX"
+  -DCMAKE_PREFIX_PATH="$HOME/na6p/install/garfieldpp;$NA6P_STAGEC_INSTALL_PREFIX"
 cmake --build "$R/hadron_stress_heed_build_v1" \
   --target mwpc_phase_a_heed_hadron_stress -j 2
 
