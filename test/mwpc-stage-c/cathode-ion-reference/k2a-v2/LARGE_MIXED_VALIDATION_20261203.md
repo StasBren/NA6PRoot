@@ -51,3 +51,23 @@ mkdir "$REF/heed_reference" &&
 Inspect per-crossing outcomes, cluster/electron distributions and conditional path length/momentum, not one stochastic realization as pointwise truth. Repeat same geometry empirical muon source for matched distributions. Hadron/electron fast primary already true Heed on chord; independent repeats test statistics, NOT validate chord vs real steps. Low energy/short chord and production cuts/delta overlap require native step-level reference; no claim of absolute physical accuracy from repeated chord model.
 
 Next stage: matched conduction starts (same Heed starts) LUT2 vs uncapped AvalancheMicroscopic with controlled reference field (nine-wire source patch consistent with LUT, separate wide-field physics check); compare distributions of gain, drift/birth time, wire, radial/angular moments and resulting charge. Start limited microscopic pilot, estimate cost/sampling convergence before expanding. Use independent seeds, repeated avalanches, stratified primary sampling if heavy tracks, record weights and uncertainty. Then compare K2A to direct weighting of same microscopic births (full/reservoir with convergence and mean-time distinction), including recovered wide cases and actual domain refusals with explicit scope; separate finite-chamber edge/space-charge limitations. Full per-strip waveforms and charge/centroid comparisons remain pending. Do not change LUT or fit to held-out comparisons without reserving independent confirmation set. Profile primary and LUT2 after physics validation, electronics last. Preserve both large ledgers, moments and native gas-step ROOTs; cleanup script reversible diagnostic archive only. No new microscopic results yet.
+
+
+## Independent primary reference — process completed, accuracy warning unresolved (observed WSL)
+
+User ran mwpc_heed_native_reference_v1 on mixed_microscopic_panel_v1/heed_reference_jobs.csv, output heed_reference/{primaries.csv,status.csv,clusters.csv,heed.log}. Tail reports Heed completed 3300..3800 and terminal PASS native mixed Heed source; inspect per-crossing statuses, but also TrackHeed::Initialise: "Problems occured when calculating the differential cross-section table. Results will be inaccurate." Actual total jobs, per-job census, species/momentum attribution, warning count and cause not yet established. No microscopic avalanches run at this stage. HEED_COMPLETE and terminal PASS are execution/census statuses, not cross-section accuracy gates. Do NOT treat warned data as reference truth. Existing mixed production runs may contain same warning; inspect their full logs before assuming unaffected. Untagged logs cannot reliably attribute warning to a specific crossing from progress counters. Keep all outputs, no overwrite, no threshold changes, no Geant4 rerun.
+
+Diagnostic-only trace executable mwpc_heed_native_reference_trace_v1 (9209b16,3195efb) duplicates reference source with per-job markers HEED_JOB_BEGIN id pdg p_GeV, flush both streams, final HEED_JOB_END_ALL marker; same input jobs, seeds, physics and guard values. Run with stdout+stderr merged into fresh log. Audit audit_heed_reference.py (484d37f) verifies frozen panel manifests, job/index identity and counts, status/cluster/primary accounting in original and tagged replay, byte equality of primaries/clusters and non-timing status equality, exact job-marker order, differential cross-section warning attribution, broad diagnostic lines for review. Writes fresh heed_warning_audit_v1/{reference_job_quality.csv,warned_crossings.csv,log_diagnostics.csv,summary.json}. No-warning flag alone is not proof of physical accuracy; if replay differs, do not transfer warning flags to original untagged realizations as exact. Check actual installed Garfield source condition with grep, not a guess about species or momentum. New code unexecuted on WSL.
+
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+cmake -S "$REPO/test/mwpc-avalanche" -B "$MB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$GARFIELD_INSTALL;$HOME/na6p/install/root"
+cmake --build "$MB" --target mwpc_heed_native_reference_trace_v1 -j2
+REF="$R/mixed_microscopic_panel_v1"
+T="$REF/heed_reference_trace_v1"
+mkdir "$T" &&
+"$MB/mwpc_heed_native_reference_trace_v1" "$REF/heed_reference_jobs.csv" "$T/primaries.csv" "$T/status.csv" "$T/clusters.csv" > "$T/heed.log" 2>&1 &&
+"$V" "$P/audit_heed_reference.py" --panel "$REF" --tag v1
+```
+
+Review warning counts in the pilot and large mixed heed.log files (does not attribute individual old jobs). Only after interpreting actual species/momentum warnings and installed cross-section code proceed to primary distribution comparison and matched-start microscopic avalanches. Preserve raw outputs and do not silently drop warned rows.
