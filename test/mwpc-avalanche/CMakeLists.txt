@@ -347,3 +347,8 @@ target_compile_features(mwpc_v0_archive_stats PRIVATE cxx_std_17)
 add_executable(mwpc_hadron_angle_moments_v1 phaseB_hadron_angle_moments_v1.cxx)
 target_link_libraries(mwpc_hadron_angle_moments_v1 PRIVATE Garfield::Garfield)
 target_compile_features(mwpc_hadron_angle_moments_v1 PRIVATE cxx_std_17)
+
+# Mixed species native-chord primary source only, no microscopic avalanche.
+add_executable(mwpc_heed_native_mixed_v1 phaseA_heed_native_mixed_v1.cxx)
+target_link_libraries(mwpc_heed_native_mixed_v1 PRIVATE Garfield::Garfield)
+target_compile_features(mwpc_heed_native_mixed_v1 PRIVATE cxx_std_17)
