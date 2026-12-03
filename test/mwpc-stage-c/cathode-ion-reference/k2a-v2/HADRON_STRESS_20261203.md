@@ -146,3 +146,8 @@ User decision: neglect space charge, gain suppression and avalanche–avalanche 
 ### Heed runtime recovery checkpoint (2026-12-03)
 
 User confirmed that prepending `$MWPC_GARFIELD_LIB_DIR` to `LD_LIBRARY_PATH` resolves all missing libraries reported by ldd. The standalone muon control then reached MediumMagboltz and TrackHeed initialization, but failed NewTrack because none of HEED_DATABASE, GARFIELD_INSTALL, GARFIELD_HOME was defined. Installed database directory found at `~/na6p/install/garfieldpp/share/Heed`. Proposed next fix: export GARFIELD_INSTALL="$HOME/na6p/install/garfieldpp", HEED_DATABASE="$GARFIELD_INSTALL/share/Heed", retain Garfield lib in LD_LIBRARY_PATH; inspect database contents and repeat muon control in `hadron_heed_runtime_check_v2` before launching fresh panel v2. Database fix not yet verified; no primary-ionization results yet. No rebuild or changes to frozen outputs required.
+
+
+### Heed database directory correction (2026-12-03)
+
+The second standalone muon control reached photoabsorption database initialization, then exited (1) because `$GARFIELD_INSTALL/share/Heed/shelllist.dat` could not be opened. User's directory listing shows a nested `database` directory. Correct the previous proposed HEED_DATABASE value to `$GARFIELD_INSTALL/share/Heed/database`, verify `shelllist.dat` exists directly there, then run the same seeded muon control in `hadron_heed_runtime_check_v3`. Only after successful initialization and complete tracks should panel v2 be launched. This corrected path is inferred from the directory listing and loader error, not yet verified by successful execution. No source changes or physics results.
