@@ -15,6 +15,8 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import platform
+import os
 import numpy as np
 import pandas as pd
 
@@ -35,6 +37,7 @@ def writecsv(p,fields,data):
     with p.open("w",newline="") as f:
         w=csv.DictWriter(f,fieldnames=fields);w.writeheader();w.writerows(data)
 def main():
+    run_start=time.perf_counter()
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode",choices=["check","run"])
     p.add_argument("--transport",type=Path,required=True)
@@ -71,6 +74,9 @@ def main():
         rec=dict(id=tag,event=int(r["event"]),hit_index=int(r["hit_index"]),
                  track_id=int(r["track_id"]),det_id=int(r["det_id"]),station=int(r["station"]),
                  pdg=pdg,time_ns=r["time_ns"],edep_eV=r["edep_eV"],
+                 path_mm=r["path_length_mm"],momentum_GeV="",clusters="",reported_electrons="",
+                 source_compute_ms="",source_write_ms="",lut_compute_ms="",moment_write_ms="",
+                 k2a_evaluate_ms="",response_compute_ms="",
                  source_model="",status="",n_primaries="",n_clouds="",birth_fC="",
                  k2a_status="",Q_U_ion_100ns_fC="",Q_V_ion_100ns_fC="")
         ledger.append(rec)
@@ -84,6 +90,7 @@ def main():
             p0,p1,frame,momentum=F.geometry(dict(r,pdg=13,momentum_GeV=mom))
         except Exception as e:
             rec["status"]="GEOMETRY_BLOCKED";rec["k2a_status"]=str(e);continue
+        rec["momentum_GeV"]=momentum
         rec["source_model"]="EMPIRICAL_MUON" if abs(pdg)==13 else "NATIVE_CHORD_HEED"
         rec["status"]="SOURCE_READY"
         prepared.append((r,rec,p0,p1,frame,momentum))
@@ -98,16 +105,25 @@ def main():
         return
     out.mkdir(parents=True);(out/"moments").mkdir()
     start=time.perf_counter()
-    hj=out/"heed_jobs.csv";hp=out/"heed_primaries.csv";hs=out/"heed_status.csv"
+    setup_s=start-run_start
+    hj=out/"heed_jobs.csv";hp=out/"heed_primaries.csv";hs=out/"heed_status.csv";hc=out/"heed_clusters.csv"
     writecsv(hj,("id","pdg","p_GeV","u0","v0","w0","u1","v1","w1","seed"),jobs)
     if jobs:
         with (out/"heed.log").open("w") as f:
-            subprocess.run([str(a.heed_bin),str(hj),str(hp),str(hs)],stdout=f,stderr=subprocess.STDOUT,check=True)
+            subprocess.run([str(a.heed_bin),str(hj),str(hp),str(hs),str(hc)],stdout=f,stderr=subprocess.STDOUT,check=True)
         statuses={x["id"]:x for x in getrows(hs)}
         require(len(statuses)==len(jobs) and set(statuses)=={x["id"] for x in jobs},"Heed status census mismatch")
         prims=pd.read_csv(hp)
         require(set(prims.id).issubset(statuses),"orphan Heed primary")
         groups={k:g[PCOLS].reset_index(drop=True) for k,g in prims.groupby("id",sort=False)}
+        marks=pd.read_csv(hc)
+        require(set(marks.id).issubset(statuses),"orphan Heed cluster")
+        cc=marks.groupby("id").agg(n=("cluster","size"),reported=("n_original","sum"),kept=("n_kept","sum"))
+        for tag,st in statuses.items():
+            if st["status"]!="HEED_COMPLETE":
+                require(tag not in cc.index,"partial failed Heed marks published");continue
+            counts=cc.loc[tag].tolist() if tag in cc.index else [0,0,0]
+            require(counts==[int(st[k]) for k in ("clusters","reported_electrons","kept_electrons")],"Heed cluster census mismatch")
     else:
         statuses={};groups={}
     t_heed=time.perf_counter()-start
@@ -117,22 +133,38 @@ def main():
         rng=PL.rng_for("mixed_native",202612037,tag)
         try:
             if abs(pdg)==13:
-                prim,st=lut.ion.generate(p0,p1,p/PL.ION.MU_MASS_GEV,rng,spread="empirical")
+                t0=time.perf_counter()
+                try:
+                    prim,st=lut.ion.generate(p0,p1,p/PL.ION.MU_MASS_GEV,rng,spread="empirical")
+                finally:
+                    rec["source_compute_ms"]=(time.perf_counter()-t0)*1000
+                rec["clusters"]=st["clusters"];rec["reported_electrons"]=st["electrons_original"]
             else:
                 s=statuses[tag]
+                rec["source_compute_ms"]=float(s["heed_compute_ms"])
+                rec["source_write_ms"]=float(s["heed_write_ms"])
                 if s["status"]!="HEED_COMPLETE":
                     rec["status"]=s["status"];continue
+                rec["clusters"]=int(s["clusters"]);rec["reported_electrons"]=int(s["reported_electrons"])
                 prim=groups.get(tag,pd.DataFrame(columns=PCOLS))
                 require(len(prim)==int(s["kept_electrons"]),"Heed retained count differs")
             rec["n_primaries"]=len(prim)
             if not len(prim):
                 rec["status"]="NO_PRIMARY_ELECTRONS";continue
-            m=PL.moments_rows(prim,frame,lambda x:lut.draw(x.du0_mm,x.v0_mm,rng))
+            t0=time.perf_counter()
+            try:
+                m=PL.moments_rows(prim,frame,lambda x:lut.draw(x.du0_mm,x.v0_mm,rng))
+            finally:
+                rec["lut_compute_ms"]=(time.perf_counter()-t0)*1000
             rec["n_clouds"]=len(m);rec["birth_fC"]=float(m.N_fC.sum())
             if not len(m):
                 rec["status"]="NO_AVALANCHE_CLOUDS";continue
             mp=out/"moments"/(tag+".moments.csv")
-            PL.write_moments(m,mp)
+            t0=time.perf_counter()
+            try:
+                PL.write_moments(m,mp)
+            finally:
+                rec["moment_write_ms"]=(time.perf_counter()-t0)*1000
             rec["status"]="K2A_READY"
             k_jobs.append(dict(zip(F.COLS,(tag,str(mp),r["edep_eV"],len(prim),
                                          "mixed_native",r["station"]))))
@@ -159,13 +191,62 @@ def main():
                     math.isclose(float(x["Q_avalanche_fC"]),rec["birth_fC"],rel_tol=1e-9,abs_tol=1e-8),
                     "K2A input census mismatch")
             rec["k2a_status"]=x["k2a_status"]
+            rec["k2a_evaluate_ms"]=float(x["evaluate_ms"])
             if x["k2a_usable"]=="true":
                 rec["status"]="K2A_COMPUTED"
                 for q in ("Q_U_ion_100ns_fC","Q_V_ion_100ns_fC"):rec[q]=x[q]
             else:
                 rec["status"]="K2A_BLOCKED_DOMAIN"
                 # batch placeholders for blocked cases are NOT measured zero charge.
+    timing_fields=("source_compute_ms","source_write_ms","lut_compute_ms","moment_write_ms","k2a_evaluate_ms")
+    def nums(items,key):
+        return [float(x[key]) for x in items if x[key]!=""]
+    for rec in ledger:
+        parts=[rec[k] for k in ("source_compute_ms","lut_compute_ms","k2a_evaluate_ms") if rec[k]!=""]
+        if parts:rec["response_compute_ms"]=sum(parts)
     writecsv(out/"crossing_ledger.csv",fields,ledger)
+    tracks={}
+    for rec in ledger:
+        tracks.setdefault((rec["event"],rec["track_id"]),[]).append(rec)
+    tr=[]
+    for (ev,tid),items in sorted(tracks.items()):
+        pdgs={x["pdg"] for x in items}
+        require(len(pdgs)==1,"PDG changed for same event/track")
+        t=dict(event=ev,track_id=tid,pdg=next(iter(pdgs)),crossings=len(items),
+               stations=len({x["station"] for x in items}),
+               distinct_chambers=len({(x["station"],x["det_id"]) for x in items}),
+               computed_crossings=sum(x["status"]=="K2A_COMPUTED" for x in items),
+               all_crossings_computed=all(x["status"]=="K2A_COMPUTED" for x in items))
+        for key in (*timing_fields,"response_compute_ms"):
+            v=nums(items,key);t[key]=sum(v) if v else ""
+            t[key+"_n_crossings"]=len(v)
+        tr.append(t)
+    writecsv(out/"particle_timing.csv",list(tr[0]),tr)
+    def stats(items,key):
+        v=np.array(nums(items,key),float)
+        require(np.isfinite(v).all() and (v>=0).all(),"invalid timing")
+        return dict(n=len(v),mean_ms=float(v.mean()),median_ms=float(np.median(v)),
+                    p95_ms=float(np.percentile(v,95)),p99_ms=float(np.percentile(v,99)),
+                    max_ms=float(v.max()),sum_ms=float(v.sum())) if len(v) else dict(n=0)
+    def timings(items):
+        return {key:stats(items,key) for key in (*timing_fields,"response_compute_ms")}
+    timing={"definition":"sum of individually measured stages, not end-to-end latency; shared startup, reads, flushes and other overhead in stage wall clocks; partial tracks remain marked",
+            "crossings_all":timings(ledger),"crossings_computed":timings([x for x in ledger if x["status"]=="K2A_COMPUTED"]),
+            "tracks_all":timings(tr),"tracks_all_crossings_computed":timings([x for x in tr if x["all_crossings_computed"]]),
+            "crossings_by_pdg":{str(k):timings([x for x in ledger if x["pdg"]==k]) for k in sorted({x["pdg"] for x in ledger})},
+            "tracks_by_pdg":{str(k):timings([x for x in tr if x["pdg"]==k]) for k in sorted({x["pdg"] for x in tr})},
+            "machine":{"platform":platform.platform(),"python":platform.python_version(),"logical_cpus":os.cpu_count(),
+                       "cpu_model":next((l.split(":",1)[1].strip() for l in Path("/proc/cpuinfo").read_text().splitlines() if l.startswith("model name")),"unknown")}}
+    (out/"timing.json").write_text(json.dumps(timing,indent=2)+"\n")
+    timinglines=["# Laptop response timing","",
+                 "Measured per crossing; full gas-reaching track sums include every visited chamber. Partial outcomes are not successful-response timing.",
+                 "", "| PDG | Crossings measured | Mean compute ms | Median ms | P95 ms | P99 ms | Max ms |","|---:|---:|---:|---:|---:|---:|---:|"]
+    for pdg,t in timing["crossings_by_pdg"].items():
+        q=t["response_compute_ms"]
+        vals=[f"{q[k]:.6g}" if q["n"] else "UNKNOWN" for k in ("mean_ms","median_ms","p95_ms","p99_ms","max_ms")]
+        timinglines.append("| "+" | ".join([pdg,str(q["n"]),*vals])+" |")
+    timinglines+=["","Per-stage and successful-only distributions: timing.json. Per-track sums: particle_timing.csv."]
+    (out/"timing.md").write_text("\n".join(timinglines)+"\n")
     bystation={};byPDG={}
     for rec in ledger:
         bystation.setdefault(str(rec["station"]),collections.Counter())[rec["status"]]+=1
@@ -176,7 +257,8 @@ def main():
                 kernel=str(kernel),kernel_metadata_sha256=sha(kernel/"kernel.json"),
                 heed_binary_sha256=sha(a.heed_bin),batch_binary_sha256=sha(batch),
                 statuses=statuses,stations=bystation,pdg=byPDG,
-                seconds={"heed":t_heed,"lut_prepare":t_prepare,"k2a_batch":t_batch})
+                seconds={"setup_and_preflight":setup_s,"heed":t_heed,"lut_prepare":t_prepare,"k2a_batch":t_batch,
+                         "total_before_report":time.perf_counter()-run_start})
     (out/"summary.json").write_text(json.dumps(result,indent=2)+"\n")
     lines=["# Mixed full-geometry fast chain integration diagnostic","",
            f"Generated hadrons + signal muons: {summary['generated_total']}",
@@ -188,7 +270,8 @@ def main():
         lines.append(f"| MS{st} | {sum(x.values())} | {x.get('K2A_COMPUTED',0)} | {dict((k,v) for k,v in x.items() if k!='K2A_COMPUTED')} |")
     lines += ["","PDG-wise status and stage timing: summary.json.",
               "Original event/track/chamber/PDG and all blocked rows: crossing_ledger.csv.",
-              "K2A computed is numerical coverage, NOT detector efficiency. No calibrated electronics."]
+              "K2A computed is numerical coverage, NOT detector efficiency. No calibrated electronics.",
+              "Laptop timing: timing.md, timing.json, particle_timing.csv; complete hadron cluster marks: heed_clusters.csv (if hadron jobs)."]
     (out/"summary.md").write_text("\n".join(lines)+"\n")
     print((out/"summary.md").read_text())
 if __name__=="__main__":
