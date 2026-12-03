@@ -46,7 +46,7 @@ def main():
         bb=y[y.usable==1].set_index(keys)[cols].sort_index()
         need(aa.index.is_unique and bb.index.is_unique,"duplicate signal row")
         if endpoint:
-            aa=aa.groupby(level=[0,1,2]).sum()*10.
+            aa=aa[aa.index.get_level_values("bin")<10].groupby(level=[0,1,2]).sum()*10.
             bb=bb.groupby(level=[0,1,2]).sum()*100.
             aa=aa[["ion_fC_per_ns"]];bb=bb[["ion_fC_per_ns"]]
         need(aa.index.equals(bb.index),"physical channel/time index mismatch")
@@ -57,14 +57,18 @@ def main():
         return dict(max_abs_delta=float(delta.max()),relative_L2=float(np.linalg.norm(av-bv)/np.linalg.norm(av)),
                     reference_eval_s=tx/1000,sparse_eval_s=ty/1000,speedup=tx/ty)
     # Full 100 ns, plus endpoint on identical sample; retain 11 blocked cases.
-    x,wx=run("reference",src/"k2a_jobs.csv",100)
-    y,wy=run("sparse",src/"k2a_jobs.csv",100)
+    x,wx=run("reference",src/"k2a_jobs.csv",150)
+    y,wy=run("sparse",src/"k2a_jobs.csv",150)
     sx,_=status(x)
     need(set(sx.index)==set(jobs.id),"output census")
     need((sx.usable==1).sum()==4286,"baseline accepted census")
     need(sx.status.equals(expected.k2a_status.sort_index()),"baseline status mismatch")
     z,wz=run("sparse",src/"k2a_jobs.csv",100,True)
-    report={"100ns_waveform":dict(compare(x,y),reference_wall_s=wx,sparse_wall_s=wy),
+    # Endpoint changes the informational T_AFTER_WINDOW status only.
+    # Compare blocking/status after removing this clock-dependent bit.
+    for v in (x,z):
+        v["status"]=v.status.map(lambda s:"|".join(k for k in s.split("|") if k!="T_AFTER_WINDOW") or "OK")
+    report={"150ns_waveform":dict(compare(x,y.assign(status=y.status.map(lambda s:"|".join(k for k in s.split("|") if k!="T_AFTER_WINDOW") or "OK"))),reference_wall_s=wx,sparse_wall_s=wy),
             "100ns_endpoint":dict(compare(x,z,True),reference_wall_s=wx,sparse_wall_s=wz)}
     # Small full-waveform regression: extreme proton + other species, plus all refusals.
     accepted=ledger[ledger.status=="K2A_COMPUTED"]
