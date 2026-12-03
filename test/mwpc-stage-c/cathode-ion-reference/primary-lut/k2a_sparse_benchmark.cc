@@ -1,5 +1,7 @@
 // Compare original and sparse-time evaluator in separate executables (same source).
-#if defined(TRANSLATED_EVAL)
+#if defined(CENTRAL33_EVAL)
+#include "K2AStripEvaluatorCentral33.hh"
+#elif defined(TRANSLATED_EVAL)
 #include "K2AStripEvaluatorTranslated.hh"
 #elif defined(SPARSE_EVAL)
 #include "K2AStripEvaluatorSparse.hh"
