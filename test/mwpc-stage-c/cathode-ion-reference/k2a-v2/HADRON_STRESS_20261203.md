@@ -342,3 +342,20 @@ For future fast hadron primary source: separate cluster count N_cl (test Poisson
 
 ### Mixed 10k transport completed; summary timing recovery (2026-12-03)
 User terminal shows 13 complete native mixed events, seed 202612037, one worker retained at `.transport_workers_h4bk6tk0/worker000`, terminal transport wall time 273.874 s (~21.067 s/event; generated-particle denominator pending actual census). Ctrl+C stopped tail, not transport. Export reached Python summary after ROOT export and census but failed on float('') because Bash time redirection put elapsed seconds at end of transport.log and left transport_seconds.txt empty. No physics failure indicated. Fix commit 500981c separates timed command redirections using nested group; adds summarize mode which requires completed export markers and files, refuses overwrite of existing summary, and recovers numeric terminal log timing only immediately after worker-retention marker if timer file empty. Records timing provenance in summary. Shell grouping tested on a minimal local Bash example, not yet WSL recovery. Run `git pull --ff-only origin dev/primary-lut-2100v-20261129` then `bash "$P/run_mixed_full_geometry.sh" summarize v1 10000`; inspect transport_summary.json. Do NOT rerun transport or export, delete CSVs or modify original timing log. Actual generated particle/crossing census and fast response remain pending.
+
+
+### Mixed 10k native transport and export — recovered WSL PASS (2026-12-03)
+
+User ran summarize v1 10000 successfully after timing-redirection fix. Actual 13 complete events, 10793 generated primary cocktail hadrons and 26 forced J/psi daughter muons (10819 total), 8897 native gas crossings from 3493 distinct retained (event,track_id) tracks. All native chamber IDs retained, 275 distinct physical chambers hit across MS0..MS5. Timing recovered from terminal transport.log line: 273.874 s wall, 25.314169516591182 ms amortized per generated particle, 21.06723076923077 s/event; not per-track Geant4 latency. Crossings SHA256 2ae517a8e1dbacfc5b0ba89690ad81a2b757030879015e10e9cc24afa6a2a112. Original ROOT and CSV unchanged.
+
+| Station | All crossings | Muon crossings (both signs) | Hadron/ion crossings | e-/e+ crossings | Distinct chamber IDs hit |
+|---|---:|---:|---:|---:|---:|
+| MS0 | 3079 | 738 | 337 | 2004 | 32 |
+| MS1 | 2587 | 694 | 317 | 1576 | 20 |
+| MS2 | 1182 | 570 | 195 | 417 | 40 |
+| MS3 | 1007 | 536 | 160 | 311 | 42 |
+| MS4 | 523 | 355 | 17 | 151 | 66 |
+| MS5 | 519 | 365 | 16 | 138 | 75 |
+| Total | 8897 | 3258 | 1042 | 4597 | 275 |
+
+Electron/positron crossings are 51.67% of this parametric sample; current fast adapter explicitly excludes them, so only 4300 rows are eligible by PDG before geometry/LUT/K2A cuts. Recommend run existing mixed response first, compile instrumented Heed target and inspect timing/coverage; then extend and validate actual e-/e+ source physics separately, not apply muon or heavy-hadron source blindly. Signal muons cannot be identified by PDG alone: 3258 includes all muon crossings, many from secondary processes; use ancestry when analyzing signal recovery. Multiple crossings are not independent particles; 13 collision events do not establish physical background rates. No response runtime or K2A acceptance result yet. No rerun of native transport or export needed. Do not launch 100k until current fast model and unsupported-species inventory reviewed.
