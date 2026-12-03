@@ -115,3 +115,22 @@ ARGS=(--transport "$R/mixed_full_geometry_10000_v1" --out "$R/mixed_fast_10000_v
 "$V" "$P/mixed_full_geometry_fast_v2.py" run "${ARGS[@]}"
 ```
 Then inspect summary.md, summary.json electron_coverage and timing.json, heed.log. New integration unexecuted. Next fresh ~100k native crossing campaign (distinct from 100k PbPb collision events), original/new on identical moments, microscopic references including e+/e-, profile LUT2, electronics only after model validation.
+
+
+## Electron-capable mixed v2 — actual WSL COMPLETE
+
+User supplied summary.md and timing.md from mixed_fast_10000_v2. Same native transport 10819 generated primary hadrons+signal muons, 8897 chamber crossings. Outcomes K2A_COMPUTED 7181 (80.7115% all native; was 4286/8897=48.1735%), OUTSIDE_HEED_SOURCE_DOMAIN 883, GEOMETRY_BLOCKED 790, K2A_BLOCKED_DOMAIN 36, NO_PRIMARY_ELECTRONS 5, NO_AVALANCHE_CLOUDS 2. No unsupported PDG, no reported source/LUT failed status in this sample. Prepared K2A job coverage 7181/7217=99.5012%; not physical detector efficiency. Station native/computed MS0 3079/2449, MS1 2587/2035, MS2 1182/959, MS3 1007/834, MS4 523/452, MS5 519/452. Dominant new refusals upstream; actual causes/PDG, momentum distribution and 36 K2A statuses not yet inspected. Do not presume all refusals caused by minimum p or short chord before inspection.
+Measured stage-summed response compute timing (includes partial early refusals, not full wall latency), PDG n/mean/median/p95/p99/max ms:
+-321 10/7.90152/7.4556/9.76421/9.92291/9.96259; -211 245/7.7362/7.40659/9.67015/12.695/14.1797; -13 1650/2.16685/1.92116/3.45709/8.07613/21.4654; -11 876/8.306/7.79134/11.5048/17.0781/54.0306; 11 2932/5.80697/7.37191/10.4103/14.6817/26.1161; 13 1607/2.19611/1.88051/3.70866/8.43843/21.1411; 211 193/7.95332/7.5328/9.82346/12.482/38.1482; 321 58/7.55207/7.21758/8.64537/13.4397/16.7541; 2212 533/10.5783/8.05625/19.6231/43.5128/177.18; 1000010020 3/12.6672/12.9342/13.3629/13.4011/13.4106. (User terminal PDG 13 max 21.1411 rounded from 21.1411? actual supplied 21.1411; preserve original timing.md as authoritative.) Old/new mean improvements ~2.22x mu+,2.23x mu-,1.51x pi+,1.48x pi-,1.86x p,2.18x d across separate runs. Successful-only electron stage timing and paired old/new Q100 metrics remain to inspect. 
+Read-only mixed_v2_domain_audit.py (e14bff1) joins exact native identities, reconstructs p from entrance vector even for geometry refusal, prints PDG/status cross tabs, p and chord bins, geometry reason, overlapping Heed guard flags, all 36 K2A refusal IDs/status, paired common-accepted old/new integrated charge metrics and times, successful-only e+/e- stage timing. Run `"$V" "$P/mixed_v2_domain_audit.py"`. No model changes. Low-energy e+/- primary physical validation still pending. Next fresh ~100k native crossing campaign after reviewing these counts; retain actual collision IDs, all blocked/no-signal rows. No requirement to force 100% all-species coverage by weakening guards.
+
+## K2A disk housekeeping (user requested)
+
+archive_k2a_benchmarks.py (d7708de) is a conservative reversible archive tool, plan mode by default. Exact allowlist of 11 redundant completed diagnostic waveform CSVs from sparse parity, anode parity and translated central-wire audit. Verify completed combined pilot/mixed run and each diagnostic summary gate. Archive one file at a time with gzip (level 3), SHA256/size verification after decompression, metadata sidecar, source change checks and no overwrite, then unlink verified original. Restore byte-identical CSV on demand, gzip retained. No recursive deletion, no wildcard deletion, no kernel/Green/LUT arrays, full RKF paths, ROOT data, ledgers, moments, active sparse_150/sparse_7000 replay inputs, manifests, summaries, metrics or logs touched. Actual disk usage and savings unknown until user's WSL plan/apply. Run only with completed diagnostics idle. Temporary free space required for largest compressed file. Old audit tools that read archived filenames require restore first; active mixed and central audits retain inputs. Source committed, not executed on WSL, no actual files deleted here.
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/archive_k2a_benchmarks.py" plan
+"$V" "$P/archive_k2a_benchmarks.py" archive --apply
+# if needed:
+"$V" "$P/archive_k2a_benchmarks.py" restore --apply --only k2a_anode_parity_v1
+```
