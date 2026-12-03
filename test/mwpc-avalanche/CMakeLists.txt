@@ -357,3 +357,8 @@ target_compile_features(mwpc_heed_native_mixed_v1 PRIVATE cxx_std_17)
 add_executable(mwpc_heed_native_mixed_v2 phaseA_heed_native_mixed_v2.cxx)
 target_link_libraries(mwpc_heed_native_mixed_v2 PRIVATE Garfield::Garfield)
 target_compile_features(mwpc_heed_native_mixed_v2 PRIVATE cxx_std_17)
+
+# Independent primary reference for mixed held-out native chords, including muons.
+add_executable(mwpc_heed_native_reference_v1 phaseA_heed_native_reference_v1.cxx)
+target_link_libraries(mwpc_heed_native_reference_v1 PRIVATE Garfield::Garfield)
+target_compile_features(mwpc_heed_native_reference_v1 PRIVATE cxx_std_17)
