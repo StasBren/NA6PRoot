@@ -267,3 +267,22 @@ User ran k2a_hadron_angle_response.py run --tag v1. All five cases READY then K2
 | alpha_70 | -2,-1,0,1,2,3 | 25031.5 | 17.4950867462 / 17.5463055075 | -0.4561557879 / 0.2705014666 | 2570.71 | 2593.23 | U_0/V_0 |
 
 Across the five one-track pilots r_eff spans only 17.4919–17.5885 um (~0.0966 um); even high-weighted-charge samples do not expand the effective radius domain for individual sampled avalanches. This is consistent with independent thermalized single-electron avalanches in fixed field, not a measurement of gain saturation or combined-cloud size. Q100/Qbirth is ~10.27–11.40% per plane on requested ROI. This establishes numerical applicability on the tested sources, NOT independent hadron waveform accuracy or physical high-density behavior. All central leading strips expected to be plausible in this local zero-phase w-direction geometry; wide across-wire spans project by stereo tan 0.1, not directly one cathode strip per anode. Inspect saved per-strip charge distributions, centroids and widths before drawing charge sharing conclusions. Next compare a small number of S0 controls (deuteron_0 and alpha_70) on identical weighted birth reservoirs, deriving K2A moments from those same reservoirs for a clean kernel comparison, and separately quantify the difference versus exact all-ion moments. No repeat of expensive microscopic avalanches needed. Reservoir-based S0 is conditional on sampled source, not full microscopic truth. No frozen datasets changed.
+
+
+### Independent matched-reservoir reference pilot — source committed, not run (2026-12-03)
+
+User's plotting snippet failed because matplotlib is not installed in the isolated Python venv; install with `"$V" -m pip install matplotlib`, not system Python. Plotting is independent of the simulation.
+
+User requested "C0" after discussion of S0; interpret provisionally as S0, the existing independent ion-transport/weighting reference. New [k2a_hadron_s0_reservoir.py](k2a_hadron_s0_reservoir.py), commits 55ee464 and e9ebd3f, selects deuteron_0 and alpha_70. Reuse frozen `spatial-ablation/p3_green_grid_paths.cc` executable's existing `--points FILE` mode (inspected source) to drift each saved actual reservoir ion separately with the same frozen RKF transport, 0.005 mm step, 2100 V and mobility. Run unit-weight paths at t=0, w=0; static 2D field allows exact translation in time and w, verified existing model assumption. Apply the original spectral LUT directly at 10 ns edges for 0–7us with actual reservoir w and local U/V labels -5..5, and weighted ion charge = e * birth_weight * primary_weight. Use same per-(primary,birth-wire) reservoir mean birth times for both independent direct-LUT reference and K2A; the raw-time approximation is not tested here. This is a new S0-style replay adapter, not an invocation of the unmodified full 100us replay; avoids its integer exact-ion census constraint for noninteger sampling weights. No Green interpolation or harmonic cloud approximation in direct reference. Domain guard checks all actual ion path phases within +/-12 mm; no clipping. Independently derive reservoir moments, verify cloud charge equality with exact moments, and compare reservoir K2A to direct S0-style waveform; separately compare prior all-ion-moment K2A to reservoir K2A. Report signed plane/strip charges, L2, leading strips, centroid for 100/500/7000ns. This is not full microscopic truth or independent validation of primary sampling. Transport binary hash pinned against v2 source_provenance.txt; mobility and frozen replay hash pinned, LUT hash matches kernel axes. New direct adapter has not been executed/validated on WSL yet. No frozen code, data or previous response modified.
+
+```bash
+source "$HOME/t_ladder_deps.env"
+export LD_LIBRARY_PATH="$HOME/na6p/install/garfieldpp/lib:${LD_LIBRARY_PATH:-}"
+GREEN="${MWPC_GREEN_BIN:-$HOME/na6p/build-spatial/p3_green_grid_paths}"
+S0ARGS=(--tag v1 --green-bin "$GREEN" --mobility "$MWPC_ION_MOBILITY" --lut "$MWPC_SPECTRAL_LUT" --replay-dir "$MWPC_NUMW_DIR")
+"$V" -m py_compile "$P/k2a_hadron_s0_reservoir.py"
+"$V" "$P/k2a_hadron_s0_reservoir.py" check "${S0ARGS[@]}"
+"$V" "$P/k2a_hadron_s0_reservoir.py" run "${S0ARGS[@]}"
+cat "$R/k2a_hadron_s0_reservoir_v1/summary.md"
+```
+Preserve failed partial version outputs and completed paths, inspect logs rather than overwrite. No new avalanche or kernel construction required.
