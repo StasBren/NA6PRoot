@@ -342,3 +342,8 @@ add_executable(mwpc_v0_archive_stats
 target_compile_definitions(mwpc_v0_archive_stats PRIVATE V0_ROOT)
 target_link_libraries(mwpc_v0_archive_stats PRIVATE ROOT::Core ROOT::RIO ROOT::Tree)
 target_compile_features(mwpc_v0_archive_stats PRIVATE cxx_std_17)
+
+# Bounded independent true-Heed inclined hadron source, no frozen target changes.
+add_executable(mwpc_hadron_angle_moments_v1 phaseB_hadron_angle_moments_v1.cxx)
+target_link_libraries(mwpc_hadron_angle_moments_v1 PRIVATE Garfield::Garfield)
+target_compile_features(mwpc_hadron_angle_moments_v1 PRIVATE cxx_std_17)
