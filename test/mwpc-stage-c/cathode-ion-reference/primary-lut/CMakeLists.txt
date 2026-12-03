@@ -76,3 +76,9 @@ add_executable(k2a_benchmark_anode k2a_sparse_benchmark.cc kernel_eval_anode_acc
 target_compile_definitions(k2a_benchmark_anode PRIVATE SPARSE_EVAL)
 target_compile_features(k2a_benchmark_anode PRIVATE cxx_std_17)
 target_compile_options(k2a_benchmark_anode PRIVATE -O3)
+
+# Approximate wire translation diagnostic only; preserve strict wire domain.
+add_executable(k2a_benchmark_translated k2a_sparse_benchmark.cc kernel_eval_sparse_time.cc)
+target_compile_definitions(k2a_benchmark_translated PRIVATE TRANSLATED_EVAL)
+target_compile_features(k2a_benchmark_translated PRIVATE cxx_std_17)
+target_compile_options(k2a_benchmark_translated PRIVATE -O3)
