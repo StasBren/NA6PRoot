@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.12)
+project(NA6PWireConvergence LANGUAGES CXX)
+find_package(Garfield REQUIRED)
+add_executable(wire_convergence wire_convergence.cc)
+target_link_libraries(wire_convergence PRIVATE Garfield::Garfield)
+target_compile_features(wire_convergence PRIVATE cxx_std_17)
+target_compile_options(wire_convergence PRIVATE -O3)
