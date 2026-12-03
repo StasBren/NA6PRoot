@@ -289,6 +289,11 @@ class Runner:
         return max(0.,self.deadline-time.monotonic())
 
     def record(self,**kw):
+        # Keep both historical and newer names synchronized. The original
+        # overnight v1 run populated s0_0664_cloud_control while its summary
+        # consumed 0664_cloud_control, producing a false NOT_ATTEMPTED label.
+        if "s0_0664_cloud_control" in kw:
+            kw["0664_cloud_control"]=kw["s0_0664_cloud_control"]
         self.state.update(kw)
         self.state["updated_utc"]=stamp()
         self.state["elapsed_hours"]=(time.time()-self.started)/3600
@@ -549,7 +554,7 @@ def run(tag,hours):
             "**Recorded duration:** "+f"{status.get('elapsed_hours',0):.3f} h",
             "**Completed radius-only S0 references:** "+str(len(status["completed_radius_events"])),
             "**Skipped/failed radius candidates:** "+str(len(status["skipped_radius_events"])),
-            "**0664 independent cloud-time control:** "+status["0664_cloud_control"],
+            "**0664 independent cloud-time control:** "+status.get("s0_0664_cloud_control",status["0664_cloud_control"]),
             "",
             "This is real nonsealed archived S0, NOT a detector efficiency or",
             "sealed holdout. Full-ion Green closure is reported separately.",
@@ -580,7 +585,7 @@ def status(tag):
         print("LAST",d.get("last_stage","?"))
         print("RADIUS_COMPLETED",len(d["completed_radius_events"]),
               "RADIUS_SKIPPED",len(d["skipped_radius_events"]))
-        print("0664",d["0664_cloud_control"])
+        print("0664",d.get("s0_0664_cloud_control",d["0664_cloud_control"]))
         print("SUMMARY",root/"summary.md")
     else:
         print("PLANNED, NOT STARTED",root/"plan.md")
