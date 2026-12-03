@@ -526,6 +526,34 @@ The summary exists after the run finishes or reaches its time/disk budget. Live 
 
 Warning: the optional 0664 control copies approximately 10.7GB of original trajectory data and is skipped when the free-space threshold is too low; radius validation remains priority. Each radius-only S0 may generate large outputs. The job does **not** delete completed events to force 9 hours of activity. The nine-hour cap is approximate at subprocess shutdown boundaries and includes source hashing. Avoid competing heavy jobs in the same WSL checkout. **Electronics explicitly deferred.**
 
+## 2026-12-03: overnight real S0 radial-domain validation physically completed — ensemble still needs analysis
+
+**Actual user WSL completed overnight result:** recorded run `$R/k2a_v2b_overnight_v1` started **2026-12-02 21:23:59 UTC**, completed after **5.072h**, with **44 of the 46** original nonsealed radius-only old K2A blocked microscopic muons obtaining complete independent source-true ion S0 versus seven-wire K2A signed waveform comparison JSON. The original source Heed/avalanche births were reused and independent original-timed S0 weighting was calculated on frozen 2100V ion trajectories. 40/44 include **full 11U+11V** physical strips, and four are explicitly ROI-limited (muon_0993, muon_0202, muon_0915 each 10+10; muon_0230 9+9). 32/44 have completely covered individual-ion Green grids; 12 others contain one or more individual ion birth outside new Green domain (direct independent source-true S0 versus K2A is still valid). The 46/46 source attempts ended without overwriting immutable inputs. Two events **muon_0126, muon_0133** have completed ion transport/phase audit but cannot use ANY **11+11** strip reference frame inside the frozen weighting LUT ±12mm range, and were skipped before weighting replay. Do not regenerate already completed ion transport or silently clip the physical strips.
+
+**Accuracy is NOT established from the overnight summary alone.** The summary lists completion and physical domain coverage, NOT U/V L2/charge/centroid errors. New [v2b_overnight_ensemble.py](v2b_overnight_ensemble.py) reads the existing 44 `radius/muon_XXXX/raw_ROI_comparison/comparison.json` plus physical ROI provenance and `status.json`, performs strict 46-candidate census and actual 700×10ns physical strip-window cross-check, and creates nonoverwriting `ensemble_analysis_v1/{summary.md,summary.json,plane_metrics.csv,event_metrics.csv}`. The report includes median/p95/max waveform L2, 100ns signed/relative charge, max per-strip discrepancy, centroid µm error at 1.7mm pitch, 100/500ns leading-strip mismatch, omitted physical S0 edge-charge budget, and top outlier events, with extended-r_eff cloud fraction/radius accompanying each. It also audits the 2 unvalidated cases' already saved phase windows, including whether narrower windows (9,7,5 physical strips) would be viable without clipping or lost cathode-landing charge. This is **source-true microscopic signal**, not model-only comparison.
+
+**Known 0664 status reporting bug:** original overnight runner initialized `0664_cloud_control="NOT_ATTEMPTED"` but updated `s0_0664_cloud_control` on skip/success. The historical `summary.md` therefore ALWAYS printed `NOT_ATTEMPTED` even if a timing-control job was attempted/completed. This is **not proof** of absence. The analysis script checks the actual runner key and `0664_cloud_time_control/ROI_comparison/comparison.json` file. Original historical output is preserved; future runner summaries/status have been fixed.
+
+Run the read-only postmortem (NO physics work):
+
+~~~bash
+cd ~/na6p/src/NA6PRoot-primary-lut-2100
+git fetch origin
+git merge --ff-only origin/dev/primary-lut-2100v-20261129
+P=test/mwpc-stage-c/cathode-ion-reference/k2a-v2
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+
+"$V" -m py_compile "$P/v2b_overnight_ensemble.py"
+"$V" -m unittest discover -s "$P/tests" -p 'test_v2b_overnight_ensemble.py' -v
+"$V" "$P/v2b_overnight_ensemble.py" \
+  --root "$R/k2a_v2b_overnight_v1" \
+  --out "$R/k2a_v2b_overnight_v1/ensemble_analysis_v1"
+cat "$R/k2a_v2b_overnight_v1/ensemble_analysis_v1/summary.md"
+~~~
+
+**Before freezing the seven-wire 23-radius compact response**, review the worst outliers and whether independent S0 waveform/charge/centroid errors grow as the newly added radius domain is exercised. Distinguish original true-ion birth time vs per-cloud K2A timing approximation (not isolated for these 44), and distinguish **full 11-strip** samples from restricted ROI. Only then decide whether the two phase-limited cases or a new 0664 cloud-time ablation are worth additional compute. Electronics explicitly deferred.
+
 ## Mandatory physics work after the v2a replay
 
 - Generate a *new versioned* radial and wider-wire S-ladder Green table (not replacing the existing kernel), starting with ±2, ±3.
