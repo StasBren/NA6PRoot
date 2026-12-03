@@ -38,7 +38,8 @@ def main():
         t=time.perf_counter()
         with dest.with_suffix(".log").open("w") as f:
             subprocess.run(cmd,stdout=f,stderr=subprocess.STDOUT,check=True)
-        return pd.read_csv(dest),time.perf_counter()-t
+        elapsed=time.perf_counter()-t
+        return pd.read_csv(dest),elapsed
     def compare(manifest,window,endpoint,label):
         x,wx=run("sparse",manifest,window,endpoint,label)
         y,wy=run("anode",manifest,window,endpoint,label)
