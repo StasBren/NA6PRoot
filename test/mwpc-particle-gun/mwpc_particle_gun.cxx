@@ -15,6 +15,7 @@
 #include <TVirtualMC.h>
 
 #include <cstdlib>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -178,8 +179,15 @@ int main(int argc, char** argv)
     if (momentumGeV <= 0.) {
       throw std::runtime_error("MOMENTUM_GEV must be positive");
     }
-    if (pdg != 13 && pdg != -13) {
-      throw std::runtime_error("This smoke test accepts PDG 13 (mu-) or -13 (mu+) only");
+    switch (pdg) {
+      case 13: case -13: case 211: case -211:
+      case 321: case -321: case 2212: case -2212:
+      case 1000010020: case 1000020040: break;
+      default:
+        throw std::runtime_error("Unsupported PDG: mu+/-, pi+/-, K+/-, p, pbar, d, alpha");
+    }
+    if (!std::isfinite(momentumGeV) || momentumGeV < 0.03 || momentumGeV > 20.) {
+      throw std::runtime_error("Stress gun momentum must be 0.03..20 GeV/c and finite");
     }
     if (seed <= 0) {
       throw std::runtime_error("SEED must be positive");
@@ -218,8 +226,12 @@ int main(int argc, char** argv)
     // The central smoke test expects every primary to enter the gas. In grid mode
     // many tracks are intentionally outside the active rectangle; the dedicated
     // area-scan analysis checks the expected/observed gas-ID map point by point.
+    // Slow hadrons or ions can stop in the FR4/copper/honeycomb BEFORE
+    // entering the gas. That is a PHYSICS RESULT, not a failed generator.
+    // Preserve the historical all-enter muon smoke-test requirement.
+    const bool isMuon = std::abs(pdg) == 13;
     const bool passed = application->eventCount() == events &&
-                        (gridMode ||
+                        (!isMuon || gridMode ||
                          (application->eventsWithPrimaryGasSteps() == events &&
                           application->eventsWithPrimaryEntry() == events));
 
@@ -233,6 +245,11 @@ int main(int argc, char** argv)
             << application->totalEnergyDepositGeV() * 1.e6 << '\n'
             << "momentum_GeV=" << momentumGeV << '\n'
             << "pdg=" << pdg << '\n'
+            << "primary_enter_gas_fraction="
+            << (double)application->eventsWithPrimaryEntry() / events << '\n'
+            << "transport_stress_only=" << (isMuon ? "false" : "true") << '\n'
+            << "full_absorber_transport=false\n"
+            << "avalanche_or_K2A_signal_computed=false\n"
             << "seed=" << seed << '\n'
             << "result=" << (passed ? "PASS" : "FAIL") << '\n';
     summary.close();
