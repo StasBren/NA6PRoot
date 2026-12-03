@@ -84,6 +84,11 @@ target_compile_features(mwpc_phase_a_avalanche_visualization PRIVATE cxx_std_17)
 add_executable(mwpc_phase_a_heed_stats phaseA_heed_statistics.cxx)
 target_link_libraries(mwpc_phase_a_heed_stats PRIVATE Garfield::Garfield)
 target_compile_features(mwpc_phase_a_heed_stats PRIVATE cxx_std_17)
+# Isolated NA60+ HADRON SOURCE ONLY, never a muon primary LUT validation:
+# exact TrackHeed for pi/K/p/d/alpha at low momentum (no avalanche/K2A yet).
+add_executable(mwpc_phase_a_heed_hadron_stress phaseA_heed_hadron_stress.cxx)
+target_link_libraries(mwpc_phase_a_heed_hadron_stress PRIVATE Garfield::Garfield)
+target_compile_features(mwpc_phase_a_heed_hadron_stress PRIVATE cxx_std_17)
 
 add_executable(mwpc_phase_b_opposite_cathode_stereo phaseB_opposite_cathode_stereo.cxx)
 target_link_libraries(mwpc_phase_b_opposite_cathode_stereo PRIVATE Garfield::Garfield)
