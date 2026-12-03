@@ -1,6 +1,6 @@
 # Slow charged hadrons / light ions: detector-material and primary-ionization stress
 
-**3 December 2026. Status: source committed, NOT yet built or executed in researcher's WSL.** This is a bounded source-validation pilot, not a claim that a pion, proton, deuteron or alpha produces a validated K2A strip waveform.
+**3 December 2026. Status: native build/runtime preflight passed in WSL; isolated stress binaries and physics execution not yet confirmed.** This is a bounded source-validation pilot, not a claim that a pion, proton, deuteron or alpha produces a validated K2A strip waveform.
 
 ## Why this test (and why TWO simulation levels)
 
@@ -90,3 +90,17 @@ After the first Heed/Geant4 source panel, choose the most extreme **gas-reaching
 Do not use Geant4 gas Edep as a surrogate for a specific micro-ionization electron cloud, duplicate muon primary templates for alphas, or silently extrapolate K2A beyond its calibrated wire/radius/\`D\` domain. Also do not claim that passing K2A's linear numerical checks establishes space-charge stability or absence of discharges. It would be scientifically invalid to conclude actual NA60+ MWPC occupancy or post-absorber ion flux from only the direct-to-chamber panel.
 
 **No electronics simulation until K2A/avalanche physical source is assessed, by user's request.**
+
+
+## WSL execution checkpoint — 2026-12-03 (K2A 3)
+
+User terminal evidence: all three Python panel tests passed and the 13-case v1 plan was written. Initial execution stopped before either generator ran because the isolated Geant4 gun executable was absent. Native preflight initially failed because only the old NA6PRoot-mwpc CMake build existed. A separate Release build/install was configured for this checkout, using the existing dependency installations. Pythia8 discovery initially failed (FindPythia8.cmake uses PYTHIA8 or explicit PYTHIA8_LIBRARY/PYTHIA8_INCLUDES); the precise successful Pythia8 fix was not captured in the supplied terminal log.
+
+Confirmed paths on WSL:
+- Source: `~/na6p/src/NA6PRoot-primary-lut-2100`
+- Native build: `~/na6p/build/NA6PRoot-primary-lut-2100` (export NA6PBUILDDIR to this path)
+- Native install: `~/na6p/install/NA6PRoot-primary-lut-2100`
+- ROOT: `~/na6p/install/root`; Geant4 11.4.2; Geant4VMC 6.8.0; VGM 5.4.0; VMC 2.1.0.
+- Runtime activation and full-geometry `check v1` explicitly PASSED: ROOT/hadd consistency, native executables and library discovery, Bg=true parametric PbPb 40 AGeV configuration. No physics simulation was launched by that check.
+
+Next: run full-geometry smoke v1, build the two isolated hadron executables and resume the existing stress v1 plan (do not repeat plan). For isolated gun configure, use the explicit dependency CMake package paths from the new native cache if package discovery fails. For Heed configure include both the existing Garfield and ROOT prefixes. No hadron physics results, validated hadron waveforms or occupancy claims yet. Frozen muon/K2A reference data remain outside these runs.
