@@ -67,3 +67,7 @@ foreach(t IN ITEMS k2a_benchmark_reference k2a_benchmark_sparse)
   target_compile_features(${t} PRIVATE cxx_std_17)
   target_compile_options(${t} PRIVATE -O3)
 endforeach()
+
+add_executable(k2a_bounded_pilot k2a_bounded_pilot.cc kernel_eval_sparse_time.cc)
+target_compile_features(k2a_bounded_pilot PRIVATE cxx_std_17)
+target_compile_options(k2a_bounded_pilot PRIVATE -O3)
