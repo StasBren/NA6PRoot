@@ -359,3 +359,32 @@ User ran summarize v1 10000 successfully after timing-redirection fix. Actual 13
 | Total | 8897 | 3258 | 1042 | 4597 | 275 |
 
 Electron/positron crossings are 51.67% of this parametric sample; current fast adapter explicitly excludes them, so only 4300 rows are eligible by PDG before geometry/LUT/K2A cuts. Recommend run existing mixed response first, compile instrumented Heed target and inspect timing/coverage; then extend and validate actual e-/e+ source physics separately, not apply muon or heavy-hadron source blindly. Signal muons cannot be identified by PDG alone: 3258 includes all muon crossings, many from secondary processes; use ancestry when analyzing signal recovery. Multiple crossings are not independent particles; 13 collision events do not establish physical background rates. No response runtime or K2A acceptance result yet. No rerun of native transport or export needed. Do not launch 100k until current fast model and unsupported-species inventory reviewed.
+
+
+### Mixed full-geometry fast chain 10k — actual WSL COMPLETE (2026-12-03)
+
+User supplied summary.md and timing.md from `$R/mixed_fast_10000_v1`. All 8897 native crossings retained in ledger. 4300 supported by PDG (3258 muon, 1042 hadron/ion), 4286 K2A_COMPUTED (99.6744% of supported, 48.1735% of all crossings), 4597 UNSUPPORTED_PDG (e-/e+), 1 GEOMETRY_BLOCKED, 11 K2A_BLOCKED_DOMAIN, 1 NO_PRIMARY_ELECTRONS, 1 NO_AVALANCHE_CLOUDS. No reported Heed or LUT processing failures. Zero-primary/cloud outcomes may be genuine stochastic zero signals, not necessarily errors. All stations >99.4% computation among supported species.
+
+| Station | Supported | Computed | Domain blocked | Other supported outcomes |
+|---|---:|---:|---:|---|
+| MS0 | 1075 | 1071 | 3 | 1 no primary |
+| MS1 | 1011 | 1009 | 1 | 1 geometry |
+| MS2 | 765 | 763 | 2 | 0 |
+| MS3 | 696 | 694 | 2 | 0 |
+| MS4 | 372 | 370 | 2 | 0 |
+| MS5 | 381 | 379 | 1 | 1 no cloud |
+
+Laptop summed measured stage timings (source compute + LUT compute + K2A evaluation, excludes shared overhead and CSV write). Partial outcomes included in supplied aggregate tables, not successful-only latency. 4299 crossings with measured timings (one geometry rejection not timed). Approximate sums inferred from rounded means: 32.2511 s across 4299 crossings, 7.502 ms/crossing; muons 3257 crossings, 15.8082 s, 4.8536 ms/crossing; hadrons/ions 1042 crossings, 16.4429 s, 15.7801 ms/crossing. 994 gas-reaching tracks with measured stages, 981 with all crossings computed; muons 652 timed tracks, 650 complete, ~24.246 ms/track; hadron/ion 342 timed tracks, 331 complete, ~48.079 ms/track. These are sums across actual visited chambers, not per generated primary or whole pipeline wall clock. Actual elapsed stages and successful-only statistics remain to be read from summary.json/timing.json.
+
+| PDG | Timed crossings | Mean compute ms | P95 ms | P99 ms | Max ms | Timed tracks | All crossings computed tracks | Mean track compute ms |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| -321 | 10 | 12.5896 | 18.1824 | 18.4209 | 18.4805 | 4 | 4 | 31.4739 |
+| -211 | 245 | 11.4292 | 17.2759 | 28.762 | 31.288 | 79 | 76 | 35.4451 |
+| -13 | 1650 | 4.81231 | 8.58295 | 24.9611 | 69.6398 | 327 | 326 | 24.2823 |
+| 13 | 1607 | 4.89603 | 9.43231 | 22.8403 | 67.007 | 325 | 324 | 24.209 |
+| 211 | 193 | 12.0145 | 18.8275 | 25.8709 | 103.32 | 66 | 66 | 35.1333 |
+| 321 | 58 | 11.0219 | 15.5804 | 31.6965 | 42.658 | 18 | 18 | 35.515 |
+| 2212 | 533 | 19.6545 | 47.4016 | 122.257 | 565.246 | 174 | 166 | 60.2061 |
+| 1000010020 | 3 | 27.6418 | 30.2027 | 30.3655 | 30.4062 | 1 | 1 | 82.9255 |
+
+Next read-only audit: actual summary.json seconds, timing.json per-stage/successful-only timing, 14 supported noncomputed ledger rows with exact reason, momentum, path, primaries and cloud charge; inspect proton extreme timing rows. No need to rerun existing 10k simulation. Extend e-/e+ primary-ionization source with independent validation before scaling to 100k, as 51.67% actual crossings currently unsupported. Do not interpret computation coverage as detector efficiency, or 13 events as calibrated rates. Hadron empirical source training later: retain existing cluster statistics and validate conditional cluster counts and marks, prioritize proton tail. No code or frozen data changes in this update.
