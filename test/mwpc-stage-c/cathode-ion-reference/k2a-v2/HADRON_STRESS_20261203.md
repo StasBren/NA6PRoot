@@ -252,3 +252,18 @@ cat "$R/k2a_hadron_angle_response_v1/summary.md"
 ```
 
 No recompilation or avalanche reruns necessary. WSL preflight/execution pending; next examine K2A domain and strip responses, then selective independent weighted S0 on matched sources, respecting the distinction between exact moments and finite birth reservoirs. No frozen kernel or source archive modified.
+
+
+### Physical inclined source K2A application — actual WSL PASS (2026-12-03)
+
+User ran k2a_hadron_angle_response.py run --tag v1. All five cases READY then K2A_COMPUTED; no unsupported wire/r_eff clouds, no D failures on all 11+11 requested local channels. Result directory `$R/k2a_hadron_angle_response_v1`. Exact sampled cloud moments, weighted primary charge, local zero-phase U/V geometry and frozen 7-wire/23-radius kernel; no new S0 calculation.
+
+| Case | Active wires | Birth Q fC | r_eff min/max um | D min/max mm | U Q100 fC | V Q100 fC | Leading U/V |
+|---|---|---:|---|---|---:|---:|---|
+| muon_0 | 0 | 289.629 | 17.4981342670 / 17.5482693218 | -0.3763002344 / 0.3185584388 | 32.2645 | 33.0241 | U_0/V_0 |
+| deuteron_0 | 0 | 5718.54 | 17.4918976140 / 17.5856486507 | -0.1667673957 / 0.1856618536 | 640.652 | 626.65 | U_0/V_0 |
+| muon_60 | -1,0,1,2 | 812.236 | 17.5034374313 / 17.5884855723 | -0.2883015863 / 0.2523828456 | 84.2618 | 91.8087 | U_0/V_0 |
+| deuteron_60 | -1,0,1,2 | 13981.1 | 17.5162426123 / 17.5579732739 | -0.2040060902 / 0.5601399112 | 1499.41 | 1476.51 | U_0/V_0 |
+| alpha_70 | -2,-1,0,1,2,3 | 25031.5 | 17.4950867462 / 17.5463055075 | -0.4561557879 / 0.2705014666 | 2570.71 | 2593.23 | U_0/V_0 |
+
+Across the five one-track pilots r_eff spans only 17.4919–17.5885 um (~0.0966 um); even high-weighted-charge samples do not expand the effective radius domain for individual sampled avalanches. This is consistent with independent thermalized single-electron avalanches in fixed field, not a measurement of gain saturation or combined-cloud size. Q100/Qbirth is ~10.27–11.40% per plane on requested ROI. This establishes numerical applicability on the tested sources, NOT independent hadron waveform accuracy or physical high-density behavior. All central leading strips expected to be plausible in this local zero-phase w-direction geometry; wide across-wire spans project by stereo tan 0.1, not directly one cathode strip per anode. Inspect saved per-strip charge distributions, centroids and widths before drawing charge sharing conclusions. Next compare a small number of S0 controls (deuteron_0 and alpha_70) on identical weighted birth reservoirs, deriving K2A moments from those same reservoirs for a clean kernel comparison, and separately quantify the difference versus exact all-ion moments. No repeat of expensive microscopic avalanches needed. Reservoir-based S0 is conditional on sampled source, not full microscopic truth. No frozen datasets changed.
