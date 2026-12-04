@@ -161,3 +161,17 @@ Parallel PI deliverable: delegate full 977 nonsealed archived microscopic moment
 ### Historical control first WSL attempt
 
 Both generators completed the first selected job and passed preliminary seed/start/status checks, but Python aggregation raised TypeError because pandas Series.ne is a method, not the ne column. Fixed explicit bracket access for ne and ni. Preserve partial historical_control_v1 directory; rerun with --tag v2 (same deterministic selection, starts and seeds; only output directory changes). No physics or executable changes. Full control still pending.
+
+
+## Historical matched-seed control — actual WSL COMPLETE (v2)
+
+12/12 original pilot vs fresh new ion counts identical; 5/12 new vs historical identical (four zero and one nonzero 7688). Outcome-selected six zero/six nonzero, not a probability sample. Counts new/historical: s032_r00 0/0, s005_r00 0/0, s042_r00 0/0, s014_r01 0/94337, s016_r00 0/22028, s038_r03 0/0, s019_r02 7688/7688, s037_r01 21598/7135, s008_r02 54638/61555, s046_r01 40322/5153, s017_r02 161857/139577, s004_r02 88096/117987. Shared gas state not needed to reproduce selected initial cases; not proof against history effects during later 200->400eV table expansion. Same seed divergence not statistical physics bias. No LUT changes.
+
+Source inspection identified two concrete differences: old wire pitch .1*geom.pitchMm (.1*3.0) vs literal .3 in new, and sensor extent (4+.5)*p vs literal 1.35; tiny binary floating-point differences can alter stochastic trajectories. New explicitly sets Garfield ROOT RNG seed 202612040 before gas initialization; old does not. Both reseed for each avalanche via same RandomEngineRoot. Separate diagnostic executable phaseB_matched_start_arithmetic_control_v1.cxx (279f95a; CMake54d079a), modes baseline/geometry/init/both, only changes field pitch/extent and pre-init RNG, adds endpoint -7 attachment tally under same geometric classifier. Python historical_arithmetic_control.py (4785ea9) uses exact 12 existing fresh-process jobs, verifies previous input hashes and census, requires baseline exact count reproduction, records 48 fresh-process runs (4 per seed) and exact agreement with both references, endpoint census. Does not modify either original generator or frozen LUT. Not WSL compiled/executed yet. If geometry or init variant recovers old results, still need distribution-level evidence before claiming systematic bias. If not, inspect remaining setup/build/coordinate precision and RNG call sequence, then prioritize crossing-level signal validation rather than indefinitely chasing bitwise equality. 
+Commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+cmake --build "$MB" --target mwpc_matched_start_arithmetic_control_v1 -j2
+"$V" "$P/historical_arithmetic_control.py" --bin "$MB/mwpc_matched_start_arithmetic_control_v1" --tag v1
+```
+CMake reconfiguration if target unavailable. Output $REF/matched_start_v1/arithmetic_control_v1. Independent muon primary comparison remains pending.
