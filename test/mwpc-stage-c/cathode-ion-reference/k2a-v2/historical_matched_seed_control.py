@@ -97,7 +97,7 @@ def main():
           pilot_collected=int(z.collected),fresh_new_collected=int(n.collected),historical_collected=int(h.collected_e),
           historical_attached=int(h.attached),historical_other=int(h.other),
           historical_ne=int(h.garfield_ne),historical_ni=int(h.garfield_ni),
-          fresh_new_ne=int(n.ne),fresh_new_ni=int(n.ni),
+          fresh_new_ne=int(n["ne"]),fresh_new_ni=int(n["ni"]),
           pilot_equals_fresh=counts[0]==counts[1],fresh_equals_historical=counts[1]==counts[2],
           pilot_equals_historical=counts[0]==counts[2]))
         pd.DataFrame(results).to_csv(out/"comparisons.csv",index=False)
