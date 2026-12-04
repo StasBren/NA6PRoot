@@ -1,0 +1,64 @@
+# Current project handover — 2026-12-04
+
+Start here in a new chat. This is a navigation/status document, not a substitute for the detailed logs and actual source. Update after each completed experiment: distinguish committed, compiled, executed, numerical pass, and physical validation. Do not assume local runs from commits. User runs commands in WSL. Preserve all frozen models and existing runs; use fresh tags, hash manifests, no silent overwrites. Repo StasBren/NA6PRoot branch dev/primary-lut-2100v-20261129.
+
+## Local environment
+
+```bash
+REPO="$HOME/na6p/src/NA6PRoot-primary-lut-2100"
+P="$REPO/test/mwpc-stage-c/cathode-ion-reference/k2a-v2"
+PL="$REPO/test/mwpc-stage-c/cathode-ion-reference/primary-lut"
+R="$HOME/na6p/primary_lut_2100_runs"
+V="$HOME/na6p/venvs/mwpc-viz-isolated/bin/python"
+OPT="$R/k2a_sparse_build_v1"
+MB="$R/mixed_heed_build_v1"
+HB="$R/historical_control_build_v1"
+REF="$R/mixed_microscopic_panel_v1"
+M="$REF/matched_start_v1"
+S="$M/survival_audit_v1"
+export GARFIELD_INSTALL="$HOME/na6p/install/garfieldpp"
+export HEED_DATABASE="$GARFIELD_INSTALL/share/Heed/database"
+export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
+cd "$REPO"
+```
+
+## Physics chain and immutable reference inputs
+
+Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon model) -> single-electron microscopic avalanche or frozen cell LUT2 -> cloud moments -> K2A -> physical U/V strips -> future electronics, pileup and reconstruction. Fixed field, independent avalanches, no space charge. Ar/CO2 70:30,293.15K,760Torr,2100V,3mm wire pitch,30um diameter, cathode gap +/-3mm, 9-wire electron transport, no field wires, Penning .57,B=0. U/V pitch1.7mm, stereo tan .1. Interior-wire approximation, not finite chamber edge or HV scan.
+- LUT2: $R/lut_20261130T190842Z; hashes in $R/fast10k_pilot100_v1/manifest.json. Keep avalanche LUT and ionization.npz unchanged.
+- Extended central33 K2A: $R/k2a_central33_v2/kernel; kernel ID 44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97; singleton central wire from converged 33-wire transport, translated D, D nodes extended +/-11.73mm. Original central wire nodes bitwise preserved. Bounded omission only R_EFF_ABOVE_GRID alone, abs <=.001fC AND relative <=1e-6, no extrapolation. Physical ion charge bound is not a prompt/current/amplifier bound. Production endpoint executable $OPT/k2a_batch_central33_100ns; full waveform evaluator distinct.
+- Numerical sparse and anode accumulation parity passed on same inputs. Central33 combined domain 4297/4297 prepared jobs usable in small mixed sample; large 93158-crossing native sample, 75975 computed /76427 prepared, 81.555% all, not efficiency. 147 collisions,121153 generated, all298 chambers. $R/mixed_crossings_100000_v1 and $R/mixed_fast_crossings_100000_v1. Old/common 74141, new-only1834, bounded21. New endpoint stage13.18s vs old waveform batch230.37s; unlike output/coverage, not full waveform speedup. Total new stage sum558.13s. Preserve native ROOT worker outputs, crossings, moments, manifests. Large transport is parametric background, not true minimum-bias occupancy.
+- Source caveats: slow hadron Heed cross-section warnings; electron p<1MeV/c source refusal and short/scattering chord issues, unsupported species; straight chord not Geant4 step replay; potential secondary double counting. 212-crossing microscopic panel at $REF,192 chord candidates x20=3840 Heed jobs,240 warnings (12 crossings) quarantined; 3600 warning-free, not guaranteed physical accuracy. See warning audit.
+
+## Completed statistical checks
+
+- Matched-start 48 positions: pilot192, continuation576, total768; zeros51/192 then91/576; exact LUT2 zero probability16.0908%, combined18.4896%, combined mean Q5.8852 vs LUT5.6307fC, positive Q7.2202 vs6.7105. Large initial discrepancy not independently reproduced. No survival/gain correction. Inner LUT archive/extra provenance check, both ~17% zeros.
+- Historical vs new same-seed control: pilot/new fresh12/12 exact ion counts; historical/new5/12. Four-mode geometry/init control reproduced all12 historical counts when historical field pitch .1*3 and sensor extent arithmetic used, independent of explicit pre-init RNG. Exact numerical divergence explained for these cases, not distribution proof. Preserve $M/historical_control_v2 and arithmetic_control_v1. Later gas-table200->400eV rebuild not isolated. Prefer historical arithmetic for future reference.
+- Muon primary comparison $REF/muon_primary_comparison_v1:34 clean distinct tracks x20 realizations, sampled retained e deficit13.85%. Analytic audit $REF/muon_primary_bias_audit_v1: exact expected cluster rate deficit8.60%, electron deficit8.47%, global multiplicity agrees (+.14%). Ordinary32 expected electron deficit4.23%. Low bg/long chord influential, rare clusters dominate variance. Heed cluster Fano1.048 all,.978 ordinary, compatible with Poisson. Historical vs native source config differences remain unisolated.
+- Source propagation $REF/muon_source_response_audit_v1:5440 rows,5436 computed +4 genuine zero source (one realization), no refusals. Sampled empirical birth charge -13.93%, UV Q100 -14.37%, ordinary -11.94/-12.47%. Same downstream models, per-retained-e birth charge5.7366/5.7311fC; source deficit propagates, not independent physical validation. 19.03s measured prep+batch.
+- Latest executed: $R/muon_ionization_calibration_v1/audit;17000/17000 clean,100.341s. 17 bg nodes .5,.65,.85,1,1.5,2,3,4.5,6,9,12,18,25,50,100,160,250;500 training normal +250 independent normal +250 inclined per node. Old first bin misses low bg by up to70.3%; new train rates reproduce test-node means within RMS1.88% normal,1.28% inclined (rounded terminal figures). Rate data in LARGE_MIXED_VALIDATION_20261203.md. No fitted production model yet.
+
+## Immediate next commands (committed, not WSL executed)
+
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/muon_rate_candidate.py" build --tag v1
+"$V" "$P/muon_rate_candidate.py" prepare-offgrid --tag v1
+"$V" "$P/muon_ionization_calibration_scan.py" run \
+  --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag offgrid_v1
+"$V" "$P/muon_rate_candidate.py" report-offgrid --tag v1
+```
+Candidate commit4826466, calibration result c2adc63. Model is rate-only opt-in, log-bg interpolation on 17 training nodes, explicit domain [.5,250], refuse outside or use separately validated Heed source. Retains historical multiplicity/templates/retention/t0. On-grid independent cohorts are already measured; off-grid 8000 new midpoint jobs, no fit to these. Output $R/muon_rate_candidate_v1 and $R/muon_ionization_calibration_offgrid_v1. Read summary.json/offgrid_summary.json. If partial failure inspect, preserve, fresh tag; do not delete. Native diagnostic34 already inspected, NOT fresh holdout. No production integration yet.
+
+## Parallel PI task and remaining priorities
+
+Claude/Codex prepared 977 archived nonsealed microscopic muon full-waveform analysis (code present in branch; run result not yet supplied in this chat). Read ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md. Bypasses empirical source and LUT2; 7us/10ns, same archived births, explicit prompt approximation, provisional amplifier not calibrated VMM. Do not duplicate Claude work; share new findings if material. K2A textbook PDF and LaTeX in prior chat artifacts; no claim stored on GitHub.
+1. Candidate on/off-grid check, fresh native holdout incl low momentum, longer chords, sign and multiplicity/tail/retention/spatial validation; decide whether rate-only sufficient.
+2. Generalize primary source for species/velocity, handle Heed warnings and low-energy/curved/stopping tracks; no silent extrapolation. True Heed alternative where valid.
+3. Independent full-crossing avalanche validation (true primary starts, microscopic vs LUT2, same conditions); independent S0 direct ion transport vs K2A for same ions, per-strip Q100/Q500/centroid/lead/reservoir convergence; separate physical and algebraic error.
+4. Optimize source and LUT2 bottlenecks, not already fast K2A. Preserve numerical parity.
+5. Electronics VMM3a, physical channel overlap/multiplex, shaping/threshold/noise/deadtime, occupancy, SHR/DHR efficiency/resolution. No absolute efficiency/occupancy claims yet.
+
+## Detailed references (relative to k2a-v2)
+
+LARGE_MIXED_VALIDATION_20261203.md — chronological measured results, commands, commits and limitations; WIDE_CENTRAL_KERNEL_20261203.md — geometry and kernel validation; HADRON_STRESS_20261203.md — stress checks and S0 reservoir; NA60_VMM3A_READOUT_CONTRACT_20261202.md — readout requirements. ../primary-lut/THESIS_METHODS_20261202.md and README.md — historical extraction, LUT construction, frozen methods; ../primary-lut/GEANT4_2M_DATASET_INDEX.md — original native samples. Use actual source schemas before editing. 
