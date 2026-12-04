@@ -209,3 +209,40 @@ Run: `"$V" "$P/muon_source_response_audit.py" --central-bin "$OPT/k2a_batch_cent
 $REF/muon_source_response_audit_v1/summary.json: 34 native chords x20 source realizations x4 independent LUT2 draws x2 sources =5440 rows. EMPIRICAL2720 K2A_COMPUTED; HEED2716 K2A_COMPUTED and4 NO_PRIMARY_ELECTRONS (one original source repeated four times). Zero LUT failures or K2A refusals, zero inside-wire starts in both source populations, all 680 paired source realizations retained. Not detector efficiency. Mean birth charge Heed/empirical 420.9327323579967/362.2988551810728 fC, relative -13.9295%; U Q100 44.59473455002827/37.984046357489376 (-14.8239%); V44.1922360287114/38.04021924804195 (-13.9210%); U+V88.78697057873967/76.02426560553131 (-14.3745%, crossing bootstrap95% [-20.0341,-6.0093]%). Ordinary32/640 pairs birth300.8120993894548/264.9020265161747 (-11.9377%), U31.853212545641302/27.73086132109263 (-12.9417%), V31.540188295621494/27.757765195283582 (-11.9924%), U+V63.3934008412628/55.488626516376215 (-12.4694%, interval[-20.7822,-3.9936]%). Prepare18.064203s batch.966387s. Ratio of mean birth charge to mean retained electrons Heed~5.7366 vs empirical~5.7311 fC/e; ratio of mean Q100_UV to mean birth charge ~21.093% vs20.984%, not mean event fraction. Sampled electron deficit (-13.85%) closely propagates; exact frozen source expected electron deficit (-8.47% all,-4.23% ordinary) smaller because rare cluster sampling fluctuation. Four LUT draws not four independent source samples; do not infer asymptotic charge bias from these sampled means. No model corrections.
 
 Next: muon_ionization_calibration_scan.py (f39614f) committed, unexecuted. Independent synthetic fixed-momentum Heed scan, existing phaseA_heed_native_reference_trace_v1 executable, 17 beta-gamma nodes .5,.65,.85,1,1.5,2,3,4.5,6,9,12,18,25,50,100,160,250; 500 training normal +250 independent normal test +250 inclined test at each node (17000 jobs, balanced signs). 6mm normal, sqrt(108)mm inclined, initial u=.75mm; no Geant4 or avalanches. Separate seed namespaces and collision refusal, output hashes, per-job warning attribution and census; report rate, SEM, Fano, multiplicity moments/tails, retention vs old frozen rates. Synthetic straight-chord source calibration, not experimental validation or actual native track population. Do not fit test cohorts; independent native validation still needed, no automatic model refit. Explicit low-bg coverage instead of silently clipping; warning nodes quarantined. New code not compiled/executed in WSL, reuses trace executable. Output $R/muon_ionization_calibration_v1. Historical source-config equivalence remains unresolved; calibrate against chosen native-chord reference, not assume old source error. Next inspect rates/uncertainty and fit only training normal nodes if warranted; assess test-normal/inclined and fresh native tracks. 
+
+
+## Dedicated muon rate calibration — actual WSL COMPLETE, 2026-12-04
+
+$R/muon_ionization_calibration_v1/audit: 17000/17000 clean jobs, no matched warning jobs, Heed batch wall 100.3411834659928 s. 500 TRAIN_NORMAL, 250 TEST_NORMAL,250 TEST_INCLINED per beta-gamma node. All rates below clusters/mm (rounded terminal output; use raw job_quality and status files for fitting).
+| beta-gamma | Train normal | Test normal | Test inclined |
+|---:|---:|---:|---:|
+| 0.5 | 9.821333 | 9.636 | 9.806487 |
+| 0.65 | 6.898333 | 6.986 | 6.917041 |
+| 0.85 | 5.147333 | 5.079333 | 5.03026 |
+| 1 | 4.333333 | 4.294667 | 4.385553 |
+| 1.5 | 3.309333 | 3.242667 | 3.359794 |
+| 2 | 2.959333 | 3.116 | 2.978742 |
+| 3 | 2.797333 | 2.816667 | 2.762429 |
+| 4.5 | 2.748 | 2.822 | 2.79553 |
+| 6 | 2.853 | 2.901333 | 2.902532 |
+| 9 | 3.006333 | 2.985333 | 3.012999 |
+| 12 | 3.099333 | 3.070667 | 3.056107 |
+| 18 | 3.180333 | 3.239333 | 3.231237 |
+| 25 | 3.369333 | 3.451333 | 3.322843 |
+| 50 | 3.595 | 3.560667 | 3.647314 |
+| 100 | 3.728 | 3.74 | 3.762014 |
+| 160 | 3.776333 | 3.756 | 3.771637 |
+| 250 | 3.783333 | 3.822667 | 3.828217 |
+Old first-bin rate 2.920568/mm underestimates training node rates by 70.263%,57.663%,43.261%,32.602%,11.748% at bg=.5,.65,.85,1,1.5; at bg3,4.5 overestimates by4.405%,6.280%. Minimum around3–4.5, relativistic rise to ~3.8/mm. Qualitatively consistent with ionization velocity dependence; cluster density is not Bethe-Bloch stopping power. Equal-node RMS relative train/test rate differences (train/test-1) 1.8821% normal and1.2780% inclined, max5.0278% and2.3274%, calculated from printed rounded numbers; no off-grid validation yet. Cluster-count Fano near1, range .870426–1.323174; no claim of exact Poisson process. Mean multiplicity varies across cohorts due to rare tails; retain old pooled distribution initially. No old model changes.
+
+muon_rate_candidate.py (4826466) separately versioned rate-only candidate; train only on 8500 TRAIN_NORMAL jobs, lambda=Nclusters/total path per node, piecewise linear lambda vs log(bg), domain [.5,250] inclusive, explicit refusal outside (use true Heed only within independently validated domain, otherwise unknown). Subclass existing IonizationModel and override lam_for only; frozen sizes/templates/timing/retention unchanged, no edit to production chain or LUT. Verify calibration hashes, raw status and audit identities, 8500 on-grid held-out normal/inclined test jobs, compare analytical expected cluster/electron counts, old rate, and existing 34-crossing native panel (diagnostic already inspected, not fresh holdout). Prepare 8000 fresh off-grid jobs (16 geometric midpoints x250 normal +250 inclined), no training on tests; unique seed namespace checked against earlier jobs; existing traced runner accepts prepared manifest and audits results. Candidate model hash bound to off-grid plan. No freeze until interpolation, fresh native transfer and source-tail checks; source domain of slow/stopping particles remains limited. New code source-reviewed, WSL not executed.
+
+Commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/muon_rate_candidate.py" build --tag v1
+"$V" "$P/muon_rate_candidate.py" prepare-offgrid --tag v1
+"$V" "$P/muon_ionization_calibration_scan.py" run --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag offgrid_v1
+"$V" "$P/muon_rate_candidate.py" report-offgrid --tag v1
+```
+Outputs $R/muon_rate_candidate_v1/{model.json,summary.json,on_grid_test.csv,native_diagnostic.csv,offgrid_test.csv,offgrid_summary.json}, $R/muon_ionization_calibration_offgrid_v1. All are new directories, never overwrite prior outputs. Main handover: CURRENT_HANDOVER.md in k2a-v2. 
