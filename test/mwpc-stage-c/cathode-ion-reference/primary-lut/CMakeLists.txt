@@ -96,3 +96,9 @@ target_compile_options(k2a_central33_combined_pilot PRIVATE -O3)
 add_executable(k2a_batch_central33_100ns k2a_batch_central33_100ns.cc kernel_eval_anode_accum.cc)
 target_compile_features(k2a_batch_central33_100ns PRIVATE cxx_std_17)
 target_compile_options(k2a_batch_central33_100ns PRIVATE -O3)
+
+# Full-waveform (0-7000 ns, 10 ns) replay of existing cloud moments with the central33 v2 bounded evaluator and the
+# anode-accumulation backend; compact binary waveforms for the PI chain (mip_chain_c33.py). No physics change.
+add_executable(k2a_waveforms_central33 k2a_waveforms_central33.cc kernel_eval_anode_accum.cc)
+target_compile_features(k2a_waveforms_central33 PRIVATE cxx_std_17)
+target_compile_options(k2a_waveforms_central33 PRIVATE -O3)

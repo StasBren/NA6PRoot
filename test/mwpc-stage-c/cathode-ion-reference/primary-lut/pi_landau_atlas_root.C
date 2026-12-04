@@ -553,11 +553,12 @@ void PlotTimeFraction(const std::string& dir,const std::vector<Row>& rows,TFile&
   g.SetMarkerColor(kBlue+1);
   g.SetLineWidth(3);
   g.Draw("LP SAME");
-  Header("Ion-only U+V; arithmetic mean #pm event RMS; N = 929");
+  const std::string nAccepted=std::to_string(fractions[0].size());
+  Header("Ion-only U+V; arithmetic mean #pm event RMS; N = "+nAccepted);
   TLegend leg(.61,.77,.91,.82);
   leg.SetBorderSize(0);leg.SetFillStyle(0);
   leg.SetTextFont(42);leg.SetTextSize(.032);
-  leg.AddEntry(&g,"Mean #pm RMS (N = 929)","lep");
+  leg.AddEntry(&g,("Mean #pm RMS (N = "+nAccepted+")").c_str(),"lep");
   leg.Draw();
   TLatex a;a.SetNDC();a.SetTextFont(42);a.SetTextSize(.030);
   a.DrawLatex(.61,.56,Form("100 ns: %.1f #pm %.1f%%",avg[0],rms[0]));
