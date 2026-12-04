@@ -260,3 +260,26 @@ cat "$R/muon_rate_candidate_v1/summary.json"
 "$V" "$P/muon_rate_native_holdout.py" report --tag v1
 ```
 Output $R/muon_ionization_calibration_native_v1/{plan.json,panel.csv,heed,audit,candidate_audit/summary.json,candidate_audit/per_crossing.csv}. No Geant4 or avalanche reruns. Subsequent assess multiplicity with existing 25000 Heed raw data using independent training and test cohorts, compare rate-only vs conditioned multiplicity only if justified, and propagate updated source through frozen avalanche LUT2/K2A. 
+
+
+## Native muon rate validation — actual WSL COMPLETE, 2026-12-04
+
+Candidate build summary supplied: on-grid RMS rate residual normal1.882087%, inclined1.277956%; previous 34-chord diagnostic new cluster/electron expectation +.142445%/+.279157% vs old -8.598674/-8.473895%; ordinary32 +.089602%/+2.255158% vs old -6.257009/-4.228770%. Earlier panel diagnostic, not new holdout.
+New native $R/muon_ionization_calibration_native_v1:128 distinct tracks,90 native events,16 per each of eight bg bins;107 ordinary,15 short,6 long, path1.2161478–22.8230459mm. Eligible35562, prior panel tracks excluded196 crossings, outside rate domain67, geometry/entry rejected3. 3840/3840 clean Heed jobs,0 matched warnings,23.166606s. Candidate model SHA256 ff72bc335d56bd73557fed1400250ae81694a9706179cb6bd92ff8688f40fbbf, panel e035e515944732da7563c10382b651c63bb1327e5293ed93dc4173c45fa8f171, jobs 95bdbfc5244a1972155d4e3497784fdf249d6551506500604003518f2d3da541, index 5bb89293098ba01c3cb6bc180db1e553f0ad0c5943b863ac584d1e192748c725. Frozen ionization SHA 1b33fe5ccc07d3f0779daa199d10d0a9113089fcef4ff923836ac0d0c706eaeb. Preserve plan, panel, raw Heed, audit and candidate_audit.
+All128 cluster mean Heed22.9580729167 old20.0918526547 new23.1463828056; old -12.484586%, new +.820234%, event bootstrap95 [.047143,1.571784]%; reported electron mean Heed60.1729166667 old50.3749330569 new58.0333483618; old -16.283046%, new -3.555700%, interval[-6.799724,-.287839]%. Reference SEM .07777 clusters,1.01489 electrons per crossing. Intervals conditional on calibrated rate, no training uncertainty or population weights. Expected generated, not retained, electrons.
+| bg interval | Old cluster bias % | New cluster bias % | New electron bias % |
+|---|---:|---:|---:|
+| .5–1 | -47.9561 | +2.5791 | -5.7647 |
+| 1–2 | -14.4344 | +.9069 | -6.1236 |
+| 2–6 | +1.4185 | -2.0799 | -3.6706 |
+| 6–12 | -1.8054 | -.3421 | -1.3111 |
+| 12–25 | -.7547 | +.4539 | -1.1629 |
+| 25–50 | -.8437 | +.4573 | -8.7414 |
+| 50–100 | -.4829 | +2.1226 | +7.9802 |
+| 100–250 | +.3279 | +.7696 | -4.2354 |
+Length short15/ordinary107/long6 new cluster -1.8716/+ .7263/+2.4066%, new electron -3.1927/-3.6366/-3.2100%; old cluster -11.894/-9.131/-32.760%. PDG-13 (mu+)78 new cluster +1.0971%, electron -4.9116%; PDG13(mu-)50 +.3673%/-1.2352%, unequal kinematic samples not evidence of charge-sign effect. All8 momentum-bin aggregate cluster bias <2.6%, not per-track maximum. Rate candidate supported by native chord reference, no claim of exact zero bias or experimental calibration; no new collision bank. Accept rate interpolation for subsequent development, retain candidate status until complete source test. No changes to frozen LUT2, ionization.npz, K2A.
+Next: muon_multiplicity_audit.py (c3d6efb), committed not WSL executed. Compare identical calibrated rate with 3 mark distributions: historical global pool, new global pool from TRAIN_NORMAL, new momentum-conditioned convex mixture of neighboring TRAIN_NORMAL PMFs (log-bg interpolation). Fit on 8500 training tracks only, analyze 8500 on-grid +8000 off-grid +3840 native test jobs separately. Raw cluster/job census and hashes, analytical generated-electron mean and within-fixed-chord compound-Poisson variance, mark first/second moments, tails >=10/20/50/100 and electron share, aggregate and by bg bin. No new simulation, no sampling code or changes to spatial templates, t0, retention; mark fit uncertainty and rare tail sampling remain; tests used for candidate comparison no longer untouched. New output $R/muon_multiplicity_audit_v1/{summary.json,per_group.csv}. Decide whether conditioning is justified, then assess spatial/retention and fresh independent native source-response validation. Next commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/muon_multiplicity_audit.py" --tag v1
+```
