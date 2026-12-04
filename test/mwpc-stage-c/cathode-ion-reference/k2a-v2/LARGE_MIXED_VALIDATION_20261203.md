@@ -283,3 +283,26 @@ Next: muon_multiplicity_audit.py (c3d6efb), committed not WSL executed. Compare 
 git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/muon_multiplicity_audit.py" --tag v1
 ```
+
+
+## Muon multiplicity comparison — actual WSL COMPLETE, 2026-12-04
+
+$R/muon_multiplicity_audit_v1/summary.json and per_group.csv generated successfully. All three models use identical rate candidate MUON_RATE_LOG_LINEAR_V1. Only 8500 TRAIN_NORMAL tracks contribute to new multiplicity distributions. Tests:8500 on-grid,8000 off-grid,3840 native. Measured analytical expectation discrepancies (model/reference-1):
+| Dataset | Model | Electron mean % | Within-group variance % | Mark mean % | Mark second moment % |
+|---|---|---:|---:|---:|---:|
+| Native | Historical pool | -3.555700 | +9.186230 | -4.340333 | +5.520416 |
+| Native | New global pool | +.580603 | +9.843012 | -.237681 | +6.155148 |
+| Native | New momentum mixture | -.884644 | +2.612700 | -1.691007 | -.832414 |
+| Off-grid | Historical pool | -1.388257 | +.342776 | -2.383066 | +3.601100 |
+| Off-grid | New global pool | +2.841003 | +.946364 | +1.803529 | +4.224286 |
+| Off-grid | New momentum mixture | +2.313503 | -3.348556 | +1.281350 | -.210097 |
+| On-grid | Historical pool | -1.472477 | +14.758155 | -1.260636 | +16.907646 |
+| On-grid | New global pool | +2.753171 | +15.448454 | +2.974098 | +17.610875 |
+| On-grid | New momentum mixture | +2.753171 | +15.448454 | +2.974098 | +17.610875 |
+Reference mean SEM native1.0148917925,off-grid.8564176802,on-grid.7942404735 electrons. On-grid aggregate equality of new models is algebraic: equal training exposure per node and equal test exposure per node within cohorts, so predicted cluster weights proportional to training cluster counts. Does not imply identical per-node PMFs. Native conditioned mixture promising (mean <1%, variance ~2.6%, mark second moment <1%); historical pool better in some aggregate synthetic metrics, no universal dominance or demonstrated statistically significant superiority. Provisional preference for momentum mixture, not frozen. Need momentum-bin diagnostics and rare-tail uncertainty, spatial and timing transfer. Inspected test sets not untouched holdouts for subsequent selection. No production/LUT changes.
+New muon_spatial_template_audit.py (14e6742), committed not run. Reads validated multiplicity per_group and summary, computes equal-bin RMS mean/variance errors and per-group residual diagnostics. On existing 3840 clean native Heed draws, conditions on actual counted cluster centers and original sizes, one deterministic historical complete-template draw per cluster, unchanged offset fallback and gas-only retention; same offsets with extra wire cut as diagnostic. Compare retained electrons, wire-interior starts, zero-kept and multiwire cluster fractions, offset lengths and axis RMS, absolute local du/v distributions, primary t0 quantiles, descriptive electron-level KS, size/length/bg strata. Actual Heed centers/positions in mm, reconstruct u=3*k0+du0, all counts/inputs verified. This isolates spatial-template error from Poisson rate and mark generation, does not test full joint source or direction-dependent rotation, and does not recover unobserved discarded electron positions. No new simulations/fits. Output $R/muon_spatial_template_audit_v1/{summary.json,per_cluster.csv}. Next decide if new spatial templates/timing are warranted; build opt-in full source and validate fresh native tracks/signal response. 
+Run:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/muon_spatial_template_audit.py" --tag v1
+```
