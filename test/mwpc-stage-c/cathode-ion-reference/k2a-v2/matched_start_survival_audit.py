@@ -81,6 +81,16 @@ def main():
     need(len(indices)==len(z["cl_N_fC"]),"LUT cloud census")
     np.add.at(qrec,indices,z["cl_N_fC"])
     need(np.array_equal(qrec==0,z["rec_n"]==0),"zero-charge LUT record ambiguity")
+    # Older frozen LUT2 schemas do not carry per-record provenance.
+    # Do not infer provenance from aggregate metadata or record ordering.
+    provenance=z.get("rec_extra")
+    if provenance is not None:
+        need(provenance.shape==qrec.shape and np.isin(provenance,[0,1]).all(),"invalid rec_extra array")
+        provenance=provenance.astype(bool)
+    provenance_status="AVAILABLE" if provenance is not None else "UNAVAILABLE_NO_REC_EXTRA"
+    split_cols=["p_zero_extra","p_zero_archive"] if provenance is not None else []
+    if provenance is None:
+        print("NOTE: frozen LUT lacks rec_extra; archive/extra split unavailable. Exact full-pool audit unchanged.")
     rows=[]
     for s in starts.itertuples():
         su,sv=PL.fold_signs(np.array([s.du0_mm]),np.array([s.v0_mm]),lut.grid.fold)
@@ -92,10 +102,10 @@ def main():
                u_bin=int(s.u_bin),v_bin=int(s.v_bin),lut_cell=cell,pool_records=len(pool),
                p_zero_pool=float((qrec[pool]==0).mean()),mean_Q_pool_fC=float(qrec[pool].mean()))
         for name,flag in (("extra",True),("archive",False)):
-            sub=pool[z["rec_extra"][pool]==flag]
-            x["n_"+name]=len(sub)
-            x["p_zero_"+name]=float((qrec[sub]==0).mean()) if len(sub) else None
-            x["mean_Q_"+name+"_fC"]=float(qrec[sub].mean()) if len(sub) else None
+            sub=pool[provenance[pool]==flag] if provenance is not None else None
+            x["n_"+name]=len(sub) if sub is not None else None
+            x["p_zero_"+name]=float((qrec[sub]==0).mean()) if sub is not None and len(sub) else None
+            x["mean_Q_"+name+"_fC"]=float(qrec[sub].mean()) if sub is not None and len(sub) else None
         rows.append(x)
     pool=pd.DataFrame(rows)
     def compare(m):
@@ -110,6 +120,7 @@ def main():
         need(1<=a.additional<=64,"additional repeats must be 1..64")
         d=compare(m)
         r=summary(d,m);r["status"]="SURVIVAL_DIAGNOSTIC_NOT_PHYSICS_PASS"
+        r["record_provenance_status"]=provenance_status
         new=[];used=set(jobs.seed.astype(int))
         for s in starts.itertuples():
             for rep in range(4,4+a.additional):
@@ -126,7 +137,7 @@ def main():
         PL.jwrite(out/"plan.json",dict(status="CONTINUATION_PREPARED_NOT_EXECUTED",additional_per_start=a.additional,sha256=seal))
         print(json.dumps(PL.jsafe(r),indent=2))
         print("\nBy folded position bin (mean over selected starts):")
-        print(d.groupby(["u_bin","v_bin"])[["p_zero_micro","p_zero_pool","p_zero_extra","p_zero_archive"]].mean().to_string())
+        print(d.groupby(["u_bin","v_bin"])[(["p_zero_micro","p_zero_pool"]+split_cols)].mean().to_string())
         return
     plan=json.loads((out/"plan.json").read_text())
     for f,h in plan["sha256"].items():need(sha(f)==h,"continuation input changed: "+f)
@@ -138,7 +149,7 @@ def main():
     d=compare(combined)
     # Report continuation separately to avoid confusing post-pilot selection
     # with a predeclared independent confirmation experiment.
-    r=dict(status="DIAGNOSTIC_ONLY",original=summary(compare(m),m),
+    r=dict(status="DIAGNOSTIC_ONLY",record_provenance_status=provenance_status,original=summary(compare(m),m),
         continuation_only=summary(compare(n),n),combined=summary(d,combined))
     dest.mkdir()
     d.to_csv(dest/"per_start.csv",index=False)
@@ -146,5 +157,5 @@ def main():
     PL.jwrite(dest/"summary.json",r)
     print(json.dumps(PL.jsafe(r),indent=2))
     print("\nCombined by folded position bin:")
-    print(d.groupby(["u_bin","v_bin"])[["p_zero_micro","p_zero_pool","p_zero_extra","p_zero_archive"]].mean().to_string())
+    print(d.groupby(["u_bin","v_bin"])[(["p_zero_micro","p_zero_pool"]+split_cols)].mean().to_string())
 if __name__=="__main__":main()
