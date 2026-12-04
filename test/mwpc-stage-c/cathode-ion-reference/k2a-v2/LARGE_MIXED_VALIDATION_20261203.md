@@ -127,3 +127,7 @@ S="$REF/matched_start_v1/survival_audit_v1"
 ) && "$V" "$P/matched_start_survival_audit.py" report --tag v1
 ```
 Inspect prepare results before launching continuation, especially pool archive/extra zero rate and spatial bins; review training vs pilot exact microscopic configuration before interpreting difference as intrinsic LUT defect. Primary muon comparison result not yet reported. K2A matched microscopic-ion waveform stage still pending, may proceed independently after preserving reservoirs.
+
+### Survival audit schema compatibility fix
+
+WSL prepare initially raised KeyError: rec_extra. Frozen lut_20261130T190842Z predates the optional per-record archive/extra provenance array expected by the diagnostic. Fix d71f9c6 detects optional field, validates it if present, otherwise records UNAVAILABLE_NO_REC_EXTRA and skips provenance-specific aggregate columns. Full-pool exact zero probabilities, charge means, predictive convolution and continuation job generation unchanged; no inferred ordering or provenance, no modification of LUT. Failure occurred before output directory creation. Pull and rerun prepare --tag v1; no new microscopic simulation required for this diagnostic. Fix committed and source reviewed, local execution pending.
