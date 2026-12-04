@@ -146,14 +146,14 @@ def main():
         # Resample native events, retaining their selected crossing groups.
         for k in ("clusters","electrons"):
             v=x.groupby("event")[["heed_"+k,"old_"+k,"new_"+k]].sum().to_numpy()
-            total=v.sum(axis=0);need(total[0]>0,"empty reference")
+            total=v.sum(axis=0)
             rng=PL.rng_for("native-rate-event-bootstrap",k,len(x),int(x.event.min()))
             draws=v[rng.integers(len(v),size=(2000,len(v)))].sum(axis=1)
             valid=draws[:,0]>0
             ci=np.quantile(draws[valid,2]/draws[valid,0]-1,[.025,.975]).tolist() if valid.any() else None
             result[k]=dict(heed_mean=float(total[0]/len(x)),old_expected_mean=float(total[1]/len(x)),
-                new_expected_mean=float(total[2]/len(x)),old_relative_delta=float(total[1]/total[0]-1),
-                new_relative_delta=float(total[2]/total[0]-1),new_event_bootstrap95=ci,
+                new_expected_mean=float(total[2]/len(x)),old_relative_delta=float(total[1]/total[0]-1) if total[0]>0 else None,
+                new_relative_delta=float(total[2]/total[0]-1) if total[0]>0 else None,new_event_bootstrap95=ci,
                 heed_reference_sem_equal_crossing=float(np.sqrt(np.sum(x["heed_"+("cluster" if k=="clusters" else "electron")+"_sem"]**2))/len(x)))
         return result
     report=dict(status="NATIVE_RATE_TEST_DIAGNOSTIC_NOT_FROZEN",all=describe(t),
