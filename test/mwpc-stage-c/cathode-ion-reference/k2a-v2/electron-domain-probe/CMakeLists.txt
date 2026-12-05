@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.12)
+project(NA6PElectronGuardProbe LANGUAGES CXX)
+find_package(Garfield REQUIRED)
+add_executable(mwpc_heed_electron_guard_probe_v1 heed_electron_guard_probe.cc)
+target_link_libraries(mwpc_heed_electron_guard_probe_v1 PRIVATE Garfield::Garfield)
+target_compile_features(mwpc_heed_electron_guard_probe_v1 PRIVATE cxx_std_17)
