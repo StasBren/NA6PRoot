@@ -54,29 +54,19 @@ Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon m
 
 - Latest executed 2026-12-05: $R/hadron_heed_domain_scan_v1. 3264 requested,2688 clean,528 warned,48 failed (pi± bg.15, both geometries),21.24544s. All eight signed species at each sampled bg=.5–250 clean in both geometries (224 nodes), all .15/.25/.35 quarantined (48 nodes). Discrete pilot only; no inference of continuous safe range, no fit. Alpha rate ~4x singly charged at same bg, qualitative. Actual installed particle aliases and mass/charge verification pending. Native coverage/energy-loss census and clean-domain calibration next for hadron development. No frozen model changes.
 
-## Immediate next commands — PI presentation priority
+## Immediate next commands — hadron development (prepared, not WSL executed)
 
-Claude's 977-muon full-waveform pipeline is committed/stub-tested; no actual WSL run confirmed. Check local outputs first:
-```bash
-ls -ld "$R/pi_c33_pilot_v1" "$R/pi_c33_977_v1" "$R/pi_c33_977_v1_send.tar.gz" 2>/dev/null
-```
-If not already completed, follow ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md using $PL (do not overwrite $P, which points to k2a-v2):
+User confirmed Claude handles PI-facing analysis and review in parallel. Continue our hadron work without waiting for the presentation. 
 ```bash
 git pull --ff-only origin dev/primary-lut-2100v-20261129
-bash "$PL/run_mip_chain_c33.sh" check
-bash "$PL/run_mip_chain_c33.sh" build
-bash "$PL/run_mip_chain_c33.sh" pilot
-# inspect actual pilot gates before full
-bash "$PL/run_mip_chain_c33.sh" full
-bash "$PL/run_mip_chain_c33.sh" root
-bash "$PL/run_mip_chain_c33.sh" pack
-```
-Existing outputs/failure: inspect, do not overwrite. Send measured output/pack to Claude for independent review and presentation revision. Five topics: Landau-like Edep/primary counts/gain, current, integrated charge, amplified stand-in, 30–40% ion-charge fraction vs integration time/denominator. Same 977 microscopic archived births, not empirical source or LUT2; common old929 vs new accepted counts measured, not assumed. Larger completed 6M-parent native bank (2M each J/psi,phi,omega) independent Edep source, NOT 6M microscopic waveforms. 93k mixed benchmark only performance/coverage. Keep MUON_JOINT_V1 validation distinct from archived waveform plots. No need to wait for full hadron model.
-For hadron work after/parallel: inspect installed alias/mass/charge definitions, then native momentum/path/energy-loss coverage, use clean nodes only for later training:
-```bash
 grep -n -A 160 'Track::SetParticle' "$HOME/na6p/src/garfieldpp/Source/Track.cc"
+grep -n -A 65 'TrackHeed::SetParticle' "$HOME/na6p/src/garfieldpp/Source/TrackHeed.cc"
+ldd "$MB/mwpc_heed_native_reference_trace_v1" | grep -i garfield
+"$V" "$P/hadron_native_coverage.py" --tag v1
 ```
-Pilot completed; do not rerun v1. No new calibration script yet. See chronological doc.
+Commits a8f64c7/468db96. Read-only census all11149 native hadron/ion crossings from93158 bank; prior response identities/statuses checked; momentum and geometry/Heed guards, entrance bg below/within/above bracket [.5,250], kinetic-loss/angle sensitivity, fully covered tracks. Range is discrete clean-node envelope not verified continuous physical domain, no new cuts. Compare clean pilot pooled count/exposure vs TRAIN_NORMAL muon rate at shared nodes, lambda_a/(z^2 lambda_mu), approximate SEM, signed species separate. Verify actual local aliases/mass/charge and linked library before interpreting species physics. Output $R/hadron_native_coverage_v1/{summary.json,crossings.csv,momentum_census.csv,pilot_rate_scaling.csv}. No fit, no new simulation or production changes. Then design targeted calibration, independent tests, investigate whether common rate suffices; multiplicity, low-bg/stopping and electron/positron separate. Preserve v1 pilot.
+
+PI parallel: Claude owns 977 archived microscopic full-waveform replay. Consult ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md and latest independent review. Check `bash "$PL/run_mip_chain_c33.sh" status` if needed; no confirmed full WSL result in this chat. Do not duplicate work or overwrite outputs. Larger completed 6M-parent native bank separate Edep source; 93k mixed benchmark performance/coverage. 
 
 ## Parallel PI task and remaining priorities
 
