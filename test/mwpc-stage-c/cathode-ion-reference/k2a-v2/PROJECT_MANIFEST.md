@@ -22,6 +22,7 @@ For PI/presentation work also read the current PI waveform document and dataset 
 | [Stage C README](../../README.md) | Native detector-response integration and test structure |
 | [INDEPENDENT_HADRON_DOWNSTREAM_REVIEW_20261205.md](INDEPENDENT_HADRON_DOWNSTREAM_REVIEW_20261205.md) | Completed follow-up review, coverage priority, downstream gates; read with latest handover |
 | [CLAUDE_REVIEW_REQUEST_20261205.md](CLAUDE_REVIEW_REQUEST_20261205.md) | Historical review request; response in independent hadron/downstream review |
+| [HADRON_BACKGROUND_RELIABILITY_20261205.md](HADRON_BACKGROUND_RELIABILITY_20261205.md) | Generator/Geant4/Heed reliability, provenance and background benchmark plan |
 | [WIDE_CENTRAL_KERNEL_20261203.md](WIDE_CENTRAL_KERNEL_20261203.md) | Wire convergence, central33 physical tables and numerical extension |
 | [HADRON_STRESS_20261203.md](HADRON_STRESS_20261203.md) | Hadron stress cases, direct ion-reservoir comparison and limitations |
 | [NA60_VMM3A_READOUT_CONTRACT_20261202.md](NA60_VMM3A_READOUT_CONTRACT_20261202.md) | VMM3a, two-sided stereo-strip design, multiplexing, future electronics |
