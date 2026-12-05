@@ -863,6 +863,7 @@ void PlotEdep(const std::string& in, const std::string& match, const std::string
 }
 }  // namespace PIWaveRoot
 
+namespace PIWaveRoot {
 // 34 every long-tailed distribution of the chain on one scaled axis (x / mean), and why they share one shape
 void PlotLandauFamily(const std::string& in, const std::string& match, const std::string& dir, TFile& root) {
   Csv ev(in + "/mip_events.csv");
@@ -921,6 +922,7 @@ void PlotLandauFamily(const std::string& in, const std::string& match, const std
   Header(Form("Accepted muons N = %zu; each distribution divided by its own mean; display to 5 #times mean", n.size()));
   Save(c, dir, "34_charge_chain_shapes_scaled");
 }
+}  // namespace PIWaveRoot
 
 void pi_waveform_atlas_root(const char* analysis_dir, const char* outdir, const char* match_dir = "",
                             const char* edep2m_dir = "") {
