@@ -762,3 +762,18 @@ If failure preserve output and read config run.log. Positron/slow-ion references
 ### Standalone Geant4 electron-box benchmark first launch — actual WSL 2026-12-05
 
 CMake configured with Geant4 11.4.2, GNU13.3, target mwpc_g4_electron_box_v1 built successfully. Python g4_electron_box_benchmark.py reached BASELINE effective-settings gate at line64 and raised RuntimeError("actual EM settings not confirmed"). Prior rc==0 and G4_BOX_COMPLETE 2304 marker gate passed, so BASELINE executable completed, but no event/step/secondary/energy audit or physical comparison established. Failure could be version-line regex (including embedded whitespace), missing gas cut marker or requested-vs-actual lowest-electron-energy discrepancy; actual run.log not yet supplied. Preserve $R/g4_electron_box_v1 including plan/jobs/raw BASELINE outputs; do not rerun or rebuild before diagnosis. Read BOX_VERSION/LOWEST_ELECTRON_EV/BOX_CUTS_EV/G4_BOX_COMPLETE lines and surrounding context, log tail/file census. Separate parsing repair from genuine settings mismatch; never relax physical configuration verification to force a pass. If only parsing issue, reuse raw BASELINE after verifying identity/provenance and audit, then version subsequent settings runs. No production/frozen changes.
+
+
+### Gas-box effective-settings instrumentation diagnosis and v2 retry — 2026-12-05
+
+Actual WSL BASELINE log: density .00171133 g/cm3, BOX_VERSION $Name: geant4-11-04-patch-02 [MT]$ LOWEST_ELECTRON_EV 1000, G4_BOX_COMPLETE 2304; no BOX_CUTS_EV marker. Raw g4_steps.csv5715 data rows, g4_secondaries.csv606 data rows, 1.7M/68K. Regex version and requested lowest e KE fine; missing material-cuts output. Geant4 documentation https://geant4.web.cern.ch/documentation/dev/bfad_html/ForApplicationDevelopers/TrackingAndPhysics/physicsTable.html explains material-cuts couples updated during G4RunManagerKernel::RunInitialization, followed by BuildPhysicsTable; former probe inspected too early (after Initialize before BeamOn). No actual converted cuts verified for v1; no physics result claim. 
+Fix 3c2d821 adds G4UserRunAction::BeginOfRunAction diagnostic, prints effective lowest e KE and converted gas energy thresholds + actual range cuts with 17-digit precision, requires exactly one initialized gas couple. No transport physics parameter changes. d292e01 runner uses separate g4_electron_box_v2, verifies regenerated identical job list/text hash against v1, retains v1 raw hashes, logs v1-v2 baseline raw parity separately (difference not hidden), verifies actual range and energy thresholds exist, positive finite, requested lowest e and range cut matches. Rerun all four configs because original baseline effective cut provenance absent; cheap 2304-event replay is intentional. No strict physical equivalence or forced parity claim; inspect result. Separate v2 build directory preserves old binary. Source reviewed, not compiled/executed.
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+GB="$R/g4_electron_box_build_v2"
+cmake -S "$P/electron-transport-benchmark" -B "$GB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/na6p/install/geant4" \
+&& cmake --build "$GB" -j 2 \
+&& "$V" "$P/g4_electron_box_benchmark.py" --bin "$GB/mwpc_g4_electron_box_v1"
+```
+Outputs $R/g4_electron_box_v2 incl baseline_replay.json; v1 untouched. No frozen/production changes.
