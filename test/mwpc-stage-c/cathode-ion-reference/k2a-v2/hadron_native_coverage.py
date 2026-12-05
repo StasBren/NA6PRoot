@@ -46,6 +46,37 @@ def main():
     clean=nodes.groupby(["pdg","bg"]).node_status.apply(lambda x:len(x)==2 and (x=="ALL_CLEAN_PILOT_ONLY").all())
     for pdg in SPECIES:
         need(all(bool(clean.loc[pdg,b])==(b>=.5) for b in BG),"pilot pattern changed")
+    # Compare pilot rates against the independent muon training curve at
+    # exactly shared nodes. Pool counts/exposure across the two geometries,
+    # not unweighted averages of their estimated rates.
+    mu=R/"muon_ionization_calibration_v1"
+    mplan=json.loads((mu/"plan.json").read_text())
+    mrun=json.loads((mu/"heed/run.json").read_text())
+    for f,k in (("jobs.csv","jobs_sha256"),("index.csv","index_sha256")):
+        need(sha(mu/f)==mplan[k],"muon plan changed")
+    for f,h in mrun["sha256"].items():need(sha(mu/"heed"/f)==h,"muon raw changed")
+    ms=json.loads((mu/"audit/summary.json").read_text())
+    need(ms["jobs"]==17000 and ms["clean_jobs"]==17000,"muon calibration census")
+    q=pd.DataFrame(ms["cohorts"])
+    q=q[q.cohort=="TRAIN_NORMAL"].set_index("bg")
+    need(len(q)==17 and q.index.is_unique,"muon training nodes")
+    ratios=[]
+    for (pdg,b),g in nodes[nodes.node_status=="ALL_CLEAN_PILOT_ONLY"].groupby(["pdg","bg"]):
+        if b not in q.index:continue
+        need(len(g)==2 and (g.clean_jobs==12).all(),"pilot exposure")
+        charge2=4 if pdg==1000020040 else 1
+        exposure=float((g.clean_jobs*g.path_mm).sum())
+        count=int(g.clusters.sum());rate=count/exposure
+        mr=float(q.loc[b,"lambda_per_mm"])
+        # Independent-track SEM, propagated from two cohort-specific rate SEMs.
+        w=(g.clean_jobs*g.path_mm).to_numpy(float)/exposure
+        sem=float(np.sqrt(np.sum((w*g.lambda_sem.to_numpy(float))**2)))
+        ratio=rate/(charge2*mr)
+        rsem=ratio*np.hypot(sem/rate,float(q.loc[b,"lambda_sem"])/mr)
+        ratios.append(dict(pdg=int(pdg),bg=float(b),charge_squared=charge2,pilot_clusters=count,
+           exposure_mm=exposure,rate_per_mm=rate,rate_sem=sem,muon_rate_per_mm=mr,
+           ratio_to_z2_muon=ratio,ratio_sem=rsem))
+    ratio_table=pd.DataFrame(ratios)
     # Compute native p and kinetic energies even for prior source failures.
     # For small p use T=p^2/(sqrt(m^2+p^2)+m) to avoid cancellation.
     rows=[]
@@ -114,11 +145,13 @@ def main():
     report=dict(status="HADRON_NATIVE_COVERAGE_DIAGNOSTIC_NOT_PHYSICS_PASS",all=stats(t),
          by_species={str(k):stats(g) for k,g in t.groupby("pdg")},
          absent_requested_species=[int(k) for k in SPECIES if k not in set(t.pdg)],
+         pilot_rate_scaling={str(k):dict(nodes=len(g),mean_ratio=float(g.ratio_to_z2_muon.mean()),rms_relative_residual=float(np.sqrt(np.mean((g.ratio_to_z2_muon-1)**2))),max_abs_relative_residual=float(np.max(np.abs(g.ratio_to_z2_muon-1)))) for k,g in ratio_table.groupby("pdg")},
          all_native_crossings=len(n),hadron_crossings=len(t),
          scope="Nominal PDG masses, actual native entrance/exit momentum. Range [.5,250] only brackets clean discrete pilot nodes; not continuous validation or production domain. Geometry and source guards reproduced; sensitivity flags not applied as cuts. Kinetic loss from entrance/exit momentum, not synonymous with local edep. Old response status not proof of physical validity, warning attribution absent. No zero-hit tracks, no efficiency/occupancy claim.",
-         sha256={str(f):sha(f) for f in (native,ledger,resp/"summary.json",pilot/"plan.json",pilot/"audit/summary.json",pilot/"heed/run.json")})
+         sha256={str(f):sha(f) for f in (native,ledger,resp/"summary.json",pilot/"plan.json",pilot/"audit/summary.json",pilot/"heed/run.json",mu/"audit/summary.json",mu/"heed/run.json")})
     out.mkdir()
     t.to_csv(out/"crossings.csv",index=False)
+    ratio_table.to_csv(out/"pilot_rate_scaling.csv",index=False)
     counts=t.groupby(["pdg","bg_bin"],observed=True).agg(crossings=("id","size"),geometry_ready=("geometry",lambda x:int((x=="READY").sum())),previous_computed=("previous_status",lambda x:int((x=="K2A_COMPUTED").sum()))).reset_index()
     counts.to_csv(out/"momentum_census.csv",index=False)
     PL.jwrite(out/"summary.json",report)
@@ -127,6 +160,8 @@ def main():
         table.append(dict(pdg=pdg,crossings=v["crossings"],tracks=v["tracks"],below=v["band_counts"].get("BELOW_EXPLORED_CLEAN_RANGE",0),above=v["band_counts"].get("ABOVE_EXPLORED_CLEAN_RANGE",0),in_range_guard=v["candidate_range_and_guard"],kin_loss_gt5pct=v["sensitivity_in_range"]["kinetic_loss_fraction"]["above"]["0.05"],turn_gt5deg=v["sensitivity_in_range"]["turn_deg"]["above"]["5"],exit_bg_below05=v["sensitivity_in_range"]["exits_below_bg05"]))
     print(pd.DataFrame(table).to_string(index=False))
     print(json.dumps(PL.jsafe(report["all"]),indent=2))
+    print("PILOT RATE SCALING (descriptive, not a fit)")
+    print(pd.DataFrame.from_dict(report["pilot_rate_scaling"],orient="index").to_string())
     print("ABSENT REQUESTED SPECIES",report["absent_requested_species"])
     print("REPORT",out/"summary.json")
 if __name__=="__main__":main()
