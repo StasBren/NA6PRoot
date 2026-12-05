@@ -473,6 +473,7 @@ void PlotPeakVsTp(const std::string& in, const std::string& dir, TFile& root) {
   Save(c, dir, "15_amplifier_peak_vs_peaking_time");
 }
 
+const int kTimes[] = {25, 50, 100, 200, 500, 1000, 2000, 5000, 7000};   // integration times in mip_events.csv [ns]
 struct Accepted {
   std::map<std::string, std::vector<double>> v;
   int n = 0;
@@ -486,7 +487,7 @@ Accepted ReadAccepted(const std::string& in) {
     if (!True(f.S(r, "k2a_usable"))) continue;
     ++a.n;
     for (auto& c : cols) a.v[c].push_back(f.D(r, c));
-    for (int t : {100, 500, 7000}) {
+    for (int t : kTimes) {
       const std::string s = std::to_string(t);
       a.v["UV_t" + s].push_back(f.D(r, "U_ion_fC_t" + s) + f.D(r, "V_ion_fC_t" + s) + f.D(r, "U_electron_fC_t" + s) +
                                 f.D(r, "V_electron_fC_t" + s));
@@ -520,6 +521,44 @@ void PlotDistributions(const Accepted& a, const std::string& dir, TFile& root) {
     leg->Draw();
     Header(Form("Ions + prompt electrons; N = %d; display to 1.05 #times p99 (7 #mus)", a.n));
     Save(c, dir, "16_induced_charge_UV_distribution");
+  }
+  // 16b the same U+V charge versus integration time on a log time axis: every muon (faint), mean and RMS
+  {
+    const int nt = sizeof(kTimes) / sizeof(kTimes[0]);
+    std::vector<double> t, m, r, ex(nt, 0.);
+    double top = 0.;
+    for (int i = 0; i < nt; ++i) {
+      const auto& x = a.v.at("UV_t" + std::to_string(kTimes[i]));
+      t.push_back(kTimes[i]); m.push_back(Mean(x)); r.push_back(Rms(x));
+    }
+    top = Quantile(a.v.at("UV_t7000"), .99) * 1.1;
+    TCanvas c("c16b", "", 1000, 730); CanvasStyle(c); c.SetLogx(1);
+    auto* fr = c.DrawFrame(18., 0., 9000., top, ";Integration time [ns];Induced U+V charge per muon [fC]");
+    fr->GetYaxis()->SetTitleOffset(1.38);
+    const std::size_t nmu = a.v.at("UV_t7000").size();
+    TGraph* one = nullptr;
+    for (std::size_t k = 0; k < nmu; ++k) {
+      std::vector<double> y;
+      for (int i = 0; i < nt; ++i) y.push_back(a.v.at("UV_t" + std::to_string(kTimes[i]))[k]);
+      auto* g = new TGraph(nt, t.data(), y.data());
+      g->SetLineColorAlpha(kGray + 1, .12); g->SetLineWidth(1); g->Draw("L SAME");
+      if (!one) one = g;
+    }
+    auto* gm = new TGraphErrors(nt, t.data(), m.data(), ex.data(), r.data());
+    gm->SetLineColor(kBlack); gm->SetLineWidth(3); gm->SetMarkerStyle(20); gm->SetMarkerSize(1.3);
+    gm->Draw("LP SAME");
+    auto* leg = Legend(.19, .60, .62, .74, .028);
+    leg->AddEntry(gm, Form("Mean of %zu muons, bars: RMS", nmu), "lp");
+    if (one) leg->AddEntry(one, "Individual muons", "l");
+    leg->Draw();
+    for (int i = 0; i < nt; ++i)
+      if (kTimes[i] == 100 || kTimes[i] == 500 || kTimes[i] == 7000) {
+        TLatex l; l.SetTextFont(42); l.SetTextSize(.026);
+        l.DrawLatex(t[i] * 1.08, m[i] + .04 * top, Form("%.1f", m[i]));
+      }
+    Header(Form("Ions + prompt electrons; N = %d; display to 1.1 #times p99 (7 #mus)", a.n));
+    root.cd(); gm->Write("g16b_UV_charge_mean_rms_vs_time");
+    Save(c, dir, "16b_induced_charge_UV_vs_time_logt");
   }
   // 17 stand-in plane-sum peak, Tp = 100 ns
   {
