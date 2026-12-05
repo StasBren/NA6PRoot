@@ -66,7 +66,8 @@ Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. 
 | electron_native_domain_v1 | Native endpoint screen, proposed cuts; check handover status |
 | electron_delta_probe_v1 | Completed synthetic injected delta electron degradation diagnostic,33 clean nodes |
 | electron_gas_step_audit_v1 | Completed event/chamber step-vs-hit Edep agreement |
-| electron_gas_step_identity_v1 | Exact original-ID mapping audit; check handover status |
+| electron_gas_step_identity_v1 | Failed original-ID audit (ROOT dictionary missing), retained |
+| electron_gas_step_identity_v2 | Installed-dictionary retry; check handover status |
 | fast10k_jpsi_full_v1 | 10k fast muon dataset, not independent microscopic tracks |
 | mixed_microscopic_panel_v1 | Independent reference panel, Heed warning audit, matched-start and survival controls; matched_start_v1/seed_dispersion_audit_v1 (read-only audit) |
 | full_crossing_lut2_validation_v1 | Full-crossing microscopic vs LUT2: plan, LUT2 arm, null calibration, micro shards, report_v1 (check handover for execution state) |
