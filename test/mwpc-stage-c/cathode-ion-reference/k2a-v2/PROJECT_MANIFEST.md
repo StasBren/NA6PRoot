@@ -20,6 +20,7 @@ For PI/presentation work also read the current PI waveform document and dataset 
 | [k2a-v2 README](README.md) | Historical K2A-v2a/v2b development; older status snapshots superseded by later reports |
 | [primary-lut README](../primary-lut/README.md) | LUT2 development, plotting, command references; follow newer status pointers |
 | [Stage C README](../../README.md) | Native detector-response integration and test structure |
+| [CLAUDE_REVIEW_REQUEST_20261205.md](CLAUDE_REVIEW_REQUEST_20261205.md) | Current independent hadron/downstream review request; not a completed review |
 | [WIDE_CENTRAL_KERNEL_20261203.md](WIDE_CENTRAL_KERNEL_20261203.md) | Wire convergence, central33 physical tables and numerical extension |
 | [HADRON_STRESS_20261203.md](HADRON_STRESS_20261203.md) | Hadron stress cases, direct ion-reservoir comparison and limitations |
 | [NA60_VMM3A_READOUT_CONTRACT_20261202.md](NA60_VMM3A_READOUT_CONTRACT_20261202.md) | VMM3a, two-sided stereo-strip design, multiplexing, future electronics |
