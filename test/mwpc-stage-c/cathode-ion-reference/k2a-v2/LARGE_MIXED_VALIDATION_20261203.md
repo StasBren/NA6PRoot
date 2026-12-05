@@ -414,3 +414,38 @@ ldd "$MB/mwpc_heed_native_reference_trace_v1" | grep -i garfield
 ### Local Garfield particle-source inspection and shell recovery — 2026-12-05
 
 User supplied local Source/Track.cc: case-insensitive pi±, K±, p, pbar, d, alpha aliases all present; charges ±1 except alpha +2; m_mass pion139.57018e6, kaon493.677e6, p/pbar ProtonMass, d1875.612793e6, alpha3.727379240e9 (eV units). SetMomentum sets beta via p/m_mass. Local TrackHeed.cc Initialise constructs EnTransfCS(1.e-6*m_mass, GetGamma()-1., m_isElectron, m_matter.get(), m_q), prints warning if !m_ok. Source-level alias check supported; actual executable/library linkage and internal Heed implementation still not independently verified. ldd failed on /mwpc_heed_native_reference_trace_v1, Python shell command expanded to empty: shell variables MB and V unset. Native census did not execute. Restore environment from CURRENT_HANDOVER.md (also set GARFIELD_INSTALL, HEED_DATABASE, LD_LIBRARY_PATH), rerun ldd and hadron_native_coverage.py --tag v1. No packages needed, no data/model changes.
+
+
+## Native hadron coverage and pilot scaling — actual WSL COMPLETE, 2026-12-05
+
+ldd confirms libGarfield.so.0.3, libGarfieldRandom.so, libHeed.so, libMagboltz.so.11, libneBEM.so, libDegrade.so.3 all resolved under $HOME/na6p/install/garfieldpp/lib. Combined with local Track.cc alias/charge inspection, supports requested species interpretation; no independent build source-to-binary identity proof. $R/hadron_native_coverage_v1/{summary.json,crossings.csv,momentum_census.csv,pilot_rate_scaling.csv} completed. 11149 crossings,3493 tracks,147 events, all existing geometry and Heed guards READY. 10145 (90.994708%) entrance bg in [.5,250],1004 below,0 above;3038/3493 tracks all crossings in range. Discrete clean-node envelope, not certified continuous domain or efficiency.
+| PDG | Crossings | Tracks | Below .5 | In range |
+|---:|---:|---:|---:|---:|
+| -321 |87|23|0|87|
+| -211 |2217|698|12|2205|
+| 211 |2457|774|11|2446|
+| 321 |592|173|8|584|
+| 2212 |5752|1808|953|4799|
+| 1000010020 |43|16|19|24|
+| 1000020040 |1|1|1|0|
+Antiproton absent in native bank; 953/1004 low-bg protons (94.92%). Previous mixed responses11134 computed,10 blocked,4 no primary,1 no avalanche; no job-attributed warnings in old ledger, not evidence of correct low-bg physics. All10145 in-range endpoints known: zero kinetic loss >1%, 16 tiny negative changes (full sample min -7.12e-8), 3 momentum turns >1deg,0 >5deg,1 entrance-chord angle >1deg,0 >5deg,0 exits below bg.5 or p_out=0. Supports constant entrance momentum straight chord in this subset, not all trajectories or internal scattering/energy transfers. Full native sample bg min .02514186,median1.80452693,p90 10.2934134,p99 36.4547354,max83.3924205; path min .05405776,median6.37546505,p99 15.2339692,max70.3681342mm; max kinetic loss fraction1 (stopping), max turn6.394deg; edep median1370.7157eV,p99 19258.88195,max1089147.29208eV. Preserve low-bg problem for separate later study; no extrapolation.
+Pilot scaling lambda_a/(z^2 lambda_mu), pooled normal/inclined exposure at 14 shared clean nodes, fixed muon TRAIN_NORMAL rates:
+| PDG | Mean ratio | RMS residual | Max abs residual |
+|---:|---:|---:|---:|
+|-2212|.985138|.044176|.127386|
+|-321|.985317|.038095|.087170|
+|-211|1.013529|.023790|.050244|
+|211|.992765|.031242|.073171|
+|321|1.001750|.034433|.071126|
+|2212|1.005524|.034893|.058419|
+|1000010020|1.006704|.032842|.074826|
+|1000020040|.998936|.017388|.034589|
+Descriptive pilot statistics, 12 tracks/geometry/node; mean ratios within1.49%, RMS1.74–4.42%, not uniform agreement or formal equivalence. Hypothesis common charge-scaled rate, species marks potentially different. Do not fit to pilot.
+Next prepared hadron_heed_calibration.py (3f8b1a9), separate $R/hadron_heed_calibration_v1; 8 signed PDGs,14 clean pilot nodes [.5,.65,.85,1,1.5,2,3,4.5,6,12,25,50,100,250],13 geometric midpoints. 250 TRAIN_NORMAL per node,150 TEST_INCLINED per node,150 TEST_OFFGRID_NORMAL per midpoint; total60400 (28000 training,32400 tests). Random interleaving, new seeds avoiding previous reference/pilot/muon seed collisions, same traced executable SHA as pilot, explicit complete-node quarantine, raw census/hash checks. Compare fixed z^2 muon rate vs species-specific log-bg interpolated rate from training only; independently combine each with muon vs species mark first/second moments (neighboring-node empirical PMF mixture). Four configurations, rate/electron/variance/mark moment residuals by signed species and test cohort; reference SEM and raw tails retained. No spatial/avalanche/signal tests or sampler yet. Entire species-specific interpolation refused if any training node quarantined; clean test nodes only, no extrapolation. Test data used for candidate comparison, fresh native holdout later. Equal-node RMS descriptive, no formal equivalence or training CI. All 8 species retained for generality though rare/absent in native sample; low-bg calibration explicitly excluded. No production or frozen model change. Commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/hadron_heed_calibration.py" prepare --tag v1 \
+&& "$V" "$P/hadron_heed_calibration.py" run --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag v1 \
+&& "$V" "$P/hadron_heed_calibration.py" compare --tag v1
+```
+Outputs plan/jobs/index, heed/{primaries,status,clusters,log,run.json}, audit/{summary.json,momentum_scan.csv,job_quality.csv,diagnostics.csv}, comparison/{summary.json,per_node.csv,scores.csv}. Code committed/source-reviewed, not WSL executed. If report fails preserve raw output; report mode can re-audit only if audit dir absent. Compare mode separate. Large raw tables retained for later multiplicity/spatial audit. Claude continues independent PI work.
