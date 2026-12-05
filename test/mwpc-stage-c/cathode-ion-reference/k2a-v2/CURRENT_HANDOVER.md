@@ -56,6 +56,9 @@ Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon m
 
 ## Immediate next commands — hadron development (prepared, not WSL executed)
 
+Local Track.cc inspection confirms all eight requested aliases and expected masses/charges; TrackHeed Initialise forwards mass, gamma-1, electron flag and charge to EnTransfCS. Actual linked-library verification pending. User opened shell with unset MB/V; ldd and native census did not execute. Restore variables from Local environment section above before retrying; no package installation needed.
+
+
 User confirmed Claude handles PI-facing analysis and review in parallel. Continue our hadron work without waiting for the presentation. 
 ```bash
 git pull --ff-only origin dev/primary-lut-2100v-20261129
