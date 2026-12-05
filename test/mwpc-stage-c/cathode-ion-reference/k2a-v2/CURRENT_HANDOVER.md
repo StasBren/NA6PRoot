@@ -68,7 +68,7 @@ Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon m
 
 - Latest actual WSL: hadron closeout COMPLETE at $R/muon_ionization_calibration_hadron_native_v1/closeout_audit_v1. All six aggregate point targets true, zero inside-wire starts. Joint UV85.933637 vs Heed85.620437fC, bias+.3658%, conditional event bootstrap95[-2.9804,+3.7436]%; muon +6.4799% CI[+2.5179,+10.4529]%. Ordinary80 joint -2.9556% CI[-9.1406,+3.8201], short51+8.533%, long32+1.1927%; K-7 -14.6301% CI[-30.7931,-.9811], d4+18.4451% no CI. Joint retention98.7601% vs Heed99.9991%, birth/retained5.738868 vs5.745177fC, gas drops4341/wire1, sample vs expected -2.734%. Joint UV within-crossing variance-11.55%; pooled quantiles/tails in chronological doc. All aggregate point gates met but not uniform or experimental equivalence. 20 refusals/17 indices on three pi+ tracks: crossing_00022653 (24.046mm), crossing_00084618 (6.734mm), crossing_00058235 (1.671mm); D_U/D_V, T_AFTER_WINDOW combinations and 2 radial-only refusals. Preserve regression, no clipping. Prefer HADRON_JOINT_V1 opt-in for coarse supported-domain response; no production freeze or holdout retune.
 
-## Immediate next task — diagnose ROOT original-track-ID export failure
+## Immediate next command — retry original-track-ID audit with installed ROOT dictionary
 
 Actual WSL: injected delta-electron probe COMPLETE, $R/electron_delta_probe_v1,33/33 CLEAN_API_PROBE_ONLY,1056 draws. 0/10eV one e/no ion. At1keV normal mean ions34.15625;3keV106.40625;10keV352.28125, input energy/ion~29.28/28.19/28.39eV (not measured W). 10keV normal e353.28125 vs near exit12.4375; nonmonotonic high-energy yield consistent with escape, not directly measured exit energy. Detailed table in chronology. Finite20x6x20mm diagnostic box, nominal1V/cm, e- only, no actual MWPC/Geant4 handoff, no frozen changes.
 IMPORTANT correction from actual export_c_geant_muon_crossings.C: path_length_mm is computed from endpoint displacement, not true integrated length. Prior path/chord checks are export consistency only, not evidence of straight path; affects earlier muon/hadron and pending electron screen. Endpoint energy/momentum checks remain valid as diagnostics. Gas-step tree positive Edep steps includes rows before hit-start handling; ordinary hit accumulation excludes start step; measure mismatch, do not assume. One-worker event mapping, raw track IDs not remapped. No blind joins.
@@ -79,14 +79,15 @@ Actual WSL gas-step audit COMPLETE:114945 positive steps,84922 raw track/chamber
 Source discovery: NA6PMCStack::PushTrack stores original stack ID as second mother; NA6PMC::selectTracksToSave preserves primary copy and sets LastMother(original ID) for daughters, remaps first mother only. GetSecondMother() can recover exact map, validate archive before use. No naive raw/kept index match. 
 
 Actual WSL endpoint screen COMPLETE:9410/46174 e± crossings pass,13.4612% e± Edep; only15/17110 unknown pass,55253.0173eV/.0934539% unknown e± Edep. e-/e+ pass Edep9.7121/32.9359%; p<.3MeV/c13289 crossings,44.835453MeV Edep; .3–1MeV/c3290 crossings only9 pass. >=100MeV/c excluded by tested interval, not proven invalid. Path/chord check tautological. Do not use lower guard as main recovery; transport-aware/deposition-driven source needs separate validation. Exact values chronology.
-Original track identity audit 2e00fea/73bba26 launched but ROOT exit6, redirected log not yet supplied. No completed mapping; preserve $R/electron_gas_step_identity_v1, possible partial map. Do NOT rerun or relax invariants until actual error identified. Next commands:
+Original track identity v1 failed before binding tracks: missing compiled vector<TParticle> CollectionProxy, missing event/gen header dictionaries. No track map created; no ID invariants tested. simLinkDef.h and sim/CMakeLists.txt confirm installed libsimLib includes required dictionary. Fix ba77ff9/6129ce6 explicitly loads selected simLib, checks compiled proxy, prints invariant failure details, ldd/hash provenance, new tag v2. No relaxed gates. Committed not executed.
 ```bash
-D="$R/electron_gas_step_identity_v1"
-tail -n 80 "$D/export.log"
-ls -lh "$D"
-if [ -s "$D/track_map.csv" ]; then tail -n 5 "$D/track_map.csv"; fi
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+export NA6PBUILDDIR="$HOME/na6p/build/NA6PRoot-primary-lut-2100"
+export NA6P_STAGEC_REQUIRE_ROOT_HADD=1
+source "$REPO/test/mwpc-stage-c/activate_pi_stagec_env.sh" &&
+"$V" "$P/electron_gas_step_identity.py" --tag v2
 ```
-Then diagnose specific ROOT issue and prepare fresh versioned audit. Existing event/chamber Edep agreement unaffected. No new simulation, no frozen changes. Claude parallel section below preserved.
+Preserve failed $R/electron_gas_step_identity_v1; v2 output separate. On failure inspect export.log/ldd.txt; no successful track map yet. No new simulation or frozen changes. Claude parallel section below preserved.
 
 ## New-chat continuity
 Use [PROJECT_MANIFEST.md](PROJECT_MANIFEST.md) as stable root and [NEW_CHAT_PROMPT.md](NEW_CHAT_PROMPT.md) to start continuation chats. Mandatory reading includes latest handover, chronological validation, geometry contract, thesis methods and independent review; topic-specific files and local data map in manifest. Update handover and chronology after measured steps, manifest when relevant file/artifact families or branch change. Current files over stale chat memory.
