@@ -69,7 +69,8 @@ Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. 
 | electron_gas_step_identity_v1 | Failed original-ID audit (ROOT dictionary missing), retained |
 | electron_gas_step_identity_v2 | Completed exact raw-ID mapping and per-track/chamber Edep parity |
 | native_deposition_spatial_audit_v1 | Completed archive spatial/coverage audit; no microscopic source |
-| g4_electron_box_v1 | Controlled Geant4 e- gas-box transport/cut sensitivity; see handover for status |
+| g4_electron_box_v1 | Baseline completed but converted-cut log missing; preserved |
+| g4_electron_box_v2 | Run-initialization cut diagnostics and baseline replay comparison; see handover |
 | fast10k_jpsi_full_v1 | 10k fast muon dataset, not independent microscopic tracks |
 | mixed_microscopic_panel_v1 | Independent reference panel, Heed warning audit, matched-start and survival controls; matched_start_v1/seed_dispersion_audit_v1 (read-only audit) |
 | full_crossing_lut2_validation_v1 | Full-crossing microscopic vs LUT2: plan, LUT2 arm, null calibration, micro shards, report_v1 (check handover for execution state) |
