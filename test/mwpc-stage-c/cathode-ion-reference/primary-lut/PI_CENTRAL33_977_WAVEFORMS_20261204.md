@@ -1,7 +1,8 @@
 # PI waveforms of the 977 archived muons with the central33 v2 K2A — 2026-12-04
 
-Status: code committed and tested on synthetic stub data; **not yet run on WSL**. No result below is a measurement
-until the user runs the commands at the end and sends the outputs back.
+Status (updated 2026-12-05): code committed and tested on synthetic stub data; **no evidence of a WSL run** (no pilot,
+full-run or pack output reported in any document or chat). No result below is a measurement until the commands at the
+end are run and the outputs sent back. Independent review of the wider programme: `../k2a-v2/INDEPENDENT_REVIEW_20261205.md`.
 
 ## Purpose
 
@@ -42,7 +43,8 @@ Scientific distinctions that the outputs keep explicit:
 | `mip_chain_c33.py` | `manifest` (977 or pilot subset), `pilot` (parity gates), `analyze` (PI observables, comparisons, ROOT inputs) |
 | `pi_waveform_atlas_root.C` | ROOT figures 11–20 in the ATLAS-style standard (PNG + `waveforms.root`) |
 | `run_mip_chain_c33.sh` | `check`, `build`, `pilot`, `full`, `root`, `pack`; fresh directories only |
-| `tests/test_mip_chain_c33_stub.sh` | synthetic test N1–N7 (below) |
+| `tests/test_mip_chain_c33_stub.sh` | synthetic test N1–N8 (below) |
+| `pi_edep_2m_reference.py` (2026-12-05) | optional read-only 2M-parent Geant4 Edep reference (below) |
 | `pi_landau_atlas_root.C` | only change: figure 09 prints the actual accepted N instead of the hard-coded 929 |
 
 ### Definitions (identical to the frozen `primary_lut.py mip-chain`)
@@ -90,6 +92,9 @@ Full run: same structural checks on all 977; `analyze` refuses anything but 977 
   toy wire-0 table): identical strip labels, waveform relative L2 ≤ 3e-8 (float32 storage), integrals and shaped peaks
   ≤ 1e-7, all 83 old `mip_events.csv` columns.
 - N6–N7: refusals (overwrite, wrong counts); STRICT/BOUNDED/BLOCKED census, recovered example, samples in `analyze`.
+- N7 also exercises the fraction definitions and population census; N8: the 2M Edep reference on a synthetic export
+  tree (identical eligibility, embedded frozen-selection rows found with equal Edep, histogram/moment census, refusal of
+  an export whose CSV no longer matches its manifest SHA-256).
 
 The ROOT macro could not be run here (no ROOT in the sandbox); it was compiled against stub ROOT headers and its data
 path executed on the synthetic analysis. The user's ROOT run is the first real rendering.
@@ -105,7 +110,9 @@ path executed on the synthetic analysis. The user's ROOT run is the first real r
 | `$R/pi_c33_977_v1/run/` | `events.csv`, `clouds_flagged.csv`, `run.json`, `waveforms.f32` |
 | `$R/pi_c33_977_v1/analysis/` | `mip_events.csv` (old columns + `k2a_class`, `omitted_fC`, `frozen_k2a_*`), `mip_chain.json` (classes, blocked with reasons, recovered, comparisons, fractions, peaks, gain, timing, disk), `frozen_vs_central33.csv`, `seven_wire_vs_central33_q100.csv`, `electron_gain.csv`, `checks.csv`, `root_inputs/` |
 | `$R/pi_c33_977_v1/match/` | `pi_landau_match.py --no-plots` on the new `mip_events.csv` (Geant4 Edep join) |
-| `$R/pi_c33_977_v1/root_figures/` | figures 01–10 (existing macro) and 11–20 (new macro), `histograms.root`, `waveforms.root` |
+| `$R/pi_c33_977_v1/root_figures/` | figures 01–10 (existing macro) and 11–26 (new macro), `histograms.root`, `waveforms.root` |
+| `$R/pi_c33_977_v1/analysis/root_inputs/fraction_definitions.csv`, `population_summary.csv` | the "30–40%" under five definitions D1–D5; K2A-independent population census |
+| `$R/pi_edep_2m_v1/` (optional) | `pi_edep_2m_reference.py`: 2M-parent Geant4 Edep histograms, census, frozen-1000 identity check |
 | `$R/pi_c33_977_v1/timing_disk.json` | measured wall times, driver timing, max RSS (if `/usr/bin/time` exists), bytes |
 | `$R/pi_c33_977_v1_send.tar.gz` | everything above except `waveforms.f32` |
 
@@ -115,20 +122,65 @@ recovered muon, if any); U, V, U+V ion and prompt-electron fraction vs time with
 charge at 100 ns, 500 ns, 7 µs; stand-in peak distribution (Tp = 100 ns); central33 vs frozen K2A relative charge
 difference; central33 vs seven-wire 100 ns; ions per Heed electron.
 
+Added 2026-12-05 (figures 21–26):
+
+- 21: U+V ion fraction vs time for four samples — frozen K2A on its 929, central33 on the **same** muons (isolates the
+  model change), central33 on **all** its accepted muons and on the recovered ones (isolates the selection change).
+- 22–23: avalanche ion charge and Heed electrons per muon (independent of K2A) for all 977, frozen-accepted,
+  central33-accepted, recovered and blocked: what each kernel's acceptance selects.
+- 24: stand-in peak / ion charge vs Tp for the samples of figure 21.
+- 25: the same integrals under five definitions (table below) with 30%/40% lines; the crossing times per definition
+  are in `mip_chain.json` (`fraction_threshold_times_ns`).
+- 26: Geant4 Edep of the 977 matched crossings (all, frozen-accepted, central33-accepted) and, if `edep2m` was run, the
+  2M-parent reference with equal channel weights and one crossing per parent; the note gives ΣEdep/ΣN_e (mean Geant4
+  Edep per Heed electron). Geant4 Edep is not an input of the signal chain: Heed regenerates the ionisation.
+
+| | Numerator | Denominator |
+|---|---|---|
+| D1 | U+V ion charge integrated to t | avalanche ion charge, mean of per-muon ratios (earlier deck) |
+| D2 | same | same, ratio of sums |
+| D3 | one cathode plane | avalanche ion charge |
+| D4 | U+V ion + prompt-electron charge | avalanche ion charge |
+| D5 | U+V ion charge to t | U+V ion charge to 7 µs |
+
+Time axis caveat: the Green functions use Ar⁺-in-Ar ion mobility for Ar/CO₂ 70:30. For a field-independent mobility
+ratio r every fraction obeys F_alt(t) = F_ref(r·t), so the 30%/40% times scale by 1/r.
+
+### Optional 2M-parent Geant4 Edep reference
+
+`pi_edep_2m_reference.py` (runner mode `edep2m`) streams the existing 120 manifest-verified exports once
+(SHA-256 computed in the same pass and compared with each manifest), applies the selector's own `choose` function
+(imported, not copied), and histograms Edep, Edep/path and path for all eligible crossings and for one crossing per
+parent. It also looks up every crossing of the frozen 1000 selection by composite identity and compares its Edep.
+No Geant4, Heed, Garfield++ or K2A run; not an efficiency denominator. Runtime not measured (single pass over ≈33 GiB of
+CSV with 4 worker processes).
+
 ## WSL commands
 
 ```bash
 cd ~/na6p/src/NA6PRoot-primary-lut-2100
 git pull --ff-only origin dev/primary-lut-2100v-20261129
 P=test/mwpc-stage-c/cathode-ion-reference/primary-lut
+bash $P/run_mip_chain_c33.sh status      # what already exists; writes nothing
 bash $P/run_mip_chain_c33.sh check
 bash $P/run_mip_chain_c33.sh build
 bash $P/run_mip_chain_c33.sh pilot
 # inspect the pilot printout; then
 bash $P/run_mip_chain_c33.sh full
+bash $P/run_mip_chain_c33.sh edep2m      # optional, read-only, before root so that figure 26 includes it
 bash $P/run_mip_chain_c33.sh root
 bash $P/run_mip_chain_c33.sh pack
 ```
+
+Verification before trusting the outputs:
+
+1. `status` shows no earlier `pi_c33_*_v1` directory (otherwise inspect it; use tag `v2` only for a deliberate rerun).
+2. `check` prints the kernel id `44ffdfa7…`, central33 (wires [0], physical 33), 977 muons / 929 frozen-accepted.
+3. Pilot prints `PASS pilot` with identical strip labels, Q100 parity with `k2a_batch_central33_100ns` ≤ 1e-9 and no
+   class/omission mismatch; inspect the frozen-vs-central33 L2 and recovered list.
+4. Full: `run.json` `complete: true`; `analyze` ends with `MIPCHAINC33=`; the class counts, blocked reasons and
+   `frozen_accepted_now_blocked` list are printed — none of these is assumed.
+5. Root: `PASS NA60+ waveform figures` and the figure list; open 21, 22 and 25 first.
 
 ## Results
 

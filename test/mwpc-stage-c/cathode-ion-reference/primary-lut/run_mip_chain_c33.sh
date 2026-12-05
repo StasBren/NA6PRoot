@@ -7,7 +7,10 @@
 #   bash run_mip_chain_c33.sh build   NO_ROOT build of k2a_waveforms_central33 + k2a_batch_central33_100ns
 #   bash run_mip_chain_c33.sh pilot   ~16 muons: parity with the frozen chain and with the 100 ns batch tool
 #   bash run_mip_chain_c33.sh full    all 977 (requires a passed pilot): waveforms, analysis, Geant4 match
-#   bash run_mip_chain_c33.sh root    ROOT figures 01-10 (pi_landau_atlas_root.C) and 11-20 (pi_waveform_atlas_root.C)
+#   bash run_mip_chain_c33.sh status  what already exists (run this FIRST; never overwrites anything)
+#   bash run_mip_chain_c33.sh edep2m  OPTIONAL read-only 2M-parent Geant4 Edep reference (streams the 34 GB exports)
+#   bash run_mip_chain_c33.sh root    ROOT figures 01-10 (pi_landau_atlas_root.C) and 11-26 (pi_waveform_atlas_root.C);
+#                                     figure 26 adds the 2M reference curve if edep2m has been run
 #   bash run_mip_chain_c33.sh pack    small tarball of the results to send back (no waveforms.f32)
 # Optional second argument: version tag (default v1).
 set -euo pipefail
@@ -21,6 +24,8 @@ KERNEL_ID="44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97"
 FROZEN="$R/mip_chain_20261201T175528Z"
 EXTRACT="$R/extract_20261129T205739Z/events"
 SEVEN="$R/k2a_v2b_micro_v1/batch.csv"
+EXPORTS="$HOME/na6p/src/NA6PRoot-mwpc/test_runs/mwpc_stage_c/pi_six_geometry_2m_native_exports_v1"
+EDEP2M="$R/pi_edep_2m_v1"
 BUILD="$R/pi_c33_build_$TAG"
 PILOT="$R/pi_c33_pilot_$TAG"
 FULL="$R/pi_c33_977_$TAG"
@@ -131,12 +136,34 @@ json.dump(out, open(d / "timing_disk.json", "w"), indent=1)
 print(json.dumps(out, indent=1))
 PY
   echo "PASS full: $FULL" ;;
+status)
+  for d in "$BUILD" "$PILOT" "$PILOT/report/pilot_report.json" "$FULL" "$FULL/run/run.json" "$FULL/analysis/mip_chain.json" \
+           "$FULL/match/matched_events.csv" "$FULL/root_figures" "$R/pi_c33_977_${TAG}_send.tar.gz" "$EDEP2M/summary.json"; do
+    if [[ -e "$d" ]]; then echo "EXISTS   $d"; else echo "absent   $d"; fi
+  done
+  if [[ -f "$PILOT/report/pilot_report.json" ]]; then
+    python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print('pilot pass:', r['pass'], '| classes:', r['class_counts'])" "$PILOT/report/pilot_report.json"
+  fi
+  if [[ -f "$FULL/run/run.json" ]]; then
+    python3 -c "import json,sys; r=json.load(open(sys.argv[1])); print('full run complete:', r.get('complete'), '| classes:', r['class_counts'], '| blocking:', r['blocking_status_counts'])" "$FULL/run/run.json"
+  fi
+  echo "STATUS ONLY: nothing written" ;;
+edep2m)
+  fresh "$EDEP2M"; fresh "$EDEP2M.logs"
+  [[ -d "$EXPORTS/jpsi" && -d "$EXPORTS/phi" && -d "$EXPORTS/omega" ]] || stop "2M exports not found under $EXPORTS"
+  mkdir -p "$EDEP2M.logs"
+  t0=$(now)
+  python3 "$HERE/pi_edep_2m_reference.py" --export-root "$EXPORTS" --out "$EDEP2M" --jobs 4 2>&1 | tee "$EDEP2M.logs/edep2m.log"
+  echo "wall_s $(python3 -c "print($(now)-$t0)")" | tee -a "$EDEP2M.logs/edep2m.log"
+  echo "PASS edep2m: $EDEP2M" ;;
 root)
   [[ -f "$FULL/analysis/mip_chain.json" && -f "$FULL/match/matched_events.csv" ]] || stop "run '$0 full $TAG' first"
   fresh "$FULL/root_figures"
   bash "$HERE/run_pi_landau_atlas_root.sh" run "$FULL/root_figures" "$FULL/match"
   if ! command -v root >/dev/null 2>&1; then source "$HOME/na6p/install/root/bin/thisroot.sh"; fi
-  root -l -b -q "$HERE/pi_waveform_atlas_root.C(\"$FULL/analysis\",\"$FULL/root_figures\")" > "$FULL/root_figures/waveform_plot.log" 2>&1 \
+  E2M=""; [[ -f "$EDEP2M/summary.json" ]] && E2M="$EDEP2M"
+  root -l -b -q "$HERE/pi_waveform_atlas_root.C(\"$FULL/analysis\",\"$FULL/root_figures\",\"$FULL/match\",\"$E2M\")" \
+    > "$FULL/root_figures/waveform_plot.log" 2>&1 \
     || { cat "$FULL/root_figures/waveform_plot.log"; stop "waveform figures"; }
   tail -3 "$FULL/root_figures/waveform_plot.log"
   ls "$FULL/root_figures"
@@ -149,9 +176,10 @@ pack)
     "pi_c33_977_$TAG/run/run.json" "pi_c33_977_$TAG/run/events.csv" "pi_c33_977_$TAG/run/clouds_flagged.csv" \
     "pi_c33_977_$TAG/analysis" "pi_c33_977_$TAG/match/summary.json" "pi_c33_977_$TAG/match/matched_events.csv" \
     "pi_c33_977_$TAG/root_figures" "pi_c33_977_$TAG/timing_disk.json" \
-    $(cd "$R" && ls "pi_c33_977_$TAG"/*.log "pi_c33_977_$TAG"/*.txt 2>/dev/null)
+    $(cd "$R" && ls "pi_c33_977_$TAG"/*.log "pi_c33_977_$TAG"/*.txt 2>/dev/null) \
+    $(cd "$R" && ls -d pi_edep_2m_v1/summary.json pi_edep_2m_v1/histograms.csv pi_edep_2m_v1/census.csv pi_edep_2m_v1.logs 2>/dev/null)
   ls -l "$OUT"
   echo "Send this file: $OUT"
   printf '  explorer.exe "$(wslpath -w "%s")"\n' "$R" ;;
-*) echo "Usage: bash $0 check|build|pilot|full|root|pack [v1]" >&2; exit 2 ;;
+*) echo "Usage: bash $0 status|check|build|pilot|full|edep2m|root|pack [v1]" >&2; exit 2 ;;
 esac

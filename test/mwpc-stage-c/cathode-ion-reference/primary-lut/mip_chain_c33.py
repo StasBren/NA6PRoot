@@ -351,6 +351,76 @@ def shaped(row_waves, tps):
     return res, curves
 
 
+DEFINITIONS = {
+    "D1_UV_ion_over_birth_mean": "mean over muons of [Q_U,ion(t) + Q_V,ion(t)] / Q_birth (both cathode planes, avalanche "
+                                 "ion charge as denominator; the definition of the earlier deck)",
+    "D2_UV_ion_over_birth_ratio_of_sums": "sum over muons of [Q_U,ion(t) + Q_V,ion(t)] / sum of Q_birth (charge-weighted)",
+    "D3_one_plane_ion_over_birth_mean": "mean over muons and planes of Q_plane,ion(t) / Q_birth (a single cathode plane)",
+    "D4_UV_signal_over_birth_mean": "mean over muons of [ion + prompt-electron U+V charge](t) / Q_birth",
+    "D5_UV_ion_over_UV_ion_7us_mean": "mean over muons of Q_UV,ion(t) / Q_UV,ion(7 us): share of the charge induced "
+                                      "by 7 us that is already induced at t (no avalanche normalisation)",
+}
+
+
+def fraction_definitions(samples):
+    """Fractions (percent) under D1-D5 for each sample and integration time, and the times at which the D1-D5 curves
+    cross 30% and 40% (log-time interpolation between the integration checkpoints; None if not crossed)."""
+    rows, cross = [], {}
+    for name, S in samples:
+        if not len(S) or name == "recovered":
+            continue
+        qb = S.ion_charge_fC
+        for t in TIMES:
+            ion = S[f"U_ion_fC_t{t}"] + S[f"V_ion_fC_t{t}"]
+            ele = S[f"U_electron_fC_t{t}"] + S[f"V_electron_fC_t{t}"]
+            uv7 = S["U_ion_fC_t7000"] + S["V_ion_fC_t7000"]
+            one = pd.concat([S[f"U_ion_fC_t{t}"] / qb, S[f"V_ion_fC_t{t}"] / qb])
+            vals = {"D1_UV_ion_over_birth_mean": (ion / qb), "D2_UV_ion_over_birth_ratio_of_sums": None,
+                    "D3_one_plane_ion_over_birth_mean": one, "D4_UV_signal_over_birth_mean": (ion + ele) / qb,
+                    "D5_UV_ion_over_UV_ion_7us_mean": ion / uv7}
+            for k, v in vals.items():
+                if v is None:
+                    m, r = ion.sum() / qb.sum(), float("nan")
+                else:
+                    m, r = v.mean(), v.std(ddof=0)
+                rows.append({"sample": name, "definition": k, "n": len(S), "t_ns": t, "mean_pct": 100 * m,
+                             "rms_pct": 100 * r if np.isfinite(r) else None})
+    F = pd.DataFrame(rows)
+    for (name, k), g in F.groupby(["sample", "definition"], sort=False):
+        g = g.sort_values("t_ns")
+        lt, y = np.log(g.t_ns.to_numpy(float)), g.mean_pct.to_numpy(float)
+        c = {}
+        for thr in (30.0, 40.0):
+            hit = None
+            for i in range(1, len(y)):
+                if y[i - 1] < thr <= y[i]:
+                    f = (thr - y[i - 1]) / (y[i] - y[i - 1])
+                    hit = float(np.exp(lt[i - 1] + f * (lt[i] - lt[i - 1])))
+                    break
+            if hit is None and len(y) and y[0] >= thr:
+                hit = f"<= {int(g.t_ns.iloc[0])}"
+            c[f"t{int(thr)}_ns"] = hit
+        cross.setdefault(name, {})[k] = c
+    return F, cross
+
+
+def population_summary(D):
+    """Selection check with K2A-independent quantities, defined for every muon: Heed electrons and avalanche ion charge.
+    Populations: all 977, frozen-K2A accepted (929), central33 accepted, common to both, recovered, blocked now."""
+    pops = {"all_977": D, "frozen_k2a_accepted": D[D.frozen_k2a_usable], "central33_accepted": D[D.k2a_usable],
+            "common_both": D[D.k2a_usable & D.frozen_k2a_usable], "recovered_by_central33": D[D.k2a_usable & ~D.frozen_k2a_usable],
+            "blocked_central33": D[~D.k2a_usable], "lost_by_central33": D[~D.k2a_usable & D.frozen_k2a_usable]}
+    out = []
+    for name, S in pops.items():
+        r = {"population": name, "n": len(S)}
+        for c in ("electrons", "ion_charge_fC", "zero_ion_electrons"):
+            x = S[c].astype(float)
+            r[f"{c}_mean"] = float(x.mean()) if len(x) else None
+            r[f"{c}_rms"] = float(x.std(ddof=0)) if len(x) else None
+        out.append(r)
+    return pd.DataFrame(out)
+
+
 def cmd_analyze(a):
     run = Run(a.run)
     out = fresh(a.out)
@@ -455,6 +525,11 @@ def cmd_analyze(a):
     FR = pd.DataFrame(fr)
     FR.to_csv(rin / "fraction_vs_time.csv", index=False)
     pd.DataFrame(pk).to_csv(rin / "peak_vs_tp.csv", index=False)
+    # ---- the "30-40% ion fraction": the same integrals under explicitly different definitions
+    FD, crossings = fraction_definitions(samples)
+    FD.to_csv(rin / "fraction_definitions.csv", index=False)
+    PS = population_summary(D)
+    PS.to_csv(rin / "population_summary.csv", index=False)
     wl, sl, ml = [], [], []
     for eid, (w, curves, base) in ex_curves.items():
         ml.append({"event": eid, "ion_charge_fC": base["ion_charge_fC"], "k2a_class": base["k2a_class"],
@@ -521,6 +596,9 @@ def cmd_analyze(a):
                                         "rms_ions_nonzero": float(Pn.std() / PL.E_FC) if len(Pn) else None,
                                         "polya_theta_moments_nonzero": float(Pn.mean() ** 2 / Pn.var() - 1.0) if len(Pn) > 2 else None}
     rep["fractions_percent"] = FR.to_dict("records")
+    rep["fraction_definitions"] = DEFINITIONS
+    rep["fraction_threshold_times_ns"] = crossings
+    rep["populations"] = PS.to_dict("records")
     rep["shaped_peaks_percent"] = pd.read_csv(rin / "peak_vs_tp.csv").to_dict("records")
     for p in "UV":
         rep[f"{p}_tp100_sum_peak_fC_accepted"] = stats(U[f"{p}_tp100_sum_peak_fC"]) if f"{p}_tp100_sum_peak_fC" in U else None
@@ -535,6 +613,12 @@ def cmd_analyze(a):
     for _, r in FR[(FR["sample"] == "accepted") & FR.t_ns.isin([100, 200, 500, 1000, 7000])].iterrows():
         print(f"t {int(r.t_ns):5d} ns: U {r.U_mean:.2f}%  V {r.V_mean:.2f}%  U+V {r.UV_mean:.2f} +- {r.UV_rms:.2f}%  "
               f"electrons {r.eUV_mean:.2f}% (share of signal {r.eshare_mean:.1f}%)  N {int(r.n)}")
+    for name, defs in crossings.items():
+        for k, c in defs.items():
+            print(f"  {name:14s} {k:38s} 30% at {c['t30_ns']} ns, 40% at {c['t40_ns']} ns")
+    for _, r in PS.iterrows():
+        print(f"  population {r.population:24s} N {int(r.n):4d}  electrons {r.electrons_mean:.2f}  ion charge {r.ion_charge_fC_mean:.1f} fC"
+              if r.n else f"  population {r.population:24s} N    0")
     print(f"disk: run {rep['disk_bytes']['run'] / 1e6:.1f} MB, analysis {rep['disk_bytes']['analysis'] / 1e6:.1f} MB; "
           f"K2A evaluate {rep['timing_s']['evaluate_sum']:.2f} s total, {rep['evaluate_ms_per_accepted_muon_mean']:.2f} ms per accepted muon")
     if rep["physical_strip_labels_identical"] is False:

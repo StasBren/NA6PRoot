@@ -2,7 +2,9 @@
 // (central33 v2 bounded K2A replay of the 977 archived microscopic muons). Reads CSV tables only: no Geant4, Heed,
 // Garfield++, K2A or archive access. PNG per figure plus one ROOT file with every drawn object (no PDF).
 //
-//   root -l -b -q 'pi_waveform_atlas_root.C("ANALYSIS_DIR","NEW_OUT_DIR")'
+//   root -l -b -q 'pi_waveform_atlas_root.C("ANALYSIS_DIR","NEW_OUT_DIR"[,"MATCH_DIR"[,"EDEP2M_DIR"]])'
+//   MATCH_DIR: pi_landau_match.py output on the same mip_events.csv (Geant4 Edep join; enables figure 26)
+//   EDEP2M_DIR: pi_edep_2m_reference.py output (optional 2M-parent Geant4 Edep reference curve in figure 26)
 //
 // Inputs (all written by mip_chain_c33.py analyze):
 //   mip_events.csv, electron_gain.csv, frozen_vs_central33.csv, [seven_wire_vs_central33_q100.csv]
@@ -16,6 +18,13 @@
 //   18     central33 v2 vs frozen K2A, same muons: relative difference of the induced charge
 //   19     central33 v2 vs seven-wire v2b, 100 ns (only if the comparison table exists)
 //   20     ions per Heed primary electron (single-electron gain), all 977 muons
+//   21     U+V ion fraction vs time: frozen K2A on its muons, central33 on the same muons (model change), central33 on
+//          all its accepted muons and on the recovered ones (selection change)
+//   22-23  avalanche ion charge and Heed electrons per muon (K2A-independent) for all 977, frozen-accepted,
+//          central33-accepted, recovered and blocked: what each kernel's acceptance selects
+//   24     stand-in peak / ion charge vs Tp for the same populations as 21
+//   25     the "30-40%": the same integrals under five explicit definitions (numerator, denominator, planes)
+//   26     Geant4 Edep of the matched archived muons and, if given, the 2M-parent reference (equal channel weights)
 // Arithmetic mean and RMS (about the mean) only. The amplifier is a CR-RC^3 stand-in, not the VMM3a response.
 #include <TCanvas.h>
 #include <TColor.h>
@@ -530,11 +539,223 @@ void PlotGain(const std::string& in, const std::string& dir, TFile& root) {
   root.cd(); h->Write();
   Save(c, dir, "20_single_electron_gain");
 }
+// ----------------------------------------------------------------------------- population and definition figures
+struct Pop { const char* sample; const char* label; int color, marker, style; double dx; };
+const Pop kPops[] = {{"frozen_k2a", "Frozen K2A, its accepted muons", kRed + 1, 24, 7, 0.92},
+                     {"frozen_common", "central33, same muons", kBlue + 1, 21, 2, 0.97},
+                     {"accepted", "central33, all its accepted muons", kBlack, 20, 1, 1.0},
+                     {"recovered", "central33, recovered muons only", kOrange + 7, 22, 3, 1.06}};
+
+void PlotPopulations(const std::string& in, const std::string& dir, TFile& root) {
+  Csv f(in + "/root_inputs/fraction_vs_time.csv");
+  TCanvas c("c21", "", 1000, 730); CanvasStyle(c); c.SetLogx(1);
+  auto* fr = c.DrawFrame(18., 0., 9500., 85., ";Integration time [ns];U+V ion signal / avalanche ion charge [%]");
+  fr->GetYaxis()->SetTitleOffset(1.38);
+  auto* leg = Legend(.19, .56, .62, .78, .027);
+  root.cd();
+  for (const auto& p : kPops) {
+    const bool err = std::string(p.sample) == "accepted";
+    auto* g = Series(f, p.sample, "t_ns", "UV_mean", err ? "UV_rms" : "");
+    if (!g) continue;
+    for (int k = 0; k < g->GetN(); ++k) g->SetPoint(k, g->GetX()[k] * p.dx, g->GetY()[k]);
+    Mark(g, p.color, p.marker, p.style);
+    g->Draw(err ? "LP SAME" : "LP SAME");
+    leg->AddEntry(g, Form("%s (N = %d)%s", p.label, SampleN(f, p.sample), err ? ", #pm RMS" : ""), err ? "lep" : "lp");
+    g->Write((std::string("g_UV_fraction_") + p.sample).c_str());
+  }
+  leg->Draw();
+  Note(.60, .22, "points shifted in time for visibility", .024, kGray + 2);
+  Header("Common population (model change) and expanded population (selection change)");
+  Save(c, dir, "21_fraction_by_population");
+}
+
+void PlotPeakByPopulation(const std::string& in, const std::string& dir, TFile& root) {
+  Csv f(in + "/root_inputs/peak_vs_tp.csv");
+  TCanvas c("c24", "", 1000, 730); CanvasStyle(c);
+  double ymax = 0.;
+  for (std::size_t k = 0; k < f.N(); ++k) ymax = std::max(ymax, f.D(k, "sum_mean"));
+  auto* fr = c.DrawFrame(0., 0., 225., ymax * 1.7, ";Peaking time T_{p} [ns];Stand-in plane-sum peak / avalanche ion charge [%]");
+  fr->GetYaxis()->SetTitleOffset(1.38);
+  auto* leg = Legend(.19, .58, .70, .78, .027);
+  root.cd();
+  for (const auto& p : kPops) {
+    std::map<double, std::vector<double>> by;   // Tp -> per-plane means (average of U and V)
+    int n = 0;
+    for (std::size_t k = 0; k < f.N(); ++k)
+      if (f.S(k, "sample") == p.sample) { by[f.D(k, "tp_ns")].push_back(f.D(k, "sum_mean")); n = int(f.D(k, "n")); }
+    if (by.empty()) continue;
+    std::vector<double> x, y;
+    for (auto& kv : by) { x.push_back(kv.first + 4. * (p.dx - 1.) * 10.); y.push_back(Mean(kv.second)); }
+    auto* g = new TGraphErrors(x.size(), x.data(), y.data(), std::vector<double>(x.size(), 0.).data(),
+                               std::vector<double>(x.size(), 0.).data());
+    Mark(g, p.color, p.marker, p.style); g->Draw("LP SAME");
+    leg->AddEntry(g, Form("%s (N = %d)", p.label, n), "lp");
+    g->Write((std::string("g_peak_fraction_") + p.sample).c_str());
+  }
+  leg->Draw();
+  Header("CR-RC^{3} stand-in (not VMM3a); mean of the U and V plane-sum peaks");
+  Save(c, dir, "24_amplifier_peak_by_population");
+}
+
+void PlotSelection(const std::string& in, const std::string& dir, TFile& root) {
+  Csv f(in + "/mip_events.csv");
+  struct Q { std::vector<double> all, frozen, c33, rec, blk; };
+  std::map<std::string, Q> q;
+  for (std::size_t r = 0; r < f.N(); ++r) {
+    const bool a = True(f.S(r, "k2a_usable")), o = True(f.S(r, "frozen_k2a_usable"));
+    for (const std::string v : {"ion_charge_fC", "electrons"}) {
+      const double x = f.D(r, v);
+      auto& z = q[v];
+      z.all.push_back(x);
+      if (o) z.frozen.push_back(x);
+      if (a) z.c33.push_back(x);
+      if (a && !o) z.rec.push_back(x);
+      if (!a) z.blk.push_back(x);
+    }
+  }
+  const std::vector<std::pair<std::string, std::string>> vars = {
+      {"ion_charge_fC", "Avalanche ion charge per muon [fC]"}, {"electrons", "Heed primary electrons per muon"}};
+  int fig = 22;
+  for (const auto& v : vars) {
+    const auto& z = q.at(v.first);
+    const double hi = Quantile(z.all, .99) * 1.05;
+    auto ha = Hist("h" + std::to_string(fig) + "_all", z.all, 0., hi, 50, kGray + 2, 1, v.second, "Muons / bin");
+    auto ho = Hist("h" + std::to_string(fig) + "_frozen", z.frozen, 0., hi, 50, kRed + 1, 7, "", "");
+    auto hc = Hist("h" + std::to_string(fig) + "_central33", z.c33, 0., hi, 50, kBlack, 1, "", "");
+    auto hr = Hist("h" + std::to_string(fig) + "_recovered", z.rec, 0., hi, 50, kOrange + 7, 1, "", "");
+    ha->SetFillColor(kGray); ha->SetFillStyle(1001); ha->SetLineWidth(1);
+    hr->SetFillColor(kOrange - 9); hr->SetFillStyle(1001);
+    TCanvas c(("c" + std::to_string(fig)).c_str(), "", 1000, 730); CanvasStyle(c);
+    ha->SetMaximum(ha->GetMaximum() * 1.6); ha->SetMinimum(0.);
+    ha->Draw("HIST"); ho->Draw("HIST SAME"); hc->Draw("HIST SAME"); if (!z.rec.empty()) hr->Draw("HIST SAME");
+    auto* leg = Legend(.44, .53, .93, .78, .025);
+    auto lab = [](const char* s, const std::vector<double>& x) {
+      return x.empty() ? Form("%s: N = 0", s) : Form("%s: N = %zu, mean %.1f, RMS %.1f", s, x.size(), Mean(x), Rms(x));
+    };
+    leg->AddEntry(ha.get(), lab("All 977 archived muons", z.all), "f");
+    leg->AddEntry(ho.get(), lab("Frozen K2A accepted", z.frozen), "l");
+    leg->AddEntry(hc.get(), lab("central33 accepted", z.c33), "l");
+    if (!z.rec.empty()) leg->AddEntry(hr.get(), lab("Recovered by central33", z.rec), "f");
+    leg->AddEntry((TObject*)nullptr, lab("Blocked by central33", z.blk), "");
+    leg->Draw();
+    Header("K2A-independent quantities: which muons each kernel can evaluate");
+    root.cd(); ha->Write(); ho->Write(); hc->Write(); hr->Write();
+    Save(c, dir, std::to_string(fig) + (fig == 22 ? "_ion_charge_by_population" : "_electrons_by_population"));
+    ++fig;
+  }
+}
+
+void PlotDefinitions(const std::string& in, const std::string& dir, TFile& root) {
+  Csv f(in + "/root_inputs/fraction_definitions.csv");
+  const std::vector<std::pair<std::string, std::string>> defs = {
+      {"D1_UV_ion_over_birth_mean", "D1  U+V ions / avalanche ions (mean of ratios)"},
+      {"D2_UV_ion_over_birth_ratio_of_sums", "D2  U+V ions / avalanche ions (ratio of sums)"},
+      {"D3_one_plane_ion_over_birth_mean", "D3  one plane, ions / avalanche ions"},
+      {"D4_UV_signal_over_birth_mean", "D4  U+V ions + prompt e^{-} / avalanche ions"},
+      {"D5_UV_ion_over_UV_ion_7us_mean", "D5  U+V ions(t) / U+V ions(7 #mus)"}};
+  TCanvas c("c25", "", 1000, 730); CanvasStyle(c); c.SetLogx(1);
+  auto* fr = c.DrawFrame(18., 0., 9500., 150., ";Integration time [ns];Fraction [%]");
+  fr->GetYaxis()->SetTitleOffset(1.38);
+  for (double y : {30., 40.}) {
+    auto* l = new TLine(18., y, 9500., y); l->SetLineColor(kGray + 1); l->SetLineStyle(3); l->SetLineWidth(2); l->Draw();
+  }
+  auto* leg = Legend(.19, .55, .70, .78, .026);
+  root.cd();
+  int i = 0, n = 0;
+  for (const auto& d : defs) {
+    std::vector<double> x, y;
+    for (std::size_t k = 0; k < f.N(); ++k)
+      if (f.S(k, "sample") == "accepted" && f.S(k, "definition") == d.first) {
+        x.push_back(f.D(k, "t_ns")); y.push_back(f.D(k, "mean_pct")); n = int(f.D(k, "n"));
+      }
+    if (x.empty()) throw std::runtime_error("fraction_definitions.csv lacks " + d.first);
+    auto* g = new TGraphErrors(x.size(), x.data(), y.data(), std::vector<double>(x.size(), 0.).data(),
+                               std::vector<double>(x.size(), 0.).data());
+    Mark(g, kColors[i % 6], 20 + i, i ? 2 : 1); g->Draw("LP SAME");
+    leg->AddEntry(g, d.second.c_str(), "lp");
+    g->Write(("g_" + d.first).c_str());
+    ++i;
+  }
+  leg->Draw();
+  Note(.66, .30, "dotted: 30% and 40%", .025, kGray + 2);
+  Header(Form("Which number is \"30-40%%\"? Same integrals, five definitions; central33, N = %d", n));
+  Save(c, dir, "25_fraction_definitions");
+}
+
+void PlotEdep(const std::string& in, const std::string& match, const std::string& edep2m, const std::string& dir,
+              TFile& root) {
+  Csv m(match + "/matched_events.csv");
+  Csv ev(in + "/mip_events.csv");
+  std::map<std::string, bool> frozen;
+  for (std::size_t r = 0; r < ev.N(); ++r) frozen[ev.S(r, "event")] = True(ev.S(r, "frozen_k2a_usable"));
+  std::vector<double> all, c33, old;
+  double sumE = 0., sumN = 0.;
+  for (std::size_t r = 0; r < m.N(); ++r) {
+    const double e = m.D(r, "edep_keV");
+    all.push_back(e); sumE += 1000. * e; sumN += m.D(r, "electrons");
+    if (True(m.S(r, "k2a_usable"))) c33.push_back(e);
+    auto it = frozen.find(m.S(r, "event"));
+    if (it == frozen.end()) throw std::runtime_error("matched event not in mip_events: " + m.S(r, "event"));
+    if (it->second) old.push_back(e);
+  }
+  const double hi = Quantile(all, .99) * 1.1;
+  const int nb = 40;
+  auto norm = [&](TH1D& h, double n) { h.Scale(1. / (n * h.GetXaxis()->GetBinWidth(1))); };
+  auto ha = Hist("h26_matched_all", all, 0., hi, nb, kGray + 2, 1, "Geant4 energy deposit in the gas per crossing [keV]",
+                 "Probability density [1/keV]");
+  auto hc = Hist("h26_matched_central33", c33, 0., hi, nb, kBlack, 1, "", "");
+  auto ho = Hist("h26_matched_frozen", old, 0., hi, nb, kRed + 1, 7, "", "");
+  norm(*ha, all.size()); norm(*hc, c33.size()); norm(*ho, old.size());
+  ha->SetFillColor(kGray); ha->SetFillStyle(1001); ha->SetLineWidth(1);
+  TGraph* g2m = nullptr;
+  long n2m = 0;
+  if (!edep2m.empty()) {
+    Csv h(edep2m + "/histograms.csv");
+    std::map<std::string, std::map<double, double>> cnt;
+    std::map<std::string, double> tot;
+    double w = 0.;
+    for (std::size_t r = 0; r < h.N(); ++r) {
+      if (h.S(r, "population") != "one_per_parent" || h.S(r, "variable") != "edep_keV") continue;
+      const double c = h.D(r, "count");
+      tot[h.S(r, "channel")] += c;
+      n2m += long(c);
+      if (h.S(r, "hi") == "inf") continue;
+      const double lo = h.D(r, "lo"), up = h.D(r, "hi");
+      w = up - lo;
+      cnt[h.S(r, "channel")][.5 * (lo + up)] += c;
+    }
+    if (cnt.empty()) throw std::runtime_error("2M histograms lack one_per_parent edep_keV");
+    std::map<double, double> mix;   // equal channel weights, like the frozen 1000 selection
+    for (auto& ch : cnt)
+      for (auto& kv : ch.second) mix[kv.first] += kv.second / (tot[ch.first] * w) / cnt.size();
+    std::vector<double> x, y;
+    for (auto& kv : mix) if (kv.first <= hi) { x.push_back(kv.first); y.push_back(kv.second); }
+    g2m = new TGraph(x.size(), x.data(), y.data());
+    g2m->SetLineColor(kBlue + 1); g2m->SetLineWidth(3);
+  }
+  TCanvas c("c26", "", 1000, 730); CanvasStyle(c);
+  double ymax = std::max(ha->GetMaximum(), hc->GetMaximum());
+  if (g2m) for (int k = 0; k < g2m->GetN(); ++k) ymax = std::max(ymax, g2m->GetY()[k]);
+  ha->SetMaximum(ymax * 1.55); ha->SetMinimum(0.);
+  ha->Draw("HIST"); ho->Draw("HIST SAME"); hc->Draw("HIST SAME");
+  if (g2m) g2m->Draw("L SAME");
+  auto* leg = Legend(.45, .55, .93, .78, .025);
+  leg->AddEntry(ha.get(), Form("977 archived muons: mean %.2f, RMS %.2f keV", Mean(all), Rms(all)), "f");
+  leg->AddEntry(ho.get(), Form("Frozen K2A accepted (N = %zu): mean %.2f", old.size(), Mean(old)), "l");
+  leg->AddEntry(hc.get(), Form("central33 accepted (N = %zu): mean %.2f", c33.size(), Mean(c33)), "l");
+  if (g2m) leg->AddEntry(g2m, Form("2M-parent Geant4 reference (N = %ld)", n2m), "l");
+  leg->Draw();
+  Note(.45, .50, Form("Mean Edep per Heed electron: %.1f eV", sumE / sumN), .026);
+  Header("Geant4 Edep; Heed primary ionisation is generated independently of it");
+  root.cd(); ha->Write(); hc->Write(); ho->Write(); if (g2m) g2m->Write("g_edep_2M_one_per_parent_equal_channels");
+  Save(c, dir, "26_geant4_edep_reference");
+}
 }  // namespace PIWaveRoot
 
-void pi_waveform_atlas_root(const char* analysis_dir, const char* outdir) {
+void pi_waveform_atlas_root(const char* analysis_dir, const char* outdir, const char* match_dir = "",
+                            const char* edep2m_dir = "") {
   using namespace PIWaveRoot;
-  const std::string in(analysis_dir), out(outdir);
+  const std::string in(analysis_dir), out(outdir), match(match_dir), edep2m(edep2m_dir);
   if (gSystem->AccessPathName(out.c_str())) throw std::runtime_error("Output directory does not exist: " + out);
   if (!gSystem->AccessPathName((out + "/waveforms.root").c_str()))
     throw std::runtime_error("Existing ROOT output: refusing to overwrite " + out + "/waveforms.root");
@@ -562,6 +783,12 @@ void pi_waveform_atlas_root(const char* analysis_dir, const char* outdir) {
   else
     std::cout << "No seven-wire comparison table; figure 19 skipped\n";
   PlotGain(in, out, *file);
+  PlotPopulations(in, out, *file);
+  PlotSelection(in, out, *file);
+  PlotPeakByPopulation(in, out, *file);
+  PlotDefinitions(in, out, *file);
+  if (!match.empty()) PlotEdep(in, match, edep2m, out, *file);
+  else std::cout << "No Geant4 match directory; figure 26 skipped\n";
   file->Write();
   file->Close();
   std::cout << "PASS NA60+ waveform figures: accepted muons " << acc.n << "; output " << out << "\n";

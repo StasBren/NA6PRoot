@@ -10,7 +10,9 @@
 # N5 parity with the frozen-kernel mip-chain (M_mip) on muons whose clouds are all on wire 0: identical physical strip
 #    labels, ion and prompt-electron waveforms (float32 storage), integrals, shaped peaks; all 83 old columns present
 # N6 manifest/pilot/analyze refusals (counts, overwrite) and ROOT inputs
-# N7 analyze with STRICT, BOUNDED (recovered relative to the frozen chain) and BLOCKED muons
+# N7 analyze with STRICT, BOUNDED (recovered relative to the frozen chain) and BLOCKED muons; fraction definitions,
+#    population summary
+# N8 read-only 2M-parent Edep reference: eligibility, selection identities, census, SHA refusal
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STUB="${1:?usage: test_mip_chain_c33_stub.sh STUB_WORKDIR NEW_WORKDIR}"; W="${2:?NEW_WORKDIR}"
@@ -163,4 +165,50 @@ f = pd.read_csv("ana_syn/root_inputs/fraction_vs_time.csv"); assert set(f["sampl
 e = pd.read_csv("ana_syn/mip_events.csv"); assert e.k2a_usable.tolist() == [True, True, False, False]
 PY
 ok "N7 analyze with STRICT, BOUNDED (recovered vs frozen) and BLOCKED muons: census, recovered example, samples"
+# N8 read-only 2M Edep reference on a synthetic export tree (2 chunks x 3 channels, frozen-selection rows embedded)
+python3 - "$HERE/../../p3_wiretruth_1000_selection.csv" <<'PY' || die "N8 synthetic exports"
+import csv, json, hashlib, random, pathlib, sys
+sel = list(csv.DictReader(open(sys.argv[1])))
+CH = {"Jpsi": "jpsi40-bore", "Phi": "phi40-bore", "Omega": "omega40-bore"}
+cols = ["event","hit_index","track_id","station","det_id","pdg","u_in_mm","v_in_mm","w_in_mm","u_out_mm","v_out_mm","w_out_mm",
+        "theta_u_in_deg","theta_w_in_deg","path_length_mm","edep_eV","edep_GeV","pu_in_GeV","pv_in_GeV","pw_in_GeV"]
+random.seed(1)
+n_sel = 0
+for ch, src in CH.items():
+    for i in (1, 2):
+        d = pathlib.Path(f"exp/{ch.lower()}/chunk{i:04d}"); d.mkdir(parents=True)
+        rows = [{c: r.get(c, "0") for c in cols} for r in sel if r["source"] == src and int(r["chunk"]) == i]
+        n_sel += len(rows)
+        for k in range(200):
+            L = random.uniform(6, 9); e = random.lognormvariate(8.0, 0.6); w = (L * L - 36) ** .5
+            rows.append({"event": 49999 - k, "hit_index": k, "track_id": 1, "station": k % 6, "det_id": 5, "pdg": 13,
+                         "u_in_mm": 0, "v_in_mm": -3, "w_in_mm": 0, "u_out_mm": 0, "v_out_mm": 3, "w_out_mm": w,
+                         "theta_u_in_deg": 0, "theta_w_in_deg": 0, "path_length_mm": L, "edep_eV": e, "edep_GeV": e * 1e-9,
+                         "pu_in_GeV": 0, "pv_in_GeV": 30 / L, "pw_in_GeV": 5 * w / L})
+        rows.append(dict(rows[-1], pdg=211, hit_index=999))                # not a muon: never eligible
+        with open(d / "geant_muon_crossings.csv", "w", newline="") as f:
+            wr = csv.DictWriter(f, fieldnames=cols, lineterminator="\n"); wr.writeheader(); wr.writerows(rows)
+        sha = hashlib.sha256((d / "geant_muon_crossings.csv").read_bytes()).hexdigest()
+        (d / "crossings_manifest.json").write_text(json.dumps({"csv_sha256": sha, "immutable_input": {
+            "channel": ch, "chunk": i, "source": src, "n_generated_parent_events": 50000,
+            "global_parent_index_interval": [(i - 1) * 50000, i * 50000]}}))
+open("n8_expected.txt", "w").write(str(n_sel))
+PY
+python3 "$HERE/pi_edep_2m_reference.py" --export-root exp --out edep --chunks 2 --jobs 2 > N8.log 2>&1 || die "N8 edep reference ($(tail -2 N8.log))"
+python3 - <<'PY' || die "N8 content"
+import json, pandas as pd
+s = json.load(open("edep/summary.json")); n = int(open("n8_expected.txt").read())
+f = s["frozen_1000_selection"]
+assert s["chunks_scanned"] == 6 and s["crossings_read"] == 6 * 201 + n, s["crossings_read"]
+assert s["eligible_crossings"] == 6 * 200 + n, s["eligible_crossings"]
+assert f["in_scanned_chunks"] == n and f["identity_found"] == n and f["edep_equal"] == n and f["eligible_under_choose"] == n, f
+h = pd.read_csv("edep/histograms.csv")
+for (ch, p, v), g in h.groupby(["channel", "population", "variable"]):
+    m = [x for x in s["moments"] if (x["channel"], x["population"], x["variable"]) == (ch, p, v)][0]
+    assert g["count"].sum() == m["n"], (ch, p, v)
+PY
+cp -r exp exp_bad && echo "0,0,1,0,0,13,0,-3,0,0,3,7,0,0,7.6,3000,3e-6,0,4,4" >> exp_bad/phi/chunk0002/geant_muon_crossings.csv
+python3 "$HERE/pi_edep_2m_reference.py" --export-root exp_bad --out edep_bad --chunks 2 --jobs 2 > N8b.log 2>&1 && die "N8 modified export accepted"
+grep -q "differs from its manifest" N8b.log || die "N8 wrong refusal ($(tail -1 N8b.log))"
+ok "N8 2M Edep reference: identical eligibility, frozen 1000 identities and Edep found, histogram/moment census, SHA refusal"
 echo "ALL PASS (central33 PI waveform chain)"
