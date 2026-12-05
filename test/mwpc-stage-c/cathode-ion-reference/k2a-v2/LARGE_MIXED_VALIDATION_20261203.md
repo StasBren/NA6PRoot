@@ -477,3 +477,28 @@ Next: hadron_pooled_mark_comparison.py commit176b17f. Read-only moment-level com
 git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/hadron_pooled_mark_comparison.py"
 ```
+
+
+## Pooled mark comparison — actual WSL COMPLETE, 2026-12-05
+
+$R/hadron_heed_calibration_v1/pooled_mark_comparison. Replayed 432 prior scaled-muon comparisons. Unit-charge synthetic tests (98 inclined/91 offgrid nodes):
+| Marks | Inclined aggregate e bias | Offgrid aggregate e bias | Inclined e RMS | Offgrid e RMS | Inclined variance RMS | Offgrid variance RMS |
+|---|---:|---:|---:|---:|---:|---:|
+| muon original grid | .023209 | .017217 | .082011 | .087870 |1.255361|.862783|
+| muon common grid | .023209 | .021762 | .082011 | .090387 |1.255361|1.136541|
+| species | .007558 | .007232 | .104345 | .104962 |1.382071|1.142322|
+| hadron-only pool | .007445 | .007110 | .074548 | .085809 |1.043557|.927216|
+| leave species out | .011419 | .010810 | .072967 | .084349 |1.052054|.932913|
+| pooled unit charge | .010977 | .010398 | .072846 | .084837 |1.047077|.937429|
+Alpha 14 inclined/13 offgrid nodes: muon original marks aggregate .018683/.015948, e RMS .055078/.055349, variance RMS .571150/.462422; alpha own aggregate .007293/.014681, e RMS .041161/.049395, variance RMS .422175/.527457. Prefer common charge-scaled rate, pooled muon+seven unit-charge hadron training marks and separate alpha training marks. Pool improves mean RMS vs prior muon and species-specific marks in both test cohorts; leave-species-out almost identical. Variance not uniformly improved, large reference sampling uncertainty; no physical equivalence or fresh confirmation. Alpha choice favors mean, not uniformly variance. Preserve existing MUON_JOINT_V1 unchanged.
+User explicitly requested transferable validation documentation for future station placement and chamber optimization. New GEOMETRY_CHANGE_REVALIDATION_20261205.md (be73f7b) gives dependency graph/matrix, reuse vs regression vs regeneration, versioned migration and manifest fingerprint requirements. Same gas/volume supports reuse but finite-volume Heed conduction multiplicity not bare collision multiplicity; shape/gap/boundary/transport can matter. Rigid relocation with unchanged local E/B and chamber permits local model reuse within domain; new native transport, mapping/coverage and detector-level tests required. Future dependency fingerprint gates proposed, not fully implemented. No production changes.
+New hadron_joint_source.py (004b153) builds separate $R/hadron_joint_source_v1/{manifest.json,rate.json,marks.npz}. Reuse original 17-node muon rate scaled z²; marks 14-node pooled unit/alpha pools constructed from raw TRAIN_NORMAL only, verify exact selected 216 analytical predictions; same historical muon spatial placement and explicit gas/anode cuts, t0=0. Historical spatial transfer to hadrons not yet validated. Strict [.5,250], no low-bg extrapolation. Geometry metadata and hashes, smoke tests. New hadron_native_holdout.py (76f14f3) selects fresh distinct tracks from existing native bank excluding prior panels; caps p64/pi±32 each/K+24/K-16/d12/pbar12/alpha12 (absent or insufficient eligible species allowed); 30 repeats, stratified momentum/length/station, no K2A/charge selection. No alpha in explored native range and no pbar native; synthetic evidence only. Reuse existing generic run/report path via muon_ionization_calibration_scan.py --tag hadron_native_v1, intentional legacy directory name. Fresh seeds avoid prior scan/pilot/calibration jobs. Plan binds candidate/native/selection hashes. Code committed/source-reviewed but not WSL executed. Next inspect native Heed clean status then implement source/signal comparison; no frozen models modified.
+Commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/hadron_joint_source.py" \
+&& "$V" "$P/hadron_native_holdout.py" \
+&& "$V" "$P/muon_ionization_calibration_scan.py" run \
+  --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag hadron_native_v1
+```
+Output $R/muon_ionization_calibration_hadron_native_v1/{plan.json,panel.csv,jobs.csv,index.csv,heed,audit}. Existing generic runner reports a historical muon frozen-rate column which is irrelevant for hadrons; use only raw/reference census until dedicated response comparison. Preserve raw warnings/failures, no force-overwrite. Check ROOT/Garfield runtime as before.
