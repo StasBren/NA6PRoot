@@ -713,3 +713,29 @@ source "$REPO/test/mwpc-stage-c/activate_pi_stagec_env.sh" &&
 "$V" "$P/electron_gas_step_identity.py" --tag v2
 ```
 Output $R/electron_gas_step_identity_v2; if failure read export.log/ldd.txt, preserve v1 and v2. No successful raw-track mapping claimed.
+
+
+## Exact original-track identity audit COMPLETE — actual WSL 2026-12-05
+
+$R/electron_gas_step_identity_v2, installed simLib dictionary fix successful. 311547 saved MCKine tracks, original ID uniqueness and primary/raw/mother gates pass; native PDG and mother parity. 84992 union event/chamber/raw track groups,84992 truth matches,84922 both positive-step and hit groups,70 hit-only zero Edep groups,0 step-only,0 energy mismatch groups within declared rounding gate. 93158 hit crossings,114945 positive steps, step Edep184771616.15348187 vs hit184771616.0611216eV, absolute group residual3.7837321957446823eV. 5266 repeated-hit groups (not uniquely split into crossings by this archive). Thus original identity is recovered, no need new G4 run for species assignment.
+e±38009 groups,46174 crossings,61951 positive steps, step Edep111362040.7708226eV vs hit111362040.75747629eV, abs residual2.1453342132077378eV,49 zero-Edep hit-only groups,5265 repeated-hit groups. 28538 groups with one positive step,52919685.87290339eV (47.5203988% e± Edep). All252 |v|>3.001mm steps are e± (e-238,e+14). Per PDG table:
+| PDG | groups | positive steps | one positive step groups | fraction Edep in one positive step groups | repeated-hit groups |
+|---:|---:|---:|---:|---:|---:|
+|-11|7562|10103|5931|.594436|1016|
+|11|30447|51848|22607|.452250|4249|
+|-13|18073|19405|16790|.917918|1|
+|13|17754|19024|16525|.924867|0|
+|-211|2217|2455|2005|.867388|0|
+|211|2457|2705|2234|.845030|0|
+|-321|87|90|84|.958969|0|
+|321|592|661|544|.775110|0|
+|2212|5752|8486|4324|.419261|0|
+|1000010020|43|110|25|.065388|0|
+All aggregate and raw-group energy matches do not establish intra-step spatial deposition, integrated trajectory, times or secondary ownership. Single positive step not necessarily single actual step. Original ID field explicitly verified in saved archive. v1 failed dictionary artifact preserved.
+
+Next read-only native_deposition_spatial_audit.py (7ad511e/4160701) and electron_positive_steps.C (a1f68b0): export all114945 step endpoints, exact existing mapping/hash/count/Edep checks, historical coverage status and category per group (mixed statuses retained), unknown Edep associated with single vs repeated visits, single positive step subset; nominal cathode v-band (within1um, at/slightly outside, >1um outside) and signed species energy counts, exact single-visit endpoint-to-exit and chord-segment distances. No allocation to repeated visits, no clipping or actual material identification. Output $R/native_deposition_spatial_audit_v1/{summary.json,positive_steps.csv,steps_with_truth.csv,single_visit_steps.csv,groups_with_coverage.csv,boundary_steps.csv,boundary_by_pdg.csv,by_species_category_outcome.csv,export.log}. Source reviewed not WSL executed. 
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/native_deposition_spatial_audit.py"
+```
+After this archive diagnostic, shift to a controlled small transport benchmark rather than more broad censuses: matched injected e-/e+/slow proton gas volume/energy/direction/boundaries, independently transport in Geant4 and microscopic reference (e- delta API where supported, other appropriate reference for e+/ions), record true pre/post positions, momenta, lengths, times, track IDs, energy loss/secondaries, explicit ownership. Compare deposited-energy distributions, ion-pair counts and spatial/time statistics; test deposition-driven approximation with explicit W/Fano/thermalization assumptions and step-size dependence, not calibrate by equating all Edep to available electron kinetic energy. No full new mixed campaign or production Edep/W model yet. Frozen models and Claude parallel work unchanged.
