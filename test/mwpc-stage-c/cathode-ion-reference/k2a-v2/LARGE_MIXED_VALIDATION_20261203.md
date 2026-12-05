@@ -757,3 +757,8 @@ cmake -S "$P/electron-transport-benchmark" -B "$GB" -DCMAKE_BUILD_TYPE=Release -
 && "$V" "$P/g4_electron_box_benchmark.py" --bin "$GB/mwpc_g4_electron_box_v1"
 ```
 If failure preserve output and read config run.log. Positron/slow-ion references and real detector handoff remain future controlled studies, no full mixed rerun. Claude parallel downstream validation untouched.
+
+
+### Standalone Geant4 electron-box benchmark first launch — actual WSL 2026-12-05
+
+CMake configured with Geant4 11.4.2, GNU13.3, target mwpc_g4_electron_box_v1 built successfully. Python g4_electron_box_benchmark.py reached BASELINE effective-settings gate at line64 and raised RuntimeError("actual EM settings not confirmed"). Prior rc==0 and G4_BOX_COMPLETE 2304 marker gate passed, so BASELINE executable completed, but no event/step/secondary/energy audit or physical comparison established. Failure could be version-line regex (including embedded whitespace), missing gas cut marker or requested-vs-actual lowest-electron-energy discrepancy; actual run.log not yet supplied. Preserve $R/g4_electron_box_v1 including plan/jobs/raw BASELINE outputs; do not rerun or rebuild before diagnosis. Read BOX_VERSION/LOWEST_ELECTRON_EV/BOX_CUTS_EV/G4_BOX_COMPLETE lines and surrounding context, log tail/file census. Separate parsing repair from genuine settings mismatch; never relax physical configuration verification to force a pass. If only parsing issue, reuse raw BASELINE after verifying identity/provenance and audit, then version subsequent settings runs. No production/frozen changes.
