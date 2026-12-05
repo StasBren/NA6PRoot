@@ -147,7 +147,7 @@ void Style() {
   gStyle->SetTitleSize(.047, "XYZ"); gStyle->SetLabelSize(.042, "XYZ");
   gStyle->SetTitleOffset(1.35, "Y"); gStyle->SetTitleOffset(1.14, "X");
   gStyle->SetEndErrorSize(0);
-  TGaxis::SetMaxDigits(3);
+  TGaxis::SetMaxDigits(4);   // no x10^3 exponents on time (ns) and count axes
 }
 void CanvasStyle(TCanvas& c) {
   c.SetFillColor(kWhite);
@@ -369,8 +369,8 @@ void PlotFraction(const std::string& in, const std::string& dir, TFile& root) {
     leg->AddEntry(old, Form("U+V ions, frozen K2A (N = %d)", nf), "p");
   }
   leg->Draw();
-  Note(.60, .30, "dotted: 30% and 40%", .026, kGray + 2);
-  Header(Form("central33 v2 K2A, N = %d muons; charge to t = 10 ns #times floor(t / 10 ns)", n));
+  Note(.66, .25, "dotted: 30% and 40%", .026, kGray + 2);
+  Header(Form("central33 v2 K2A, N = %d muons; charge summed over the first t / 10 ns bins", n));
   root.cd();
   uv->Write("g_UV_ion_fraction"); u->Write("g_U_ion_fraction"); v->Write("g_V_ion_fraction");
   el->Write("g_UV_electron_fraction"); if (old) old->Write("g_UV_ion_fraction_frozen_k2a");
@@ -497,10 +497,19 @@ void PlotRelative(const std::string& path, const std::string& dir, TFile& root, 
     std::vector<double> a; for (double q : z) a.push_back(std::abs(q));
     lim = std::max(lim, Quantile(a, .99));
   }
-  lim = std::max(lim * 1.2, 1e-3);
+  lim = std::max(lim * 1.2, 1e-4);
+  // very small differences: show them in units of 10^-6 (ppm) instead of percent, so no axis exponent is needed
+  const bool ppm = lim < 0.1;
+  std::string xt = xtitle;
+  if (ppm) {
+    for (auto& z : x) for (auto& q : z) q *= 1.e4;
+    lim *= 1.e4;
+    const auto k = xt.rfind("[%]");
+    if (k != std::string::npos) xt.replace(k, 3, "[10^{-6}]");
+  }
   std::vector<std::unique_ptr<TH1D>> h;
   for (std::size_t i = 0; i < cols.size(); ++i)
-    h.push_back(Hist("h_" + stem + "_" + cols[i].first, x[i], -lim, lim, 60, kColors[i], i % 2 ? 2 : 1, xtitle, "Muons / bin"));
+    h.push_back(Hist("h_" + stem + "_" + cols[i].first, x[i], -lim, lim, 60, kColors[i], i % 2 ? 2 : 1, xt, "Muons / bin"));
   double ymax = 0.; for (auto& q : h) ymax = std::max(ymax, q->GetMaximum());
   TCanvas c(("c_" + stem).c_str(), "", 1000, 730); CanvasStyle(c);
   h[0]->SetMaximum(ymax * 1.6); h[0]->SetMinimum(0.); h[0]->Draw("HIST");
@@ -508,8 +517,10 @@ void PlotRelative(const std::string& path, const std::string& dir, TFile& root, 
   auto* leg = Legend(.19, .55, .93, .77, .026);
   root.cd();
   for (std::size_t i = 0; i < cols.size(); ++i) {
-    leg->AddEntry(h[i].get(), Form("%s: mean %+.3f%%, RMS %.3f%%, N = %zu", cols[i].second.c_str(), Mean(x[i]), Rms(x[i]),
-                                   x[i].size()), "l");
+    leg->AddEntry(h[i].get(), ppm ? Form("%s: mean %+.0f, RMS %.0f (10^{-6}), N = %zu", cols[i].second.c_str(), Mean(x[i]),
+                                         Rms(x[i]), x[i].size())
+                                  : Form("%s: mean %+.3f%%, RMS %.3f%%, N = %zu", cols[i].second.c_str(), Mean(x[i]), Rms(x[i]),
+                                         x[i].size()), "l");
     h[i]->Write();
   }
   leg->Draw();
@@ -528,7 +539,7 @@ void PlotGain(const std::string& in, const std::string& dir, TFile& root) {
   if (nz.size() < 3) throw std::runtime_error("Too few electrons with avalanche ions");
   const double m = Mean(nz), s = Rms(nz), theta = m * m / (s * s) - 1.;
   auto h = Hist("h20_gain", nz, 0., Quantile(nz, .99) * 1.05, 70, kBlue + 1, 1,
-                "Avalanche ions per Heed primary electron [10^{3}]", "Primary electrons / bin");
+                "Avalanche ions per Heed primary electron (thousands)", "Primary electrons / bin");
   TCanvas c("c20", "", 1000, 730); CanvasStyle(c);
   h->SetMaximum(h->GetMaximum() * 1.5); h->SetMinimum(0.); h->Draw("HIST");
   Note(.55, .72, Form("Electrons: %zu", f.N()), .029);
@@ -574,7 +585,7 @@ void PlotPeakByPopulation(const std::string& in, const std::string& dir, TFile& 
   TCanvas c("c24", "", 1000, 730); CanvasStyle(c);
   double ymax = 0.;
   for (std::size_t k = 0; k < f.N(); ++k) ymax = std::max(ymax, f.D(k, "sum_mean"));
-  auto* fr = c.DrawFrame(0., 0., 225., ymax * 1.7, ";Peaking time T_{p} [ns];Stand-in plane-sum peak / avalanche ion charge [%]");
+  auto* fr = c.DrawFrame(0., 0., 225., ymax * 1.7, ";Peaking time T_{p} [ns];Plane-sum peak / avalanche ion charge [%]");
   fr->GetYaxis()->SetTitleOffset(1.38);
   auto* leg = Legend(.19, .58, .70, .78, .027);
   root.cd();
@@ -628,14 +639,14 @@ void PlotSelection(const std::string& in, const std::string& dir, TFile& root) {
     TCanvas c(("c" + std::to_string(fig)).c_str(), "", 1000, 730); CanvasStyle(c);
     ha->SetMaximum(ha->GetMaximum() * 1.6); ha->SetMinimum(0.);
     ha->Draw("HIST"); ho->Draw("HIST SAME"); hc->Draw("HIST SAME"); if (!z.rec.empty()) hr->Draw("HIST SAME");
-    auto* leg = Legend(.44, .53, .93, .78, .025);
+    auto* leg = Legend(.42, .53, .92, .78, .024);
     auto lab = [](const char* s, const std::vector<double>& x) {
-      return x.empty() ? Form("%s: N = 0", s) : Form("%s: N = %zu, mean %.1f, RMS %.1f", s, x.size(), Mean(x), Rms(x));
+      return x.empty() ? Form("%s (N = 0)", s) : Form("%s (N = %zu): mean %.1f, RMS %.1f", s, x.size(), Mean(x), Rms(x));
     };
-    leg->AddEntry(ha.get(), lab("All 977 archived muons", z.all), "f");
-    leg->AddEntry(ho.get(), lab("Frozen K2A accepted", z.frozen), "l");
-    leg->AddEntry(hc.get(), lab("central33 accepted", z.c33), "l");
-    if (!z.rec.empty()) leg->AddEntry(hr.get(), lab("Recovered by central33", z.rec), "f");
+    leg->AddEntry(ha.get(), lab("All archived", z.all), "f");
+    leg->AddEntry(ho.get(), lab("Frozen K2A acc.", z.frozen), "l");
+    leg->AddEntry(hc.get(), lab("central33 acc.", z.c33), "l");
+    if (!z.rec.empty()) leg->AddEntry(hr.get(), lab("Recovered", z.rec), "f");
     leg->AddEntry((TObject*)nullptr, lab("Blocked by central33", z.blk), "");
     leg->Draw();
     Header("K2A-independent quantities: which muons each kernel can evaluate");

@@ -213,7 +213,7 @@ void Style() {
   gStyle->SetTitleOffset(1.35,"Y");
   gStyle->SetTitleOffset(1.14,"X");
   gStyle->SetEndErrorSize(0);
-  TGaxis::SetMaxDigits(3);
+  TGaxis::SetMaxDigits(4);
 }
 void CanvasStyle(TCanvas& c) {
   c.SetFillColor(kWhite);

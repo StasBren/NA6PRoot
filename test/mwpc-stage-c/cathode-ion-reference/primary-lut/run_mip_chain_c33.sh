@@ -11,6 +11,7 @@
 #   bash run_mip_chain_c33.sh edep2m  OPTIONAL read-only 2M-parent Geant4 Edep reference (streams the 34 GB exports)
 #   bash run_mip_chain_c33.sh root    ROOT figures 01-10 (pi_landau_atlas_root.C) and 11-26 (pi_waveform_atlas_root.C);
 #                                     figure 26 adds the 2M reference curve if edep2m has been run
+#   bash run_mip_chain_c33.sh replot v1 r2   redraw the same analysis into root_figures_r2 (macro-only changes)
 #   bash run_mip_chain_c33.sh pack    small tarball of the results to send back (no waveforms.f32)
 # Optional second argument: version tag (default v1).
 set -euo pipefail
@@ -168,6 +169,18 @@ root)
   tail -3 "$FULL/root_figures/waveform_plot.log"
   ls "$FULL/root_figures"
   echo "PASS root figures: $FULL/root_figures" ;;
+replot)
+  # redraw all figures from the SAME analysis into a new folder (after macro-only changes); earlier figures kept
+  DEST="$FULL/root_figures_${3:-r2}"
+  [[ -f "$FULL/analysis/mip_chain.json" && -f "$FULL/match/matched_events.csv" ]] || stop "run '$0 full $TAG' first"
+  fresh "$DEST"
+  bash "$HERE/run_pi_landau_atlas_root.sh" run "$DEST" "$FULL/match"
+  if ! command -v root >/dev/null 2>&1; then source "$HOME/na6p/install/root/bin/thisroot.sh"; fi
+  E2M=""; [[ -f "$EDEP2M/summary.json" ]] && E2M="$EDEP2M"
+  root -l -b -q "$HERE/pi_waveform_atlas_root.C(\"$FULL/analysis\",\"$DEST\",\"$FULL/match\",\"$E2M\")" \
+    > "$DEST/waveform_plot.log" 2>&1 || { cat "$DEST/waveform_plot.log"; stop "waveform figures"; }
+  tail -2 "$DEST/waveform_plot.log"
+  echo "PASS replot: $DEST" ;;
 pack)
   [[ -d "$FULL/root_figures" ]] || stop "run '$0 root $TAG' first"
   OUT="$R/pi_c33_977_${TAG}_send.tar.gz"; fresh "$OUT"
@@ -181,5 +194,5 @@ pack)
   ls -l "$OUT"
   echo "Send this file: $OUT"
   printf '  explorer.exe "$(wslpath -w "%s")"\n' "$R" ;;
-*) echo "Usage: bash $0 status|check|build|pilot|full|edep2m|root|pack [v1]" >&2; exit 2 ;;
+*) echo "Usage: bash $0 status|check|build|pilot|full|edep2m|root|replot|pack [v1] [r2]" >&2; exit 2 ;;
 esac
