@@ -335,3 +335,26 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/muon_joint_response_holdout.py" --central-bin "$OPT/k2a_batch_central33_100ns" --tag v1
 ```
 Output $R/muon_ionization_calibration_joint_v1/{plan.json,panel.csv,heed,audit,response_audit/summary.json,response_audit/ledger.csv}. Strict clean reference gate; stop if warnings, inspect diagnostics; do not overwrite partial outputs. 
+
+
+## Joint muon source native response holdout — actual WSL COMPLETE, 2026-12-05
+
+$R/muon_joint_source_v1 manifest SHA256 2728eb45c911c886ac1d824e7236c7d1ccbbfb48390f742922b01d094922981d. $R/muon_ionization_calibration_joint_v1: 128 previously unused distinct tracks, 84 events from existing 147-collision bank, 16 tracks in each of eight bg bins, ordinary108/short14/long6. Eligible34828, prior panel track crossings excluded933, outside bg64, geometry/Heed entry3. Panel SHA256 2024f483d3558edbef1509cdb8ba48da2a1f4245bd2e5438ed5c5a6e303c2351; jobs 553197b7d98adbc807c9e4aed307b3a5c4275998473e49c92bfc170b4248ad54; index ce53401c3063e9d84ff95ccf1fb03e0a2d0b4664ac400bf2b24dcc01caaeac6d. 3840/3840 clean Heed runs, no matched warnings, 27.789175557962153s. 23040 response rows (128x30x3 sources x2 avalanche draws). Prepare103.14769116800744s, endpoint batch3.8518708720221184s; combined107.0s, not per-source end-to-end speed comparison.
+Statuses HEED/JOINT/ORIGINAL: K2A_COMPUTED 7558/7560/7574; K2A_BLOCKED_DOMAIN 60/60/60; NO_AVALANCHE_CLOUDS 4/8/6; NO_PRIMARY_ELECTRONS 58/52/40. Sum genuine zero responses 62/60/46. Inside-wire electron starts (summed once per source realization)0/0/12. No LUT failures. All 3840 triple source indices in primary/birth comparisons; Q100 complete triples3810 on127 crossings (99.21875%); one crossing entirely excluded from all three arms, exact refusal reason/identity pending ledger audit. All108 ordinary crossings included. Blocked is unknown, not zero; coverage not detector efficiency.
+| Observable | Heed mean | Original mean | Joint mean | Original relative % | Joint relative % | Joint event bootstrap95 % |
+|---|---:|---:|---:|---:|---:|---|
+| clusters |24.87473958|20.66692708|25.11822917|-16.9160|+.9789|[-.0474,1.9777]|
+| generated e |62.27864583|53.54166667|66.06015625|-14.0289|+6.0719|[.6767,10.9994]|
+| retained e |62.27604167|52.59557292|65.38125|-15.5445|+4.9862|[-.1214,9.6154]|
+| birth fC |359.2981075|303.1912934|375.8491350|-15.6157|+4.6065|[-.4898,9.4812]|
+| U Q100 fC |35.19061105|31.29149027|36.46516318|-11.0800|+3.6219|[-1.4136,8.5333]|
+| V Q100 fC |35.16359655|31.28937563|36.22202567|-11.0177|+3.0100|[-1.6909,7.6750]|
+| UV Q100 fC |70.35420760|62.58086590|72.68718884|-11.0489|+3.3161|[-1.4602,8.2440]|
+Ordinary108,74 events,3240 source triples; relative old/joint % clusters -9.0668/+.2440, generated -5.0298/+2.5209, retained -6.9182/+1.2944, birth -6.8546/+.9839, U -6.8550/+1.2475, V -6.8617/+.4532, UV -6.8584/+.8503. UV means68.69332858/63.98208439/69.27743126 fC (Heed/original/joint), joint interval[-4.2856,5.9405]%. All intervals conditional on trained models and selected strata; not formal equivalence or experimental accuracy. No new collision population, no independent microscopic avalanche/K2A test.
+Predeclared engineering point-estimate targets: abs cluster <=3%, generated/retained/birth/UV <=5%, zero inside-wire. All ordinary targets met; full panel generated+6.0719% misses target, retained+4.9862% barely meets; other means meet. No blanket acceptance: CIs not entirely within tolerance, and variance/by-bg still to inspect. Provisional preference for MUON_JOINT_V1 for coarse muon-response development; not production freeze, no renormalization to sampled holdout. Retain historical models unchanged and true Heed alternative. Previous native analytical predicted electron bias -.8846% for mixture on different panel; cannot attribute current +6.07% to sampling without checking analytic expectation on THIS panel.
+Next: muon_joint_closeout.py (a5ad8fc) committed, not WSL executed. Read-only existing ledger, summary, raw Heed quality, frozen manifest and model checks. Compare exact analytic generated count expectations to sampled old/joint and Heed on same panel; report all/ordinary/bg; conditional complete triple means replay, within-crossing variance for single-draw response (average variance over two avalanche replicate indices, not variance of average), pooled quantiles/zero fractions, bg/length strata, blocked identities and reasons. No simulations/refit, preserve all unknowns. Output $R/muon_ionization_calibration_joint_v1/closeout_audit/{summary.json,analytic_per_crossing.csv,blocked_rows.csv}. Inspect before provisional adoption decision. Next major direction hadron species-dependent Heed source calibration and separate microscopic avalanche/ion response validation, not repeated muon tuning unless material issue. Do not silently extrapolate bg outside [.5,250].
+Run:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/muon_joint_closeout.py"
+```
