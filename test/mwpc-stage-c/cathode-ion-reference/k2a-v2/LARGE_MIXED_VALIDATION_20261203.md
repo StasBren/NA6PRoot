@@ -522,3 +522,34 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/hadron_native_response_holdout.py" --central-bin "$OPT/k2a_batch_central33_100ns" --tag v1
 ```
 Output $R/muon_ionization_calibration_hadron_native_v1/response_audit_v1/{summary.json,comparison_table.csv,analytic_per_crossing.csv,ledger.csv,blocked_rows.csv,prepared_ledger.csv,jobs.csv,batch.csv,batch.log,moments/}. Code derived from executed muon response runner, checked against current source interfaces, not compiled/executed in WSL; preserve partial failures, no overwrite. Inspect primary and signal agreement before choosing supported-domain candidate; if major discrepancies, localize source counts vs spatial retention vs domain/timing. No frozen models changed.
+
+
+## Native hadron joint response holdout — actual WSL COMPLETE, 2026-12-05
+
+$R/muon_ionization_calibration_hadron_native_v1/response_audit_v1. Three arms HEED/MUON_MARKS/HADRON_JOINT,163 distinct native tracks94 events,30 source reps,2 LUT draws,29340 rows. Prep113.97714911197545s,batch5.380706714990083s,119.35785582696553s combined. Existing frozen LUT2 and central33 endpoint; not independent microscopic detector response validation. All4890 matched source indices for primary/birth counts,4873 common complete for UV Q100 (99.65235%), all163 crossings represented. Ordinary80:2400 source indices/2399 UV common. Measured terminal table (rounded to 6 decimals, fractional discrepancies):
+
+| Observable | All HEED mean | Muon marks bias | Joint bias | Joint within-crossing variance bias | Ordinary joint bias |
+|---|---:|---:|---:|---:|---:|
+| clusters |27.856851|.011981|.007958|.091065|.000230|
+| generated electrons |70.813292|.077048|.011266|-.060264|-.012782|
+| retained electrons |70.812679|.059947|-.001265|-.188390|-.029027|
+| birth fC |406.831358|.058795|-.002362|-.189311|-.030809|
+| UV ion Q100 fC |85.620437|.064799|.003658|-.115510|-.029556|
+
+Exact expected cluster bias .01006130502784286, muon mark expected electron bias .04495039022053682, joint expected electron bias .039690767151134176. Joint sampled e +1.1266% vs expected +3.9691%, sample/own expectation ~-2.73%; muon marks sampled+7.7048% vs expected+4.4950%. Do not treat small UV aggregate bias as fraction-of-percent model accuracy; sampling/retention compensation matters. No renorm to this test. All aggregate mean point targets from previous response proposal met (clusters3%, analytical generated e5%, retained e/birth/UV5%); inside-wire zero and intervals not yet inspected. Joint variance not uniformly accurate.
+| PDG | Tracks | Muon marks UV bias | Joint UV bias | Joint UV variance bias |
+|---:|---:|---:|---:|---:|
+|-321|7|.046720|-.146301|-.448091|
+|-211|32|.108366|.009737|-.034711|
+|211|32|.032523|-.026757|-.290228|
+|321|24|.038735|-.017148|.153421|
+|2212|64|.067467|.029274|-.094346|
+|1000010020|4|.169306|.184451|1.369537|
+
+BG bins [.5,1,2,4.5,12,25,100,250], observed first6 with tracks34/34/32/32/17/14. Joint UV biases .009992/.033106/.046315/-.081350/-.056769/.028851, variance biases -.136234/-.235859/.070928/-.192292/-.195704/.322077. Native pbar/alpha untested, K-/d low independent track counts. No uniform 5% or variance equivalence claim.
+Statuses HEED computed9664/no primary76/no avalanche33/blocked7; MUON_MARKS9668/86/21/5; HADRON_JOINT9679/68/25/8. All 9780 rows/arm. 20 refused response rows,17 excluded matched source indices all pi+,15 in lowest bg bin/2 in bg4.5–12, actual geometry and refusal causes pending. Genuine zero retained, no LUT failures in status census. 
+Decision: provisionally prefer joint for coarse aggregate supported-domain hadron response; not full production freeze, rare species and momentum strata, retention/spatial tails/variance and independent downstream physics unresolved. Closeout read-only hadron_joint_closeout.py commit0c68cf2, verifies existing hashes and ledger identities, replays primary means, extracts saved event-bootstrap intervals and UV quantiles, retention and birth per retained e, source fallbacks, analytic vs sampling residual by species/bg/length, blocked IDs and chords/statuses, point target checks. Output $R/muon_ionization_calibration_hadron_native_v1/closeout_audit_v1/{summary.json,diagnostics.csv,blocked_rows.csv,blocked_crossings.csv}. Source reviewed not executed in WSL. No new physics, model changes, or rerun of 29340 rows. Next inspect this closeout and proceed to independent full-crossing avalanche and direct ion-response validation (or targeted low-bg source research), not repeated arbitrary retuning.
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/hadron_joint_closeout.py"
+```
