@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from math import comb
 from pathlib import Path
@@ -198,7 +199,8 @@ def main():
     # named <pilot id>_<variant>); they are reproducibility checks, not independent samples, and are listed as such.
     other = {}
     for d in sorted(M.glob("*_control_*")):
-        ids = sorted({p.name.rsplit("_", 1)[0] for p in d.iterdir() if p.is_dir() and "_r" in p.name})
+        ids = sorted({m.group(0) for p in d.iterdir() if p.is_dir()
+                      for m in [re.match(r"s\d{3}_r\d{2}", p.name)] if m})
         other[d.name] = dict(replayed_pilot_ids=ids, all_ids_in_pilot=bool(set(ids) <= set(jp.id)),
                              any_ids_in_continuation=bool(set(ids) & set(jc.id)))
     sd["same_seed_control_replays"] = other
