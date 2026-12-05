@@ -358,3 +358,31 @@ Run:
 git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/muon_joint_closeout.py"
 ```
+
+
+## Joint muon closeout — actual WSL COMPLETE, 2026-12-05
+
+$R/muon_ionization_calibration_joint_v1/closeout_audit/{summary.json,analytic_per_crossing.csv,blocked_rows.csv}; JOINT_CLOSEOUT_DIAGNOSTIC_NOT_FROZEN, original means replayed. Same 128 crossings, 3840 source indices, 2 independent avalanche draws per source realization. Exact expected vs sampled cluster bias: original -17.286121/-16.916006%, joint +.966271/+ .978863%; expected vs sampled generated-electron bias original -17.169122/-14.028852%, joint +4.794428/+6.071921%. Joint sample vs its own expectation +1.219047% electrons, +.012471% clusters. Ordinary108 joint expected/sample clusters +.639285/+.243963%, electrons +2.553060/+2.520944%; original expected/sample electrons -9.839306/-5.029770%. Exact model expectation is conditional on the trained model; Heed reference mean and training uncertainty remain finite.
+| bg interval | Joint expected cluster delta % | Joint expected generated e delta % | Joint sampled generated e delta % | Joint UV Q100 delta % |
+|---|---:|---:|---:|---:|
+| .5–1 | +2.1787 | +8.8246 | +10.6867 | +6.7755 |
+| 1–2 | +2.0113 | +1.9128 | +4.5579 | +2.3329 |
+| 2–6 | +.3562 | +7.2520 | +10.1770 | +9.4976 |
+| 6–12 | +1.0215 | +15.1848 | +14.9098 | +11.5142 |
+| 12–25 | -2.4458 | +.5742 | -4.0607 | -5.0319 |
+| 25–50 | +1.3570 | +6.9741 | +1.9824 | +.0699 |
+| 50–100 | -.1614 | -4.1108 | -4.9378 | -6.9155 |
+| 100–250 | +.8905 | -.7513 | +9.2710 | +7.4635 |
+16 tracks/bin, only15 in lowest UV bin due refusal. Within-crossing single-draw variance delta original/joint %: clusters -20.2704/-5.2663; generated e +12.9846/+22.6349; retained e -6.9833/+11.5907; birth -7.5840/+10.3173; U -6.2012/+11.1558; V -2.5084/+7.5621; UV -4.3203/+9.4219. Descriptive finite-sample variances, not proof of equivalence. Pooled UV quantiles P10/P50/P90/P95/P99 (fC) Heed20.568707/50.247986/129.746785/187.015424/396.535247, original19.496029/45.264201/107.766255/156.049131/418.055722, joint20.508209/51.331075/137.069321/195.886513/409.330829. Common 127 crossings/3810 source triples; pooled zero fraction Heed .00813648, original .00603675, joint .00787402, not detector efficiency. All five joint UV quantiles within 5.65% of observed reference. 
+Blocked crossing crossing_00036742, event58 track1463 MS1 PDG-13, bg .5640292976863037, L33.82885072349844mm, p0=(-1.009506226,-2.999877930,0)mm, p1=(27.993865967,2.999877930,16.346206665)mm. 180 blocked rows,60 per source, all WIRE_NOT_IN_KERNEL and at least one D_U/D_V_OUTSIDE_TABLE; additionally T_AFTER_WINDOW Heed17/joint19/original9. Across-wire delta29.003372193mm, ~9.67 pitches. Shared domain issue, not specific to joint; preserve moments/blocked rows as long-chord regression. Do not assume particular remedy from status alone, no silent clipping or zero. 
+Decision: close immediate muon mean-response development provisionally. Prefer MUON_JOINT_V1 as opt-in for coarse fixed-field response inside tested source domain, not full production freeze or blanket 5% validation. Ordinary point estimates met targets, all-panel sampled generated e +6.07% misses5% target, exact expectation +4.79% within point target but bin discrepancies up to15.18% electron expectation and11.51% UV, variance/tails/spatial limitations remain. No universal renormalization or fitting to holdout. Retain old model and valid true-Heed alternative; no frozen files or production code changed. Independent microscopic avalanche/direct ion response, strip sharing/reconstruction/electronics still separate. 
+Next major phase: signed-hadron source domain reconnaissance, before fitting any species model. hadron_heed_domain_scan.py commit3468c4d, source-reviewed not WSL executed. Reuses traced reference binary, 8 signed PDGs pi+/pi-/K+/K-/p/pbar/d/alpha; 17 nominal bg nodes [.15,.25,.35,.5,.65,.85,1,1.5,2,3,4.5,6,12,25,50,100,250]; 12 draws each normal6mm and inclined sqrt(108)mm, 3264 requested jobs. Below existing 30MeV/c guard deliberately retained as refusal; no validated threshold claim. Separate species and geometry nodes, per-job warnings traced and complete node quarantined if any failed/warned job or unattributed diagnostic. Clean pilot statistics only, no fitting or interpolation. Nominal mass used to set p, actual installed SetParticle identity not established for all aliases; inspect local Garfield Track.cc and TrackHeed.cc, especially pbar/d/alpha, before interpreting as correct species physics. Warning-free is not validity: constant entrance momentum, straight chord, stopping/curvature/energy loss, finite gas volume and possible Geant4 secondary double counting remain open. Subsequent native kinematic coverage census and calibration training/holdout grid only in supported domain. Electron/positron separate architecture, no muon/hadron extrapolation. 
+Commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+grep -n -A 160 'Track::SetParticle' "$HOME/na6p/src/garfieldpp/Source/Track.cc"
+"$V" "$P/hadron_heed_domain_scan.py" prepare --tag v1 \
+&& "$V" "$P/hadron_heed_domain_scan.py" run \
+  --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag v1
+```
+Output $R/hadron_heed_domain_scan_v1/{jobs.csv,index.csv,plan.json,heed,audit/summary.json,audit/momentum_scan.csv,audit/job_quality.csv,audit/diagnostics.csv}. No overwrite, no new Geant4 or avalanche calculations, no production source or kernel modification.
