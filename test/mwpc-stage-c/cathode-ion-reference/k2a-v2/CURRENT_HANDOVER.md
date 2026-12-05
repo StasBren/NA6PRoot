@@ -1,4 +1,4 @@
-# Current project handover — 2026-12-04
+# Current project handover — 2026-12-05
 
 Start here in a new chat. This is a navigation/status document, not a substitute for the detailed logs and actual source. Update after each completed experiment: distinguish committed, compiled, executed, numerical pass, and physical validation. Do not assume local runs from commits. User runs commands in WSL. Preserve all frozen models and existing runs; use fresh tags, hash manifests, no silent overwrites. Repo StasBren/NA6PRoot branch dev/primary-lut-2100v-20261129.
 
@@ -52,22 +52,37 @@ Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon m
 
 - Latest executed 2026-12-05: joint closeout $R/muon_ionization_calibration_joint_v1/closeout_audit. All-panel joint exact expected cluster +.9663%, generated e +4.7944%, sampled +.9789/+6.0719%; ordinary expected +.6393/+2.5531%, sampled +.244/+2.5209%. Joint within-crossing variance biases clusters -5.27%, generated +22.63%, retained +11.59%, birth +10.32%, UV +9.42%; pooled UV P10/P50/P90/P95/P99 within5.65% of observed reference. Per-bg expected electron bias up to15.18%, UV up to11.51%; not uniform accuracy. Blocked crossing_00036742 event58 track1463 MS1 mu+ bg.5640 L33.82885mm delta-u29.00337mm, delta-w16.34621mm, all180 rows wire/D refusal; T_AFTER_WINDOW some; preserve regression. Provisional decision: close immediate muon mean-response development, prefer MUON_JOINT_V1 opt-in for coarse response, not full production freeze. No retuning to holdout. All-panel sampled generated-e target missed, exact expectation within5% point target, intervals not equivalence. Spatial/tails/variance and microscopic/electronics remain open. No production modifications.
 
-## Immediate next commands (committed, not WSL executed)
+- Latest executed 2026-12-05: $R/hadron_heed_domain_scan_v1. 3264 requested,2688 clean,528 warned,48 failed (pi± bg.15, both geometries),21.24544s. All eight signed species at each sampled bg=.5–250 clean in both geometries (224 nodes), all .15/.25/.35 quarantined (48 nodes). Discrete pilot only; no inference of continuous safe range, no fit. Alpha rate ~4x singly charged at same bg, qualitative. Actual installed particle aliases and mass/charge verification pending. Native coverage/energy-loss census and clean-domain calibration next for hadron development. No frozen model changes.
 
+## Immediate next commands — PI presentation priority
+
+Claude's 977-muon full-waveform pipeline is committed/stub-tested; no actual WSL run confirmed. Check local outputs first:
+```bash
+ls -ld "$R/pi_c33_pilot_v1" "$R/pi_c33_977_v1" "$R/pi_c33_977_v1_send.tar.gz" 2>/dev/null
+```
+If not already completed, follow ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md using $PL (do not overwrite $P, which points to k2a-v2):
 ```bash
 git pull --ff-only origin dev/primary-lut-2100v-20261129
-grep -n -A 160 'Track::SetParticle' "$HOME/na6p/src/garfieldpp/Source/Track.cc"
-"$V" "$P/hadron_heed_domain_scan.py" prepare --tag v1 \
-&& "$V" "$P/hadron_heed_domain_scan.py" run \
-  --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag v1
+bash "$PL/run_mip_chain_c33.sh" check
+bash "$PL/run_mip_chain_c33.sh" build
+bash "$PL/run_mip_chain_c33.sh" pilot
+# inspect actual pilot gates before full
+bash "$PL/run_mip_chain_c33.sh" full
+bash "$PL/run_mip_chain_c33.sh" root
+bash "$PL/run_mip_chain_c33.sh" pack
 ```
-Commit3468c4d. 8 signed species pi± K± p/pbar d alpha,17 nominal bg nodes .15–250,12 draws/node/geometry, 3264 requested jobs. Existing trace binary, all failures retained, any warning/failure quarantines entire species/bg/geometry node. No fit/calibration; check actual local Track::SetParticle aliases and mass/charge (especially pbar,d,alpha). Nominal masses used for momentum only. Existing 30MeV/c guard not physical validity, warning-free not proof. Output $R/hadron_heed_domain_scan_v1/audit/{summary.json,momentum_scan.csv,job_quality.csv,diagnostics.csv}. Inspect node status and species identity before training. Next native kinematic census, clean-domain calibration training and independent holdouts; electrons/positrons separate. No frozen source or K2A changes; no new Geant4/avalanche calculations.
+Existing outputs/failure: inspect, do not overwrite. Send measured output/pack to Claude for independent review and presentation revision. Five topics: Landau-like Edep/primary counts/gain, current, integrated charge, amplified stand-in, 30–40% ion-charge fraction vs integration time/denominator. Same 977 microscopic archived births, not empirical source or LUT2; common old929 vs new accepted counts measured, not assumed. Larger completed 6M-parent native bank (2M each J/psi,phi,omega) independent Edep source, NOT 6M microscopic waveforms. 93k mixed benchmark only performance/coverage. Keep MUON_JOINT_V1 validation distinct from archived waveform plots. No need to wait for full hadron model.
+For hadron work after/parallel: inspect installed alias/mass/charge definitions, then native momentum/path/energy-loss coverage, use clean nodes only for later training:
+```bash
+grep -n -A 160 'Track::SetParticle' "$HOME/na6p/src/garfieldpp/Source/Track.cc"
+```
+Pilot completed; do not rerun v1. No new calibration script yet. See chronological doc.
 
 ## Parallel PI task and remaining priorities
 
 Claude/Codex prepared 977 archived nonsealed microscopic muon full-waveform analysis (code present in branch; run result not yet supplied in this chat). Read ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md. Bypasses empirical source and LUT2; 7us/10ns, same archived births, explicit prompt approximation, provisional amplifier not calibrated VMM. Do not duplicate Claude work; share new findings if material. K2A textbook PDF and LaTeX in prior chat artifacts; no claim stored on GitHub.
 1. Immediate muon mean-response development provisionally complete; MUON_JOINT_V1 preferred opt-in, no full production freeze. Retain unresolved spatial tails, bin-dependent bias, variance and timing qualifications. Long-chord regression crossing_00036742 remains blocked.
-2. Current task: signed-hadron Heed domain reconnaissance, then native coverage and clean-domain calibration; handle warnings, actual particle aliases, low-energy/curved/stopping tracks; no silent extrapolation. True Heed alternative where valid. Electron/positron model separate.
+2. Hadron domain reconnaissance complete; native coverage and clean-domain calibration next; handle warnings, actual particle aliases, low-energy/curved/stopping tracks; no silent extrapolation. True Heed alternative where valid. Electron/positron model separate.
 3. Independent full-crossing avalanche validation (true primary starts, microscopic vs LUT2, same conditions); independent S0 direct ion transport vs K2A for same ions, per-strip Q100/Q500/centroid/lead/reservoir convergence; separate physical and algebraic error.
 4. Optimize source and LUT2 bottlenecks, not already fast K2A. Preserve numerical parity.
 5. Electronics VMM3a, physical channel overlap/multiplex, shaping/threshold/noise/deadtime, occupancy, SHR/DHR efficiency/resolution. No absolute efficiency/occupancy claims yet.
