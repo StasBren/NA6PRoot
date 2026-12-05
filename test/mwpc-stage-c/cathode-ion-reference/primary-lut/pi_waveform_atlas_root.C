@@ -25,6 +25,9 @@
 //   24     stand-in peak / ion charge vs Tp for the same populations as 21
 //   25     the "30-40%": the same integrals under five explicit definitions (numerator, denominator, planes)
 //   26     Geant4 Edep of the matched archived muons and, if given, the 2M-parent reference (equal channel weights)
+//   34     all long-tailed per-muon distributions of the chain divided by their own means (Edep if MATCH_DIR is given,
+//          Heed electrons, avalanche ions, induced U+V charge at 100 ns and 7 us, stand-in peak), with the per-muon
+//          spread of each later factor; also 11b/11c (log-time and log-log current) and 16b (charge vs log time)
 // Arithmetic mean and RMS (about the mean) only. The amplifier is a CR-RC^3 stand-in, not the VMM3a response.
 #include <TCanvas.h>
 #include <TColor.h>
@@ -860,6 +863,65 @@ void PlotEdep(const std::string& in, const std::string& match, const std::string
 }
 }  // namespace PIWaveRoot
 
+// 34 every long-tailed distribution of the chain on one scaled axis (x / mean), and why they share one shape
+void PlotLandauFamily(const std::string& in, const std::string& match, const std::string& dir, TFile& root) {
+  Csv ev(in + "/mip_events.csv");
+  std::vector<double> n, q, q100, q7, pk, rq, r100, rpk;
+  for (std::size_t r = 0; r < ev.N(); ++r) {
+    if (!True(ev.S(r, "k2a_usable"))) continue;
+    const double N = ev.D(r, "electrons"), Q = ev.D(r, "ion_charge_fC");
+    double a = 0., b = 0.;
+    for (const char* p : {"U", "V"}) {
+      a += ev.D(r, std::string(p) + "_ion_fC_t100") + ev.D(r, std::string(p) + "_electron_fC_t100");
+      b += ev.D(r, std::string(p) + "_ion_fC_t7000") + ev.D(r, std::string(p) + "_electron_fC_t7000");
+    }
+    const double P = ev.D(r, "U_tp100_sum_peak_fC") + ev.D(r, "V_tp100_sum_peak_fC");
+    n.push_back(N); q.push_back(Q); q100.push_back(a); q7.push_back(b); pk.push_back(P);
+    if (N > 0. && Q > 0.) { rq.push_back(Q / N); r100.push_back(a / Q); rpk.push_back(P / Q); }
+  }
+  if (n.empty() || rq.empty()) throw std::runtime_error("No accepted muons for figure 34");
+  std::vector<double> edep;
+  if (!match.empty()) { Csv m(match + "/matched_events.csv"); for (std::size_t r = 0; r < m.N(); ++r) edep.push_back(m.D(r, "edep_keV")); }
+  struct S { const std::vector<double>* x; const char* name; const char* unit; int color, style; };
+  std::vector<S> ser;
+  if (!edep.empty()) ser.push_back({&edep, "Geant4 E_{dep}", "keV", kGray + 1, 1});
+  ser.push_back({&n, "Heed primary electrons", "", kBlue + 1, 1});
+  ser.push_back({&q, "Avalanche ion charge", "fC", kBlack, 1});
+  ser.push_back({&q100, "Induced U+V charge, 100 ns", "fC", kGreen + 2, 2});
+  ser.push_back({&q7, "Induced U+V charge, 7 #mus", "fC", kOrange + 7, 7});
+  ser.push_back({&pk, "U+V CR-RC^{3} peak, T_{p} = 100 ns", "fC-eq.", kMagenta + 1, 9});
+  const double hi = 5.;
+  const int nb = 50;
+  std::vector<std::unique_ptr<TH1D>> h;
+  double ymax = 0.;
+  for (std::size_t i = 0; i < ser.size(); ++i) {
+    const double m = Mean(*ser[i].x);
+    std::vector<double> sc; for (double z : *ser[i].x) sc.push_back(z / m);
+    h.push_back(Hist(Form("h34_%zu", i), sc, 0., hi, nb, ser[i].color, ser[i].style, "Value / its mean",
+                     "Probability density"));
+    h.back()->Scale(1. / (sc.size() * h.back()->GetXaxis()->GetBinWidth(1)));
+    if (i == 0 && !edep.empty()) { h.back()->SetFillColor(kGray); h.back()->SetFillStyle(1001); h.back()->SetLineWidth(1); }
+    ymax = std::max(ymax, h.back()->GetMaximum());
+  }
+  TCanvas c("c34", "", 1000, 730); CanvasStyle(c);
+  h[0]->SetMaximum(ymax * 1.75); h[0]->SetMinimum(0.); h[0]->Draw("HIST");
+  for (std::size_t i = 1; i < h.size(); ++i) h[i]->Draw("HIST SAME");
+  auto* leg = Legend(.42, .47, .93, .77, .024);
+  root.cd();
+  for (std::size_t i = 0; i < ser.size(); ++i) {
+    const double m = Mean(*ser[i].x), r = Rms(*ser[i].x);
+    leg->AddEntry(h[i].get(), Form("%s: mean %.3g %s, RMS/mean %.2f", ser[i].name, m, ser[i].unit, r / m), "l");
+    h[i]->Write();
+  }
+  leg->Draw();
+  Note(.42, .42, Form("Per-muon factors after N, RMS/mean: Q/N %.2f, Q_{100 ns}/Q %.3f, peak/Q %.3f",
+                      Rms(rq) / Mean(rq), Rms(r100) / Mean(r100), Rms(rpk) / Mean(rpk)), .024);
+  Note(.42, .385, Form("Each later factor is much narrower than N (RMS/mean %.2f): the shape comes from the primary ionisation",
+                       Rms(n) / Mean(n)), .024);
+  Header(Form("Accepted muons N = %zu; each distribution divided by its own mean; display to 5 #times mean", n.size()));
+  Save(c, dir, "34_charge_chain_shapes_scaled");
+}
+
 void pi_waveform_atlas_root(const char* analysis_dir, const char* outdir, const char* match_dir = "",
                             const char* edep2m_dir = "") {
   using namespace PIWaveRoot;
@@ -897,6 +959,7 @@ void pi_waveform_atlas_root(const char* analysis_dir, const char* outdir, const 
   PlotDefinitions(in, out, *file);
   if (!match.empty()) PlotEdep(in, match, edep2m, out, *file);
   else std::cout << "No Geant4 match directory; figure 26 skipped\n";
+  PlotLandauFamily(in, match, out, *file);
   file->Write();
   file->Close();
   std::cout << "PASS NA60+ waveform figures: accepted muons " << acc.n << "; output " << out << "\n";
