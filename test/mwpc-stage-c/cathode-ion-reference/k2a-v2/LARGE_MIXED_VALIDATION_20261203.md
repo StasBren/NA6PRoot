@@ -457,3 +457,23 @@ $R/hadron_heed_calibration_v1: preparation completed 60400 jobs. Existing binary
 ### Exit127 cause identified — actual WSL 2026-12-05
 
 User inspected heed/heed.log: executable loader error "libTree.so: cannot open shared object file: No such file or directory". Failed heed directory contains only 204-byte heed.log, no primary/status/cluster data. This establishes ROOT runtime library lookup failure at launch, not Heed physics failure. Restore ROOT environment with source "$HOME/na6p/install/root/bin/thisroot.sh", retain GARFIELD_INSTALL/lib in LD_LIBRARY_PATH; verify root-config --version and ldd resolution of libTree/no missing libraries. Archive failed heed directory with unique timestamp, then rerun only run and compare on unchanged 60400-job plan. Recovery not yet executed; ldd grep in user output had no printed missing entries, which does not contradict the actual earlier loader error (current environment may differ). No recompilation/model changes.
+
+
+## Hadron high-statistics calibration — actual WSL COMPLETE, 2026-12-05
+
+ROOT loader issue resolved; previous failed log preserved by retry protocol. $R/hadron_heed_calibration_v1 completed 60400/60400 clean Heed tracks, zero warning jobs, 449.0115078850067s; all 328 species/cohort/momentum nodes clean, no incomplete training grids. 28000 normal training and 32400 independent tests (16800 inclined on-grid,15600 normal off-grid); comparison/summary.json produced. From user terminal table, node-weighted RMS across all 216 independent test nodes (14 inclined+13 offgrid per signed species), calculated from printed six-decimal group RMSs:
+
+| Rate | Marks | Rate RMS | Electron mean RMS | Electron variance RMS | Max absolute rate residual |
+|---|---|---:|---:|---:|---:|
+| scaled muon | muon | .01885556 | .08176462 | 1.03083951 | .061154 |
+| scaled muon | species | .01885556 | .09918659 | 1.20194595 | .061154 |
+| species | muon | .02151781 | .08095781 | 1.02655986 | .075735 |
+| species | species | .02151781 | .09968361 | 1.21383309 | .075735 |
+
+Common charge-scaled muon rate lower RMS than independent species rate in 13/16 species/cohort comparisons. Preferred common rate law provisionally, not a formal equivalence result. With common rate, muon marks lower electron-mean RMS in 12/16 groups; species marks improve alpha in both cohorts, also pbar offgrid and K- inclined. Variance residuals very large and noisy, relative to finite 150-track node variances (not 100% detector signal errors). No proof of universally identical mark PMFs. Preserve all raw Heed outputs and existing frozen models. Low-bg not calibrated.
+
+Next: hadron_pooled_mark_comparison.py commit176b17f. Read-only moment-level comparison of cluster-count-weighted training-only unit-charge pool (seven signed unit-charge hadron species plus muon), hadron-only pool, leave-one-species-out pool, muon original 17-node and reduced common 14-node grid, and species-specific marks. Alpha separate, compare own marks to muon. Fixed charge-scaled muon rate throughout. Use prior audit node counts, first/second moments and tail probabilities/electron fractions, exact convex empirical mixture moments in log(bg). Verify calibration hashes and replay prior scaled-muon comparison for both existing mark models (432 rows). No new physical simulation, sampler or test fitting. Previously inspected test sets used for candidate selection, not fresh independent confirmation of selected architecture. Output $R/hadron_heed_calibration_v1/pooled_mark_comparison/{summary.json,per_node.csv,scores.csv,by_species.csv}. Then select provisional mark pool, implement separate candidate, fresh native holdout and common LUT2/K2A signal evaluation. Code committed but not executed in WSL. Commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/hadron_pooled_mark_comparison.py"
+```
