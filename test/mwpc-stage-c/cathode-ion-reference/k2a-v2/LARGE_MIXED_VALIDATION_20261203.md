@@ -449,3 +449,7 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 && "$V" "$P/hadron_heed_calibration.py" compare --tag v1
 ```
 Outputs plan/jobs/index, heed/{primaries,status,clusters,log,run.json}, audit/{summary.json,momentum_scan.csv,job_quality.csv,diagnostics.csv}, comparison/{summary.json,per_node.csv,scores.csv}. Code committed/source-reviewed, not WSL executed. If report fails preserve raw output; report mode can re-audit only if audit dir absent. Compare mode separate. Large raw tables retained for later multiplicity/spatial audit. Claude continues independent PI work.
+
+### Hadron calibration launch blocked — actual WSL 2026-12-05
+
+$R/hadron_heed_calibration_v1: preparation completed 60400 jobs. Existing binary SHA gate passed (run reached subprocess invocation). Trace executable returned exit127, no successful run/audit/compare confirmed. Actual diagnostic redirected to heed/heed.log, not yet supplied; missing runtime library plausible, not established. Inspect tail -n 30 "$R/hadron_heed_calibration_v1/heed/heed.log", ldd "$MB/mwpc_heed_native_reference_trace_v1" | grep "not found", and ls -lh of heed dir. Preserve prepared jobs/index/plan and failed output; do not reprepare or overwrite. Once actual loader issue resolved, archive failed heed directory to a unique sibling path before retrying run then compare on original prepared jobs. No new physics results or frozen model changes.
