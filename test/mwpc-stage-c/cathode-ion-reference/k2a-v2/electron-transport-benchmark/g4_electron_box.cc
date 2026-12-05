@@ -10,6 +10,9 @@
 #include "G4NistManager.hh"
 #include "G4Material.hh"
 #include "G4MaterialCutsCouple.hh"
+#include "G4ProductionCuts.hh"
+#include "G4UserRunAction.hh"
+#include "G4Run.hh"
 #include "G4Box.hh"
 #include "G4LogicalVolume.hh"
 #include "G4PVPlacement.hh"
@@ -53,6 +56,28 @@ struct Detector: G4VUserDetectorConstruction {
 struct Physics: G4VModularPhysicsList{
   explicit Physics(double cut){defaultCutValue=cut*mm;RegisterPhysics(new G4EmStandardPhysics());RegisterPhysics(new G4StepLimiterPhysics());}
   void SetCuts() override {SetCutsWithDefault();}
+};
+// Run initialization updates material-cuts couples and builds the tables
+// before BeginOfRunAction. Inspect the actual configured gas thresholds here.
+struct CutsReport: G4UserRunAction {
+  const Detector& det;
+  explicit CutsReport(const Detector& d):det(d){}
+  void BeginOfRunAction(const G4Run*) override {
+    auto* em=G4EmParameters::Instance();
+    auto* pct=G4ProductionCutsTable::GetProductionCutsTable();
+    std::cout<<std::setprecision(17)<<"BOX_VERSION "<<G4Version<<" LOWEST_ELECTRON_EV "<<em->LowestElectronEnergy()/eV<<std::endl;
+    std::size_t found=0;
+    for(size_t k=0;k<pct->GetTableSize();++k) {
+      const auto* couple=pct->GetMaterialCutsCouple(k);
+      if(couple->GetMaterial()!=det.gas)continue;
+      const auto* cuts=couple->GetProductionCuts();
+      if(!cuts)throw std::runtime_error("gas production cuts missing");
+      std::cout<<"BOX_CUTS_EV gamma="<<pct->GetEnergyCutsVector(0)->at(k)/eV<<" electron="<<pct->GetEnergyCutsVector(1)->at(k)/eV<<" positron="<<pct->GetEnergyCutsVector(2)->at(k)/eV<<std::endl;
+      std::cout<<"BOX_RANGE_CUTS_MM gamma="<<cuts->GetProductionCut(0)/mm<<" electron="<<cuts->GetProductionCut(1)/mm<<" positron="<<cuts->GetProductionCut(2)/mm<<std::endl;
+      ++found;
+    }
+    if(found!=1)throw std::runtime_error("expected one initialized gas material-cuts couple");
+  }
 };
 struct Gun: G4VUserPrimaryGeneratorAction {
   const std::vector<Job>& jobs;G4ParticleGun gun{1};
@@ -107,13 +132,8 @@ int main(int argc,char** argv){
     rm->SetUserInitialization(new Physics(cut));
     auto* em=G4EmParameters::Instance();em->SetLowestElectronEnergy(lowest*eV);
     G4ProductionCutsTable::GetProductionCutsTable()->SetEnergyRange(mincut*eV,10*GeV);
-    rm->SetUserAction(new Gun(jobs));rm->SetUserAction(new Stepper(st,sec,jobs));
+    rm->SetUserAction(new Gun(jobs));rm->SetUserAction(new Stepper(st,sec,jobs));rm->SetUserAction(new CutsReport(*det));
     rm->Initialize();
-    std::cout<<"BOX_VERSION "<<G4Version<<" LOWEST_ELECTRON_EV "<<em->LowestElectronEnergy()/eV<<std::endl;
-    auto* pct=G4ProductionCutsTable::GetProductionCutsTable();
-    for(size_t k=0;k<pct->GetTableSize();++k)
-      if(pct->GetMaterialCutsCouple(k)->GetMaterial()==det->gas)
-        std::cout<<"BOX_CUTS_EV gamma="<<pct->GetEnergyCutsVector(0)->at(k)/eV<<" electron="<<pct->GetEnergyCutsVector(1)->at(k)/eV<<" positron="<<pct->GetEnergyCutsVector(2)->at(k)/eV<<std::endl;
     rm->BeamOn(jobs.size());delete rm;
     st.flush();sec.flush();if(!st||!sec)throw std::runtime_error("output failure");
     std::cout<<"G4_BOX_COMPLETE "<<jobs.size()<<std::endl;return 0;
