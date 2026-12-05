@@ -410,3 +410,7 @@ grep -n -A 65 'TrackHeed::SetParticle' "$HOME/na6p/src/garfieldpp/Source/TrackHe
 ldd "$MB/mwpc_heed_native_reference_trace_v1" | grep -i garfield
 "$V" "$P/hadron_native_coverage.py" --tag v1
 ```
+
+### Local Garfield particle-source inspection and shell recovery — 2026-12-05
+
+User supplied local Source/Track.cc: case-insensitive pi±, K±, p, pbar, d, alpha aliases all present; charges ±1 except alpha +2; m_mass pion139.57018e6, kaon493.677e6, p/pbar ProtonMass, d1875.612793e6, alpha3.727379240e9 (eV units). SetMomentum sets beta via p/m_mass. Local TrackHeed.cc Initialise constructs EnTransfCS(1.e-6*m_mass, GetGamma()-1., m_isElectron, m_matter.get(), m_q), prints warning if !m_ok. Source-level alias check supported; actual executable/library linkage and internal Heed implementation still not independently verified. ldd failed on /mwpc_heed_native_reference_trace_v1, Python shell command expanded to empty: shell variables MB and V unset. Native census did not execute. Restore environment from CURRENT_HANDOVER.md (also set GARFIELD_INSTALL, HEED_DATABASE, LD_LIBRARY_PATH), rerun ldd and hadron_native_coverage.py --tag v1. No packages needed, no data/model changes.
