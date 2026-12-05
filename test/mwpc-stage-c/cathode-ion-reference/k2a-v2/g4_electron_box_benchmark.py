@@ -52,13 +52,17 @@ def main():
     PL.jwrite(out/"plan.json",dict(status="DIAGNOSTIC_PLAN",configs=CONFIGS,energies_eV=ENERGIES,geometries=GEOMS,N=N,
         proxy_W_eV=W,reference=refs,source_sha256={str(f):sha(f) for f in (binary,h/"summary.json",spatial,out/"jobs.txt",Path(__file__).resolve())},
         gates="All events, every track consecutive steps, complete secondary census, finite/nonnegative quantities, initial state agreement; electron/gamma energy balance abs residual <=max(.1eV,1e-6 E) on every event reported. No physical equivalence gate. Same seed list across settings for sensitivity, not matched microscopic trajectories. Electron-only gas-world box, no E/B, no physical walls, no PAI or VMC special cuts. Compare total gas Edep/28.4 eV (diagnostic proxy, not ion count) vs existing Heed reported ion mean; pooled Edep-weighted midpoint/endpoint/straight-segment moments vs Heed ion positions. Independently sampled reference; 32 Heed draws per node."))
-    rows=[];raw={};t0=time.perf_counter()
+    rows=[];raw={};effective_settings={};t0=time.perf_counter()
     for name,cfg in CONFIGS.items():
         d=out/name;d.mkdir();prefix=d/"g4"
         with (d/"run.log").open("w") as log:
             rc=subprocess.run([str(binary),str(out/"jobs.txt"),*map(str,cfg),str(prefix)],stdout=log,stderr=subprocess.STDOUT,timeout=1800).returncode
         trace=(d/"run.log").read_text(errors="replace")
         need(rc==0 and f"G4_BOX_COMPLETE {len(js)}" in trace,"transport failed: "+str(d/"run.log"))
+        setting=re.findall(r"^BOX_VERSION (.*?) LOWEST_ELECTRON_EV ([0-9.eE+-]+)$",trace,re.M)
+        cuts=re.findall(r"^BOX_CUTS_EV gamma=([0-9.eE+-]+) electron=([0-9.eE+-]+) positron=([0-9.eE+-]+)$",trace,re.M)
+        need(len(setting)==1 and cuts and np.isclose(float(setting[0][1]),cfg[3],rtol=1e-6),"actual EM settings not confirmed")
+        effective_settings[name]=dict(version=setting[0][0],lowest_electron_eV=float(setting[0][1]),gas_cut_energies_eV=[list(map(float,x)) for x in cuts])
         p=d/"g4_steps.csv";q=d/"g4_secondaries.csv"
         st=pd.read_csv(p,float_precision="round_trip");sec=pd.read_csv(q,float_precision="round_trip")
         need(set(st.event)==set(js.event) and not st.duplicated(["event","track","step"]).any(),"event/step census")
@@ -75,7 +79,7 @@ def main():
         ss=sec.groupby(["event","parent_track","parent_step"]).agg(n=("ordinal","size"),E=("kinetic_eV","sum"))
         ix=st.set_index(["event","track","step"])
         need(ss.index.isin(ix.index).all(),"orphan secondary births")
-        need(np.array_equal(ss.n.reindex(ix.index,fill_value=0),ix.n_secondary) and np.allclose(ss.E.reindex(ix.index,fill_value=0),ix.secondary_KE_eV,rtol=1e-12,atol=1e-8),"secondary census")
+        need(np.array_equal(ss.n.reindex(ix.index,fill_value=0),ix.n_secondary) and np.allclose(ss.E.reindex(ix.index,fill_value=0).to_numpy(float),ix.secondary_KE_eV,rtol=1e-12,atol=1e-8),"secondary census")
         st["escape_eV"]=st.T1_eV.where(st.world_exit==1,0.)
         st["primary_length_mm"]=st.length_mm.where(st.track==1,0.)
         st["non_e_gamma"]=~st.pdg.isin([11,22])
@@ -113,7 +117,7 @@ def main():
         pd.DataFrame(rows).to_csv(out/"nodes_progress.csv",index=False)
     tab=pd.DataFrame(rows);tab.to_csv(out/"nodes.csv",index=False)
     PL.jwrite(out/"summary.json",dict(status="G4_HEED_BOX_TRANSPORT_DIAGNOSTIC_NOT_SOURCE_VALIDATION",configs=CONFIGS,
-        events=len(js)*len(CONFIGS),nodes=len(rows),seconds=time.perf_counter()-t0,energy_balance_failed=int(tab.energy_balance_failed.sum()),
+        effective_settings=effective_settings,events=len(js)*len(CONFIGS),nodes=len(rows),seconds=time.perf_counter()-t0,energy_balance_failed=int(tab.energy_balance_failed.sum()),
         step_limit_exceeded=int(tab.step_limit_exceeded.sum()),plan_sha256=sha(out/"plan.json"),raw_sha256=raw,nodes_data=rows))
     print(tab[["config","E_eV","geometry","edep_mean_eV","escape_mean_eV","proxy_mean","heed_ions_mean","proxy_over_heed_ion_mean","energy_balance_failed"]].to_string(index=False))
     print("REPORT",out/"summary.json")
