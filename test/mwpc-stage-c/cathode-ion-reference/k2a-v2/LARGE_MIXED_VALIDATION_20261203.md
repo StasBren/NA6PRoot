@@ -777,3 +777,23 @@ cmake -S "$P/electron-transport-benchmark" -B "$GB" -DCMAKE_BUILD_TYPE=Release -
 && "$V" "$P/g4_electron_box_benchmark.py" --bin "$GB/mwpc_g4_electron_box_v1"
 ```
 Outputs $R/g4_electron_box_v2 incl baseline_replay.json; v1 untouched. No frozen/production changes.
+
+
+## Standalone Geant4 electron gas-box v2 COMPLETE — actual WSL 2026-12-05
+
+All 4 configurations x2304 events =9216; 72 nodes, zero energy-balance failures and zero step-limit violations. Geant4 11.4.2, gas density .00171133 g/cm3. v1/v2 BASELINE step CSV byte-identical SHA2d140d03bf0c171c8541484a961e83c9fe47aaf53099ebc2cb7e7c913816221d and secondary CSV SHA331d61a64be6703e548f694c612e7f8e94c3b1b6c4746b0df2356cac9386eafe. Actual gas converted gamma/e-/e+ thresholds all 1000eV in BASELINE/STEP_005/LOWEST_100, all100eV CUT_REFINED; actual range cuts .7/.7/.7/.01mm, lowest electron KE1000/1000/100/100eV. Provenance instrumentation correction did not change baseline transport.
+Mean G4 Edep/28.4eV divided by Heed mean reported ions, ordered parallel/normal/near-exit per energy:
+| KE keV | BASELINE | STEP_005 | LOWEST_100 | CUT_REFINED |
+|---:|---|---|---|---|
+|1|1.048149/1.030888/1.007836|same|same|same|
+|3|1.004840/.992741/1.444354|1.004840/.992741/1.429944|1.004840/.992741/1.426997|1.004840/.992741/1.424828|
+|10|1.007025/.999521/1.016259|1.007025/.999521/1.833214|1.007025/.999521/1.818473|1.007025/.999521/.954620|
+|30|1.114787/1.361643/1.117889|1.025388/1.638809/1.135446|1.025388/1.638809/1.135446|1.090102/1.568712/1.092368|
+|60|1.244355/.919420/1.019280|1.006811/1.038705/1.339826|1.006811/1.038705/1.339826|1.013319/.997224/1.346817|
+|100|1.112906/.888648/.926490|1.048727/.980257/1.121128|1.048727/.976129/1.121128|.972444/.976700/.906358|
+Refined 15/18 point ratios within10%, exceptions 3keV near exit+42.48%,30keV normal+56.87%,60keV near exit+34.68%. 10keV near-exit G4 mean Edep358.967947→647.536963→642.329987→337.195689eV; 30keV normal7975.826329→9599.323112→9599.323112→9188.728754eV. Lowering lowest e KE alone has little effect on mean Edep in this panel; transport step/secondary-cut changes can affect escape, but need statistical uncertainty before physical attribution. Contained 1/3/10keV nodes Edep fixed at E_in by accounting, agreement of mean proxy not independent W or spatial validation. Heed sample32 vs G4 128 per node; no uncertainty/shape comparisons yet. Do not choose settings by agreement with the same small reference sample.
+Next read-only g4_electron_box_statistics.py bf1a8eb/a6e0382: verify archived raw SHA, plan/census/baseline parity, event-level independent G4/Heed bootstrap4000 draws, same-seed paired contrasts between successive G4 settings (not physical matched trajectories), pointwise 95% intervals no multiplicity correction, Edep proxy yield/variance/quantiles/zero/full-deposit and upper-tail share, pooled endpoint/midpoint/segment spatial centroid/RMS vs Heed ions and retained electrons with event-level intervals, near/outside cathode position indicator. Segment boundary fractions omitted (not exact segment integral). Continuous Edep/W variance not Fano/multiplicity variance; spatial observable differences not directly identical physical quantities. Output $R/g4_electron_box_statistics_v1/{summary.json,yield.csv,spatial.csv,settings_sensitivity.csv,g4_proxy_events.csv}. Committed not WSL executed. No new transport needed. After stats select independent high-statistics holdout / alternative EM physics tests if warranted; no production calibration yet.
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/g4_electron_box_statistics.py"
+```
