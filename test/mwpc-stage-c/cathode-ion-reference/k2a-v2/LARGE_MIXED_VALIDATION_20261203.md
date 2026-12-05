@@ -580,3 +580,29 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/native_response_coverage.py" --tag v1
 ```
 Parallel proposed Claude task: prepare/run prior pilot seed/dispersion audit, then independent full-crossing microscopic vs LUT2 (120 fresh native crossings ~7000 starts; review section4; predeclare design/gates, randomized discrete PIT, check actual historical gas table, reservoir format and compute). Do not claim commissioned or executed until user forwards request/results. Later direct S0 central33 regression (24 crossings, identical reservoir ions; feasibility and available archives verify), gain/mobility anchoring, electronics. Review gates are proposed, not achieved. 
+
+
+## Native coverage and deposited-energy census — actual WSL COMPLETE, 2026-12-05
+
+$R/native_response_coverage_v1/summary.json and tables completed. 93158 crossings,35737 tracks;75975 computed,49 model-zero,17134 unknown (17183 noncomputed). Total Geant4 gas Edep184771616.06112164eV; unknown60598988.44415766eV (32.79670%), genuine model-zero2840.699828eV. Historical response ledger not new candidate. 
+| Population | crossings | computed | model zero | unknown | Edep fraction all | unknown Edep fraction group |
+|---|---:|---:|---:|---:|---:|---:|
+|e±|46174|29031|33|17110|.602701|.530911|
+|muons|35828|35810|11|7|.231008|.001552|
+|hadron bg .5–250|10145|10137|4|4|.085460|.003184|
+|hadron bg <.5|1004|997|1|6|.077360|.050217|
+|other|7|0|0|7|.003471|1|
+e± Edep111362040.75747629eV, unknown59123278.105247475eV, 11997 zero exit momentum,12979 kinetic loss>10%,11618 turn>5deg (11997 turns unknown). 9234 outside Heed domain (e-9050/e+184), Edep44.157MeV;7438 geometry blocked (7411/27),11.115MeV;438 K2A blocked (330/108),3.851MeV. Distinguish zero exit momentum from proven stop process; endpoint turn not internal trajectory. Slow hadron Edep14293904.246692592eV,47.51248% of hadron Edep; slow proton 59.28279% of proton Edep. 997/1004 slow hadrons numerically computed historically, no clean-domain physical calibration. Edep not charge or occupancy; no calibration inferred by dividing by W. 
+Actual trace/mixed v2 source inspected: species-specific e-/e+ alias, entrance momentum guard1MeV/c, chord .005–10cm, finite box, straight chord, margin and cluster projection filtering, delta transport, counts/coordinates. Need actual low-energy electron transport/secondary ownership, not merely guard removal. Reference: Geant4/Garfield++ interface documentation https://geant4garfielddegradinterface.readthedocs.io/en/latest/code.html and published interface paper https://arxiv.org/abs/1806.05880 (external method context, not a validation of installed version). In particular investigate Geant4 PAI plus Heed TransportDeltaElectron for low-energy e-; do not apply electron transport indiscriminately to e+ or regenerate daughters already tracked by G4. TrackHeed NewTrack on fixed chords cannot establish stopping/scattering validity. 
+Next exploratory isolated electron guard probe: electron-domain-probe/heed_electron_guard_probe.cc (42e75b6), standalone CMakeLists (4cf45ef), electron_heed_domain_scan.py (55484f7). Copied traced reference, only momentum guard physics change from1 to .05MeV/c for e±; all other cuts unchanged. 12 momentum nodes .05,.1,.2,.3,.5,.75,1,2,5,10,30,100 MeV/c (not kinetic energy), normal6mm/inclined sqrt108mm/short .1mm,12 independent draws per node per sign/geometry,864 jobs. Job-attributed diagnostics and complete-node quarantine, cluster and primary count gates, raw output hashes, sum of reported cluster energy transfers/entrance KE diagnostic (not Edep or full energy balance); no fit, no validated threshold. Timeout600s, preserve partial outputs. Build isolated, no production changes. Commands:
+```bash
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/root/bin/thisroot.sh"
+export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
+EB="$R/electron_domain_probe_build_v1"
+cmake -S "$P/electron-domain-probe" -B "$EB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$GARFIELD_INSTALL;$ROOTSYS" \
+&& cmake --build "$EB" -j 2 \
+&& "$V" "$P/electron_heed_domain_scan.py" prepare --tag v1 \
+&& "$V" "$P/electron_heed_domain_scan.py" run --tag v1 --heed-bin "$EB/mwpc_heed_electron_guard_probe_v1"
+```
+Inspect actual installed TrackHeed/Track particle aliases and TransportDeltaElectron declarations/definitions, inventory retained native gas step/reference-plane files under $R/mixed_crossings_100000_v1/transport (native_bank.txt points to matched bank). Raw worker IDs require explicit mapping, never directly join merged track IDs. No new Geant4 run yet. Probe code committed, not built/run in WSL; inspect results before designing transport-consistent source.
