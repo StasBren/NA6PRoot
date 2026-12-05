@@ -2,7 +2,7 @@
 """Verify saved original-stack IDs and associate positive-deposit groups
 with retained truth; no geometric matching, no inferred identities.
 """
-import argparse,json,subprocess
+import argparse,json,os,re,subprocess
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -10,7 +10,10 @@ from electron_heed_domain_scan import PL,need,sha
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root",type=Path,default=Path.home()/"na6p/primary_lut_2100_runs")
-    a=ap.parse_args();R=a.root.resolve();out=R/"electron_gas_step_identity_v1"
+    ap.add_argument("--tag",default="v2")
+    a=ap.parse_args();R=a.root.resolve()
+    need(re.fullmatch(r"v[0-9]+",a.tag) is not None,"invalid tag")
+    out=R/("electron_gas_step_identity_"+a.tag)
     need(not out.exists(),"refusing overwrite")
     bank=R/"mixed_crossings_100000_v1";audit=R/"electron_gas_step_audit_v1"
     report=json.loads((audit/"summary.json").read_text())
@@ -18,11 +21,19 @@ def main():
     need(report["positive_step_rows"]==114945 and report["raw_track_chamber_groups"]==84922 and report["groups_within_rounding"]==21139,"archive audit census")
     root=Path((bank/"native_bank.txt").read_text().strip())/"MCKine.root"
     need(root.is_file(),"missing matched MCKine")
+    prefix=os.environ.get("NA6P_STAGEC_INSTALL_PREFIX")
+    need(bool(prefix),"source activate_pi_stagec_env.sh first")
+    simlib=Path(prefix).resolve()/"lib/libsimLib.so"
+    need(simlib.is_file(),"missing selected simLib")
+    ldd=subprocess.run(["ldd",str(simlib)],capture_output=True,text=True,check=True)
+    need("not found" not in ldd.stdout+ldd.stderr,"unresolved simLib dependencies")
     macro=Path(__file__).resolve().with_name("electron_raw_track_map.C")
     out.mkdir();p=out/"track_map.csv"
+    (out/"ldd.txt").write_text(ldd.stdout+ldd.stderr)
     with (out/"export.log").open("w") as l:
-        subprocess.run(["root","-l","-b","-q",f'{macro}("{root}","{p}")'],stdout=l,stderr=subprocess.STDOUT,check=True)
-    need("RAW_TRACK_MAP_COMPLETE" in (out/"export.log").read_text(),"map export incomplete")
+        subprocess.run(["root","-l","-b","-q",f'{macro}("{root}","{p}","{simlib}")'],stdout=l,stderr=subprocess.STDOUT,check=True)
+    trace=(out/"export.log").read_text()
+    need("RAW_TRACK_DICTIONARY_READY" in trace and "RAW_TRACK_MAP_COMPLETE" in trace,"map export incomplete")
     m=pd.read_csv(p);n=pd.read_csv(bank/"crossings.csv",float_precision="round_trip");s=pd.read_csv(audit/"raw_track_groups.csv",float_precision="round_trip")
     need(len(n)==93158 and len(s)==84922 and m.event.nunique()==147,"input census")
     need(not m.duplicated(["event","track_id"]).any() and not m.duplicated(["event","raw_track_id"]).any(),"mapping bijection")
@@ -54,7 +65,7 @@ def main():
         truth_match_counts=t.truth_match.value_counts().to_dict(),match_counts=t.match.value_counts().to_dict(),
         electron_positron=stats(e),electron_positron_matched=stats(ee),by_pdg=by,
         scope="Original raw ID from GetSecondMother, explicitly verified unique and joined against exported native PDG and first mother. Aggregated by event/chamber/track, not individual repeated crossings. Positive-deposit step endpoints only, no true step length/time, no full secondary ownership. No source sampling or detector response. Unknown groups preserved.",
-        sha256={str(f):sha(f) for f in (root,p,bank/"crossings.csv",audit/"raw_track_groups.csv",audit/"summary.json",macro,Path(__file__).resolve(),out/"groups.csv")})
+        sha256={str(f):sha(f) for f in (root,p,simlib,bank/"crossings.csv",audit/"raw_track_groups.csv",audit/"summary.json",macro,Path(__file__).resolve(),out/"groups.csv")})
     PL.jwrite(out/"summary.json",result)
     print(pd.DataFrame.from_dict(by,orient="index").to_string());print(json.dumps(PL.jsafe({k:v for k,v in result.items() if k not in ("by_pdg","sha256")}),indent=2))
     print("REPORT",out/"summary.json")
