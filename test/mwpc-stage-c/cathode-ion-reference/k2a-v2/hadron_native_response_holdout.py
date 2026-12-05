@@ -55,6 +55,7 @@ def main():
     need(not panel.duplicated(["event","track_id"]).any() and panel.event.nunique()==94,"distinct track/event census")
     need(panel.pdg.value_counts().to_dict()=={2212:64,211:32,-211:32,321:24,-321:7,1000010020:4},"species census")
     need(set(q.pdg)==set(panel.pdg),"reference species census")
+    need(not q.duplicated(["cohort","replicate"]).any() and all(set(g.replicate)==set(range(30)) for _,g in q.groupby("cohort")),"reference replicate identities")
     q=q.rename(columns={"cohort":"panel_id"})
     analytic=[]
     mu_m1=np.array([p.mean() for p in mu.pools]);mu_m2=np.array([np.mean(p.astype(float)**2) for p in mu.pools])
@@ -180,7 +181,10 @@ def main():
             muon_expected_electron_delta=float(aa.muon_expected_electrons.sum()/he-1) if he>0 else None,
             joint_expected_electron_delta=float(aa.joint_expected_electrons.sum()/he-1) if he>0 else None)
         return res
-    analytic.to_csv(out/"analytic_per_crossing.csv")
+    # Record measured source means beside exact pre-retention expectations.
+    srcmeans=d[d.aval_rep==0].groupby(["panel_id","model"])[["clusters","reported_electrons","n_primaries"]].mean().unstack("model")
+    srcmeans.columns=["sample_"+k+"_"+name.lower() for k,name in srcmeans.columns]
+    analytic.join(srcmeans,validate="one_to_one").to_csv(out/"analytic_per_crossing.csv")
     d[d.status.isin(["LUT_FAILED","K2A_BLOCKED_DOMAIN"])].to_csv(out/"blocked_rows.csv",index=False)
     report=dict(status="HADRON_NATIVE_RESPONSE_DIAGNOSTIC_NOT_FROZEN",crossings=len(panel),
         source_realizations_per_crossing=plan["repeats"],avalanche_repeats=a.avalanche_repeats,rows=len(d),
