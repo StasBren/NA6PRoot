@@ -58,6 +58,9 @@ Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon m
 
 ## Immediate next commands — hadron calibration (committed, not WSL executed)
 
+
+WSL preparation succeeded: 60400 jobs at $R/hadron_heed_calibration_v1. Launch returned exit127; actual heed/heed.log not yet inspected. Do not re-run prepare. Diagnose with tail -n 30 "$R/hadron_heed_calibration_v1/heed/heed.log", ldd "$MB/mwpc_heed_native_reference_trace_v1" | grep "not found", ls -lh "$R/hadron_heed_calibration_v1/heed/". Runtime loader issue suspected, not established. After diagnosis and repair, preserve failed heed directory under unique name before retrying only run/compare. Commands below are original protocol for reference, not a fresh prepare instruction. No measured calibration result yet.
+
 ```bash
 git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/hadron_heed_calibration.py" prepare --tag v1 \
