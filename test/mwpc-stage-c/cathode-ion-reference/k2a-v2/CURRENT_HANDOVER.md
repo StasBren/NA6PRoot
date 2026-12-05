@@ -1,6 +1,6 @@
 # Current project handover — 2026-12-05
 
-Start here in a new chat. This is a navigation/status document, not a substitute for the detailed logs and actual source. Update after each completed experiment: distinguish committed, compiled, executed, numerical pass, and physical validation. Do not assume local runs from commits. User runs commands in WSL. Preserve all frozen models and existing runs; use fresh tags, hash manifests, no silent overwrites. Repo StasBren/NA6PRoot branch dev/primary-lut-2100v-20261129.
+New chat: first read [PROJECT_MANIFEST.md](PROJECT_MANIFEST.md), then this file. Copyable starter: [NEW_CHAT_PROMPT.md](NEW_CHAT_PROMPT.md). This is a navigation/status document, not a substitute for the detailed logs and actual source. Update after each completed experiment: distinguish committed, compiled, executed, numerical pass, and physical validation. Do not assume local runs from commits. User runs commands in WSL. Preserve all frozen models and existing runs; use fresh tags, hash manifests, no silent overwrites. Repo StasBren/NA6PRoot branch dev/primary-lut-2100v-20261129.
 
 ## Local environment
 
@@ -18,6 +18,7 @@ M="$REF/matched_start_v1"
 S="$M/survival_audit_v1"
 export GARFIELD_INSTALL="$HOME/na6p/install/garfieldpp"
 export HEED_DATABASE="$GARFIELD_INSTALL/share/Heed/database"
+source "$HOME/na6p/install/root/bin/thisroot.sh"
 export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
 cd "$REPO"
 ```
@@ -61,28 +62,26 @@ Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon m
 - Latest actual WSL: pooled mark comparison completed. Unit pooled marks aggregate electron bias +1.0977/+1.0398% inclined/offgrid, e RMS7.2846/8.4837% vs muon8.2011/8.7870% and species10.4345/10.4962%; variance RMS104.7077/93.7429%, not uniformly improved. Leave-species-out similar. Alpha own e RMS4.1161/4.9395% vs muon5.5078/5.5349%, variance mixed. Provisional common z² rate + pooled unit charge and separate alpha marks. No final freeze. 
 - User requested geometry-change reuse policy. **GEOMETRY_CHANGE_REVALIDATION_20261205.md** (be73f7b): dependency graph, change/reuse/revalidate matrix, migration workflow, fingerprint requirements. Rigid station move unchanged local geometry/gas/E/B can reuse local models; new native transport/coverage/mapping and detector metrics. Same total gas volume not sufficient for finite-volume Heed mark transfer if gap/shape changes. Existing hashes not complete automatic invalidation; future manifest requirement. Do not rebuild unaffected tables or reinterpret old native hits.
 
-## Immediate next commands — heavy source and native holdout (committed, not WSL executed)
+- Latest actual WSL: HADRON_JOINT_V1 built, manifest SHA f37e0e7254552be042209c798a10cbd445aba7b75586ffbeb13c4584a983bed0, marks SHA7f3e92757ef349bf2046ac6b637822653fd881a2dfb01fd29368629e3d798114, unit pool789972 clusters/alpha350635. Selected synthetic analytic replay and smoke gates passed. Native holdout $R/muon_ionization_calibration_hadron_native_v1:163 unused distinct tracks from94 events, p64/pi±32 each/K+24/K-7/d4, no pbar/alpha,80 ordinary/51 short/32 long. 9825 eligible, rejection prior tracks348/outside rate976;4890/4890 Heed jobs clean,0 warnings,30.53989s. Panel SHA70683d6db6daa99020894ce99d332b0969bf67c71dfe754d907762291317fdb6. Candidate primary and signal comparison NOT executed. Legacy runner frozen_lambda columns irrelevant for hadron candidate. Details chronological doc. No frozen model changes.
 
-```bash
-git pull --ff-only origin dev/primary-lut-2100v-20261129
-"$V" "$P/hadron_joint_source.py" \
-&& "$V" "$P/hadron_native_holdout.py" \
-&& "$V" "$P/muon_ionization_calibration_scan.py" run \
-  --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag hadron_native_v1
-```
-Commits004b153/76f14f3. Separate HADRON_JOINT_V1, fixed z² muon rate, pooled unit marks + alpha own marks, historical offsets/gas/wire cuts/t0=0 (hadron spatial transfer not validated). Replays216 selected synthetic predictions, smoke geometry/refusal and manifest with reference geometry; no changes to muon or frozen models. Native panel caps p64/pi±32/K+24/K-16/d12/pbar12/alpha12, one crossing per unused track, 30 reps, independent seeds; rare/absent species underfill. $R/muon_ionization_calibration_hadron_native_v1 intentional legacy runner path, raw Heed and quality only; irrelevant historical muon frozen-rate column ignore. Inspect clean counts and then dedicated primary/signal comparison. No new Geant4 or microscopic avalanches. Root environment must be sourced; preserve partial failures; no overwrite.
+## Immediate next task — native hadron primary and signal validation (not yet implemented)
+
+Do not rerun completed hadron candidate build/prepare/Heed. Use existing `$R/hadron_joint_source_v1` and `$R/muon_ionization_calibration_hadron_native_v1` (plan/panel/jobs/index, heed raw tables and audit). Read hadron_joint_source.py, hadron_native_holdout.py, muon_joint_response_holdout.py, load_scan and actual schemas. Design comparison of direct Heed, HADRON_JOINT_V1 and fixed charge-scaled muon mark baseline (same rate, historical spatial placement and wire/gas cuts), using frozen LUT2 and central33 endpoint, fresh deterministic RNG. Compare analytic/sample generated counts, retained counts, birth and U/V/UV ion Q100, per-species/bg/length, complete-index means/uncertainty, variance/quantiles as warranted; no fit to holdout, no claim of independent microscopic avalanche/K2A accuracy. No new simulation of native transport/Heed needed; response calculation next. No next execution command until dedicated script is written and committed. Keep low-bg, e±, microscopic validation separate.
+
+## New-chat continuity
+Use [PROJECT_MANIFEST.md](PROJECT_MANIFEST.md) as stable root and [NEW_CHAT_PROMPT.md](NEW_CHAT_PROMPT.md) to start continuation chats. Mandatory reading includes latest handover, chronological validation, geometry contract, thesis methods and independent review; topic-specific files and local data map in manifest. Update handover and chronology after measured steps, manifest when relevant file/artifact families or branch change. Current files over stale chat memory.
 
 ## Parallel PI task and remaining priorities
 
 2026-12-05 Claude: independent review `INDEPENDENT_REVIEW_20261205.md` (pilot 51/192 vs continuation 91/576 differ at p≈1e-3 with the same generator — unexplained, zero-cost seed/dispersion audit proposed; combined 4% tail not confirmatory; joint holdout under-powered for ±5%; Ar+ mobility and absolute gain are the dominant PI caveats; no new simulation required before the PI talk). PI chain extended (figures 21–26: common vs expanded population, K2A-independent selection census, five explicit fraction definitions, Geant4 Edep with optional read-only 2M reference `run_mip_chain_c33.sh edep2m`). 977 replay later run on WSL: 977/977 STRICT, zero omission, central33 = frozen K2A within 3e-5 on the 929, recovered 48 are high-charge (737 vs 282 fC); results in ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md; PI deck updated.
 
-Claude/Codex prepared 977 archived nonsealed microscopic muon full-waveform analysis (code present in branch; run result not yet supplied in this chat). Read ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md. Bypasses empirical source and LUT2; 7us/10ns, same archived births, explicit prompt approximation, provisional amplifier not calibrated VMM. Do not duplicate Claude work; share new findings if material. K2A textbook PDF and LaTeX in prior chat artifacts; no claim stored on GitHub.
+Claude/Codex's 977 archived nonsealed microscopic muon full-waveform analysis is reported executed in the current PI document, as summarized above. Read ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md. Bypasses empirical source and LUT2; 7us/10ns, same archived births, explicit prompt approximation, provisional amplifier not calibrated VMM. Do not duplicate Claude work; share new findings if material. K2A textbook PDF and LaTeX in prior chat artifacts; no claim stored on GitHub.
 1. Immediate muon mean-response development provisionally complete; MUON_JOINT_V1 preferred opt-in, no full production freeze. Retain unresolved spatial tails, bin-dependent bias, variance and timing qualifications. Long-chord regression crossing_00036742 remains blocked.
-2. Hadron domain reconnaissance, native coverage, high-statistics calibration and pooled comparison complete; candidate and native holdout prepared; handle warnings, actual particle aliases, low-energy/curved/stopping tracks; no silent extrapolation. True Heed alternative where valid. Electron/positron model separate.
+2. Hadron domain reconnaissance, native coverage, high-statistics calibration and pooled comparison complete; candidate built and native reference holdout completed; primary and signal comparison next; handle warnings, actual particle aliases, low-energy/curved/stopping tracks; no silent extrapolation. True Heed alternative where valid. Electron/positron model separate.
 3. Independent full-crossing avalanche validation (true primary starts, microscopic vs LUT2, same conditions); independent S0 direct ion transport vs K2A for same ions, per-strip Q100/Q500/centroid/lead/reservoir convergence; separate physical and algebraic error.
 4. Optimize source and LUT2 bottlenecks, not already fast K2A. Preserve numerical parity.
 5. Electronics VMM3a, physical channel overlap/multiplex, shaping/threshold/noise/deadtime, occupancy, SHR/DHR efficiency/resolution. No absolute efficiency/occupancy claims yet.
 
 ## Detailed references (relative to k2a-v2)
 
-GEOMETRY_CHANGE_REVALIDATION_20261205.md — reuse/dependency and minimal migration contract; LARGE_MIXED_VALIDATION_20261203.md — chronological measured results, commands, commits and limitations; WIDE_CENTRAL_KERNEL_20261203.md — geometry and kernel validation; HADRON_STRESS_20261203.md — stress checks and S0 reservoir; NA60_VMM3A_READOUT_CONTRACT_20261202.md — readout requirements. ../primary-lut/THESIS_METHODS_20261202.md and README.md — historical extraction, LUT construction, frozen methods; ../primary-lut/GEANT4_2M_DATASET_INDEX.md — original native samples. Use actual source schemas before editing. 
+PROJECT_MANIFEST.md — master file map; NEW_CHAT_PROMPT.md — continuation prompt; GEOMETRY_CHANGE_REVALIDATION_20261205.md — reuse/dependency and minimal migration contract; LARGE_MIXED_VALIDATION_20261203.md — chronological measured results, commands, commits and limitations; WIDE_CENTRAL_KERNEL_20261203.md — geometry and kernel validation; HADRON_STRESS_20261203.md — stress checks and S0 reservoir; NA60_VMM3A_READOUT_CONTRACT_20261202.md — readout requirements. ../primary-lut/THESIS_METHODS_20261202.md and README.md — historical extraction, LUT construction, frozen methods; ../primary-lut/GEANT4_2M_DATASET_INDEX.md — original native samples. Use actual source schemas before editing. 
