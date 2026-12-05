@@ -57,14 +57,32 @@ def mtime(p):
 
 
 def hypergeom_sum(totals, n_each, n_pilot):
-    """Exact distribution of the pilot zero count given per-start totals (exchangeable repeats)."""
+    """Exact distribution of the pilot zero count given per-start totals (exchangeable repeats).
+    n_each may be a scalar or one total repeat count per start."""
     d = np.array([1.0])
-    for z in totals:
-        z = int(z)
-        pmf = np.array([comb(z, k) * comb(n_each - z, n_pilot - k) / comb(n_each, n_pilot)
+    n_each = np.broadcast_to(np.asarray(n_each), (len(totals),))
+    for z, n in zip(totals, n_each):
+        z, n = int(z), int(n)
+        pmf = np.array([comb(z, k) * comb(n - z, n_pilot - k) / comb(n, n_pilot)
                         for k in range(0, min(n_pilot, z) + 1)])
         d = np.convolve(d, pmf)
     return d
+
+
+def table_states(log):
+    """Magboltz table state of every avalanche from the executable log. The tables start at SetMaxElectronEnergy(200)
+    and are rebuilt in the running process when an electron exceeds the range ('Increasing energy range to X eV');
+    every later avalanche of that process uses the rebuilt table."""
+    state, states, events, last = "INITIAL_200eV", {}, [], None
+    for line in Path(log).read_text().splitlines():
+        if line.startswith("sample "):
+            f = line.split()
+            states[f[2]] = state
+            last = f[2]
+        elif "Increasing energy range to" in line:
+            state = "REBUILT_" + line.split("to")[-1].strip().rstrip(".").replace(" ", "")
+            events.append(dict(after_id=last, new_state=state, line=line.strip()))
+    return states, events
 
 
 def poisson_binomial(ps):
@@ -149,8 +167,9 @@ def main():
     cfg["libraries_older_than_pilot_output"] = all(v["mtime"] < first_out for v in cfg["libraries"].values())
     heads = []
     for log in (M / "microscopic.log", S / "microscopic.log"):
-        lines = [x for x in log.read_text().splitlines() if not x.startswith("sample ") and not x.startswith("COMPLETE")]
-        heads.append(lines)
+        lines = log.read_text().splitlines()
+        first = next((i for i, x in enumerate(lines) if x.startswith("sample ")), len(lines))
+        heads.append(lines[:first])
     cfg["log_headers_identical"] = heads[0] == heads[1]
     cfg["log_header"] = heads[0]
     src = Path(__file__).resolve().parents[3] / "mwpc-avalanche/phaseB_matched_start_avalanche_v1.cxx"
@@ -195,7 +214,8 @@ def main():
     zc = {name: dict(runs=int(len(d)), zero=int(d.zero.sum()), instant=int(d.instant.sum()),
                      drift_or_attachment=int((d.zero & ~d.instant).sum()),
                      multi_wire_avalanches=int((d.n_clouds > 1).sum()),
-                     attached_noncollected_total=int(d.attached_noncollected.sum()))
+                     attached_noncollected_total=(int(d.attached_noncollected.sum())
+                                                  if "attached_noncollected" in d else "NOT_RECORDED_BY_V1_EXECUTABLE"))
           for name, d in (("PILOT", pil), ("CONTINUATION", con))}
     # LUT2 has 0 multi-wire records (lut.json); a nonzero microscopic count is a format/physics difference to report.
 
@@ -230,6 +250,29 @@ def main():
         if len(x) > 2:
             t["corr_pilot_continuation_zero_fraction"] = float(np.corrcoef(x.pilot_zero / 4, x.cont_zero / 12)[0, 1])
         tests[label] = t
+
+    # ---- 5b. Magboltz table state (runtime 200 -> 400 eV rebuild) and a state-matched exchangeability test
+    sp_state, ev_p = table_states(M / "microscopic.log")
+    sc_state, ev_c = table_states(S / "microscopic.log")
+    need(set(sp_state) == set(pil.id) and set(sc_state) == set(con.id), "log/status census")
+    pil["table"] = pil.id.map(sp_state)
+    con["table"] = con.id.map(sc_state)
+    state = dict(pilot_events=ev_p, continuation_events=ev_c,
+                 zero_fraction_by_state={f"{n}|{k}": dict(n=int(len(g)), zero=int(g.zero.sum()))
+                                         for n, d in (("PILOT", pil), ("CONTINUATION", con)) for k, g in d.groupby("table")})
+    ci = con[con.table == "INITIAL_200eV"]
+    if (pil.table == "INITIAL_200eV").all() and len(ci):
+        m_c = ci.groupby("start_id").size().reindex(ps.index, fill_value=0)
+        z_c = ci.groupby("start_id").zero.sum().reindex(ps.index, fill_value=0)
+        tot = (ps.pilot_zero + z_c).to_numpy()
+        state["state_matched_exchangeability"] = dict(
+            continuation_rows=int(len(ci)), starts_with_continuation=int((m_c > 0).sum()),
+            **tail(hypergeom_sum(tot, (4 + m_c).to_numpy(), 4), int(ps.pilot_zero.sum())),
+            note="pilot (all initial-table) vs continuation avalanches before any table rebuild, all 48 starts; "
+                 "starts without initial-table continuation rows contribute a degenerate term")
+        ns = ~ps.surface.to_numpy()
+        state["state_matched_exchangeability_non_surface"] = tail(
+            hypergeom_sum(tot[ns], (4 + m_c).to_numpy()[ns], 4), int(ps.pilot_zero.to_numpy()[ns].sum()))
 
     # ---- 6. positive charge
     qp = pil.loc[~pil.zero, "Q_fC"].to_numpy()
@@ -277,7 +320,7 @@ def main():
     zero_runs.to_csv(out / "zero_runs.csv", index=False)
     pd.DataFrame(heed).to_csv(out / "heed_surface.csv", index=False)
     lut_surface.to_csv(out / "lut_surface.csv", index=False)
-    summary = dict(status="READ_ONLY_AUDIT", configuration=cfg, seeds=sd, zero_classes=zc, tests=tests,
+    summary = dict(status="READ_ONLY_AUDIT", configuration=cfg, seeds=sd, zero_classes=zc, tests=tests, table_state=state,
                    positive_charge=pos, heed_surface=heed, lut_surface=rows,
                    surface_definition_mm=SURFACE_MM,
                    scope="Existing outputs only. Exact tests assume independent avalanches given the start; "
@@ -287,7 +330,7 @@ def main():
                                                           lutdir / "lut.npz", Path(__file__).resolve())})
     PL.jwrite(out / "summary.json", summary)
     print(json.dumps(PL.jsafe(dict(configuration={k: v for k, v in cfg.items() if k != "log_header"}, seeds=sd,
-                                   zero_classes=zc, tests=tests, positive_charge=pos)), indent=1))
+                                   zero_classes=zc, tests=tests, table_state=state, positive_charge=pos)), indent=1))
     print(pd.DataFrame(heed).to_string(index=False))
     print(lut_surface.to_string(index=False))
     print("REPORT", out / "summary.json")
