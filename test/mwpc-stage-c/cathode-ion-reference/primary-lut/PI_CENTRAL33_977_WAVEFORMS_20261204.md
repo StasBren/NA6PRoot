@@ -1,8 +1,8 @@
 # PI waveforms of the 977 archived muons with the central33 v2 K2A — 2026-12-04
 
-Status (updated 2026-12-05): code committed and tested on synthetic stub data; **no evidence of a WSL run** (no pilot,
+Status (updated 2026-12-05, later): **run on WSL, results below** (earlier the same day: no evidence of a WSL run (no pilot,
 full-run or pack output reported in any document or chat). No result below is a measurement until the commands at the
-end are run and the outputs sent back. Independent review of the wider programme: `../k2a-v2/INDEPENDENT_REVIEW_20261205.md`.
+end are run and the outputs sent back). Independent review of the wider programme: `../k2a-v2/INDEPENDENT_REVIEW_20261205.md`.
 
 ## Purpose
 
@@ -182,7 +182,52 @@ Verification before trusting the outputs:
    `frozen_accepted_now_blocked` list are printed — none of these is assumed.
 5. Root: `PASS NA60+ waveform figures` and the figure list; open 21, 22 and 25 first.
 
-## Results
+## Results — WSL run 2026-12-05 (read from the user's run folders)
 
-Pending the WSL run. To be recorded here: class counts (strict / bounded / blocked with reasons), comparison with the
-929 frozen accepted, seven-wire 100 ns comparison, measured runtime and disk usage.
+Status line at the top of this file is superseded: the pilot, full run, 2M Edep reference and ROOT figures were run.
+
+**Pilot** (`pi_c33_pilot_v1`, 17 muons: 9 frozen-accepted + `muon_0587`-inclusive set + 8 frozen-blocked): PASS.
+Strip labels identical; 0–100 ns charge vs `k2a_batch_central33_100ns` max rel. 9.8e-16, no class/omission mismatch;
+float32 vs double 2.1e-8; lead strip identical for all compared muons.
+
+**Full run** (`pi_c33_977_v1`): **977 STRICT, 0 BOUNDED, 0 BLOCKED, omitted charge 0.** All 48 frozen-K2A refusals are
+evaluated exactly: the 46 `R_EFF_ABOVE_GRID` because the central33 v2 radial grid extends to 523 µm (frozen kernel
+`kernel_r14t72edge5`: 14 radii to 135 µm), the 2 `WIRE_NOT_IN_KERNEL` because of the central-wire translation (frozen
+kernel: wires −1, 0, +1). No frozen-accepted muon is lost.
+
+| Comparison | Result |
+|---|---|
+| central33 vs frozen K2A, 929 common muons | strip labels identical, lead strip identical (100%); U/V charge at 100 ns: mean −3.2e-5, max abs 2.1e-4; at 7 µs mean −1.3e-5; shaped peaks mean −3e-5 |
+| central33 vs seven-wire v2b, 100 ns, 977 muons | mean −3.9e-5, max abs 3.7e-3 |
+| float32 storage vs double integrals | max rel 3.8e-8 |
+
+**Populations (K2A-independent quantities):** all 977: 52.8 Heed electrons and 304.0 fC avalanche ions per muon
+(RMS 62.1, 359.5); frozen 929: 48.8 and 281.6 fC; the 48 recovered: 129.1 and 736.6 fC. The frozen acceptance removed
+part of the high-ionisation tail: means of absolute charges in the earlier deck were ≈8% low. Ratios are unchanged.
+
+**PI observables (977 muons, means; RMS in `mip_chain.json`):**
+
+| Quantity | Value |
+|---|---|
+| Geant4 Edep per crossing | 1.27 keV (RMS 0.84); frozen 929: 1.26 keV; ΣEdep/ΣN_e = 24.0 eV |
+| Ions per primary electron | 16.8% zero; non-zero mean 43.2e3, RMS 37.4e3, θ = 0.33 (51,550 electrons) |
+| U+V ion fraction (D1) | 21.22% at 100 ns, 28.42% at 200 ns, 36.80% at 500 ns, 42.70% at 1 µs, 58.53% at 7 µs (RMS 0.2–1.4%) |
+| 30% / 40% crossing (D1, D2) | 238 / 728 ns |
+| with prompt electrons (D4) | 186 / 552 ns |
+| relative to the 7 µs signal (D5) | 76 / 123 ns |
+| one plane (D3) | never within 7 µs (29.3% at 7 µs) |
+| prompt electrons | 2.36% of the avalanche ion charge; 10.0% of the U+V signal at 100 ns, 3.9% at 7 µs |
+| stand-in plane-sum peak / ion charge | 6.24, 8.90, 11.60, 14.31% (U) for Tp = 25, 50, 100, 200 ns; lead strip 1.90–4.35% |
+| stand-in peak, Tp = 100 ns | U 35.3, V 35.2 fC-equiv. (RMS 42.0, 41.4) |
+| U+V induced charge (ion + prompt) | 71.7 fC at 100 ns, 119.0 fC at 500 ns, 185.1 fC at 7 µs |
+
+**Runtime and disk (measured):** K2A full 0–7 µs waveforms for 977 muons 5.35 s wall (4.75 s evaluation, 4.87 ms per
+muon), peak RSS 28 MB; run folder 65.5 MB (waveforms.f32 64.6 MB), analysis 6.8 MB, analyze 25.8 s, Geant4 match 0.4 s.
+
+**2M Edep reference** (`pi_edep_2m_v1`): 120/120 chunks, 66,819,466 crossings read, 46,093,608 eligible, 5,238,379
+eligible parents, 224 s. All 1000 frozen-selection crossings found with identical identity and Edep, all eligible.
+One-per-parent mean Edep: J/ψ 1.355, φ 1.225, ω 1.206 keV.
+
+**Figures:** first rendering usable; readability fixes (axis exponents, legends) committed in 13c305c, redraw with
+`run_mip_chain_c33.sh replot v1 r2` (same analysis, new folder). Figures 18–19 are better quoted as numbers (table
+above) than shown.

@@ -15,7 +15,10 @@ printed there (stated where so). Nothing here was measured anew except where mar
 | Full run `$R/pi_c33_977_v1`, figures, pack | **no evidence of execution** |
 | Acceptance of the 977 under central33 | **unknown**; the 48 frozen-K2A refusals (46 `R_EFF_ABOVE_GRID`, 2 `WIRE_NOT_IN_KERNEL`) are not assumed recovered |
 
-So every PI figure now in the deck is still the frozen-K2A 929-muon chain. Commands: section 6 of
+So every PI figure now in the deck is still the frozen-K2A 929-muon chain.
+
+**Update (same day, after the WSL run):** pilot PASS; full run 977/977 STRICT with zero omission; results and
+measured numbers in `../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md` (Results). The deck now uses the 977. Commands: section 6 of
 `../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md` (start with `run_mip_chain_c33.sh status`).
 
 ## 2. Statistical reasoning
