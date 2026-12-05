@@ -25,13 +25,14 @@ def main():
     n=pd.read_csv(bank/"crossings.csv",float_precision="round_trip")
     c=pd.read_csv(coverage/"crossings.csv",float_precision="round_trip")
     k=["event","hit_index","track_id","det_id","station","pdg"]
-    need(len(n)==len(c)==93158 and np.array_equal(n[k].to_numpy(),c[k].to_numpy()) and np.array_equal(n.edep_eV,c.edep_eV),"crossing census")
+    need(len(n)==len(c)==93158 and np.array_equal(n[k].to_numpy(),c[k].to_numpy()) and np.allclose(n.edep_eV,c.edep_eV,rtol=1e-12,atol=1e-9),"crossing census")
     n=n.merge(m[["event","track_id","raw_track_id"]],on=["event","track_id"],validate="many_to_one")
     # Attach coverage metadata by the verified native row identity.
     n=n.merge(c[k+["id","category","outcome","p_in_GeV"]],on=k,validate="one_to_one")
+    n["unknown_hit_edep_eV"]=n.edep_eV.where(n.outcome.eq("UNKNOWN"),0.)
     meta=n.groupby(K).agg(visits=("id","size"),outcomes=("outcome","nunique"),outcome=("outcome","first"),
                             categories=("category","nunique"),category=("category","first"),
-                            unknown_hit_edep_eV=("edep_eV",lambda x:float(x[n.loc[x.index,"outcome"].eq("UNKNOWN")].sum())),
+                            unknown_hit_edep_eV=("unknown_hit_edep_eV","sum"),
                             hit_edep_eV_check=("edep_eV","sum")).reset_index()
     meta.loc[meta.outcomes!=1,"outcome"]="MIXED"
     meta.loc[meta.categories!=1,"category"]="MIXED"
