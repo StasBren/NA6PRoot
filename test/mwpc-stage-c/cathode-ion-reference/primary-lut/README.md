@@ -1,5 +1,7 @@
 # 2100 V primary LUT for K2A (v2)
 
+**New-chat entry point (2026-12-05):** [PROJECT_MANIFEST.md](../k2a-v2/PROJECT_MANIFEST.md) is the master navigation map. Follow its mandatory reading list and latest CURRENT_HANDOVER rather than relying on historical status snapshots in this README.
+
 
 
 **New (2026-12-04) PI waveforms of all 977 archived muons with the central33 v2 K2A:** [PI_CENTRAL33_977_WAVEFORMS_20261204.md](PI_CENTRAL33_977_WAVEFORMS_20261204.md) — full 0–7 µs waveforms of the archived Garfield++ cloud moments (no LUT2, no transport rerun) with the bounded central33 evaluator and anode accumulation: `k2a_waveforms_central33`, `mip_chain_c33.py`, `pi_waveform_atlas_root.C`, runner `run_mip_chain_c33.sh` (check → build → pilot → full → root → pack), synthetic test `tests/test_mip_chain_c33_stub.sh`.
