@@ -16,7 +16,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root",type=Path,default=Path.home()/"na6p/primary_lut_2100_runs")
     ap.add_argument("--bin",type=Path,required=True)
-    a=ap.parse_args();R=a.root.resolve();out=R/"g4_electron_box_v1";binary=a.bin.resolve()
+    a=ap.parse_args();R=a.root.resolve();out=R/"g4_electron_box_v2";binary=a.bin.resolve()
     need(not out.exists(),"refusing overwrite")
     need(binary.is_file() and binary.name=="mwpc_g4_electron_box_v1","wrong executable")
     h=R/"electron_delta_probe_v1";ref=json.loads((h/"summary.json").read_text())
@@ -46,13 +46,23 @@ def main():
                 while seed in used:seed=seed%1999000000+1
                 used.add(seed);jobs.append(dict(node=node,rep=rep,seed=seed,E_eV=E,v_mm=v,dv=dv))
     js=pd.DataFrame(jobs);js.insert(0,"event",np.arange(len(js)))
+    old=R/"g4_electron_box_v1"
+    previous=json.loads((old/"plan.json").read_text())
+    need(previous["configs"]=={k:list(v) for k,v in CONFIGS.items()} and previous["N"]==N,"v1 config mismatch")
+    prior_jobs=pd.read_csv(old/"jobs.csv",float_precision="round_trip")
+    need(js.equals(prior_jobs),"v1 job list mismatch")
+    need(sha(old/"jobs.txt")==previous["source_sha256"][str(old/"jobs.txt")],"v1 job hash mismatch")
+    prior_log=(old/"BASELINE/run.log").read_text()
+    need("G4_BOX_COMPLETE 2304" in prior_log and "LOWEST_ELECTRON_EV 1000" in prior_log and "BOX_CUTS_EV" not in prior_log,"v1 expected provenance failure")
+    prior_files={name:sha(old/"BASELINE"/name) for name in ("g4_steps.csv","g4_secondaries.csv","run.log")}
     out.mkdir();(out/"ldd.txt").write_text(ldd.stdout+ldd.stderr)
     js.to_csv(out/"jobs.csv",index=False)
     js[["node","rep","seed","E_eV","v_mm","dv"]].to_csv(out/"jobs.txt",sep=" ",header=False,index=False)
-    PL.jwrite(out/"plan.json",dict(status="DIAGNOSTIC_PLAN",configs=CONFIGS,energies_eV=ENERGIES,geometries=GEOMS,N=N,
+    need(sha(out/"jobs.txt")==sha(old/"jobs.txt"),"job text changed")
+    PL.jwrite(out/"plan.json",dict(status="DIAGNOSTIC_PLAN",prior_baseline_sha256=prior_files,prior_plan_sha256=sha(old/"plan.json"),configs=CONFIGS,energies_eV=ENERGIES,geometries=GEOMS,N=N,
         proxy_W_eV=W,reference=refs,source_sha256={str(f):sha(f) for f in (binary,h/"summary.json",spatial,out/"jobs.txt",Path(__file__).resolve())},
         gates="All events, every track consecutive steps, complete secondary census, finite/nonnegative quantities, initial state agreement; electron/gamma energy balance abs residual <=max(.1eV,1e-6 E) on every event reported. No physical equivalence gate. Same seed list across settings for sensitivity, not matched microscopic trajectories. Electron-only gas-world box, no E/B, no physical walls, no PAI or VMC special cuts. Compare total gas Edep/28.4 eV (diagnostic proxy, not ion count) vs existing Heed reported ion mean; pooled Edep-weighted midpoint/endpoint/straight-segment moments vs Heed ion positions. Independently sampled reference; 32 Heed draws per node."))
-    rows=[];raw={};effective_settings={};t0=time.perf_counter()
+    rows=[];raw={};effective_settings={};baseline_replay={};t0=time.perf_counter()
     for name,cfg in CONFIGS.items():
         d=out/name;d.mkdir();prefix=d/"g4"
         with (d/"run.log").open("w") as log:
@@ -61,8 +71,15 @@ def main():
         need(rc==0 and f"G4_BOX_COMPLETE {len(js)}" in trace,"transport failed: "+str(d/"run.log"))
         setting=re.findall(r"^BOX_VERSION (.*?) LOWEST_ELECTRON_EV ([0-9.eE+-]+)$",trace,re.M)
         cuts=re.findall(r"^BOX_CUTS_EV gamma=([0-9.eE+-]+) electron=([0-9.eE+-]+) positron=([0-9.eE+-]+)$",trace,re.M)
-        need(len(setting)==1 and cuts and np.isclose(float(setting[0][1]),cfg[3],rtol=1e-6),"actual EM settings not confirmed")
-        effective_settings[name]=dict(version=setting[0][0],lowest_electron_eV=float(setting[0][1]),gas_cut_energies_eV=[list(map(float,x)) for x in cuts])
+        ranges=re.findall(r"^BOX_RANGE_CUTS_MM gamma=([0-9.eE+-]+) electron=([0-9.eE+-]+) positron=([0-9.eE+-]+)$",trace,re.M)
+        need(len(setting)==1 and len(cuts)==len(ranges)==1 and np.isclose(float(setting[0][1]),cfg[3],rtol=1e-6),"actual EM settings not confirmed")
+        actual_cuts=np.asarray(cuts,dtype=float);actual_ranges=np.asarray(ranges,dtype=float)
+        need(np.isfinite(actual_cuts).all() and (actual_cuts>0).all() and np.allclose(actual_ranges,cfg[1],rtol=1e-9,atol=1e-12),"gas cut table invalid")
+        effective_settings[name]=dict(version=setting[0][0],lowest_electron_eV=float(setting[0][1]),gas_cut_energies_eV=actual_cuts.tolist(),gas_range_cuts_mm=actual_ranges.tolist())
+        if name=="BASELINE":
+            baseline_replay={f:dict(v1_sha256=prior_files[f],v2_sha256=sha(d/f),byte_identical=prior_files[f]==sha(d/f)) for f in ("g4_steps.csv","g4_secondaries.csv")}
+            PL.jwrite(out/"baseline_replay.json",baseline_replay)
+            print("BASELINE replay parity",json.dumps(baseline_replay),flush=True)
         p=d/"g4_steps.csv";q=d/"g4_secondaries.csv"
         st=pd.read_csv(p,float_precision="round_trip");sec=pd.read_csv(q,float_precision="round_trip")
         need(set(st.event)==set(js.event) and not st.duplicated(["event","track","step"]).any(),"event/step census")
@@ -117,7 +134,7 @@ def main():
         pd.DataFrame(rows).to_csv(out/"nodes_progress.csv",index=False)
     tab=pd.DataFrame(rows);tab.to_csv(out/"nodes.csv",index=False)
     PL.jwrite(out/"summary.json",dict(status="G4_HEED_BOX_TRANSPORT_DIAGNOSTIC_NOT_SOURCE_VALIDATION",configs=CONFIGS,
-        effective_settings=effective_settings,events=len(js)*len(CONFIGS),nodes=len(rows),seconds=time.perf_counter()-t0,energy_balance_failed=int(tab.energy_balance_failed.sum()),
+        effective_settings=effective_settings,baseline_replay=baseline_replay,events=len(js)*len(CONFIGS),nodes=len(rows),seconds=time.perf_counter()-t0,energy_balance_failed=int(tab.energy_balance_failed.sum()),
         step_limit_exceeded=int(tab.step_limit_exceeded.sum()),plan_sha256=sha(out/"plan.json"),raw_sha256=raw,nodes_data=rows))
     print(tab[["config","E_eV","geometry","edep_mean_eV","escape_mean_eV","proxy_mean","heed_ions_mean","proxy_over_heed_ion_mean","energy_balance_failed"]].to_string(index=False))
     print("REPORT",out/"summary.json")
