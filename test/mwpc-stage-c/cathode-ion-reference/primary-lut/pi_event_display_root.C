@@ -136,7 +136,7 @@ void Header(const std::string& line1, const std::string& line2) {
 }
 TLegend* Legend(double x1, double y1, double x2, double y2, double size = .025) {
   auto* l = new TLegend(x1, y1, x2, y2);
-  l->SetBorderSize(0); l->SetFillStyle(1001); l->SetFillColor(kWhite); l->SetTextFont(42); l->SetTextSize(size);
+  l->SetBorderSize(0); l->SetFillStyle(0); l->SetTextFont(42); l->SetTextSize(size);
   return l;
 }
 std::unique_ptr<TH1D> Frame(const std::string& name, double x1, double x2, double y1, double y2, const std::string& xt,
@@ -288,7 +288,7 @@ void pi_event_display_root(const char* muon_dir, const char* outdir, const char*
       gz->SetName("g30_primaries_no_avalanche");
       gz->SetMarkerStyle(24); gz->SetMarkerSize(1.5); gz->SetMarkerColor(kBlack); gz->Draw("P SAME");
     }
-    auto* leg = Legend(.565, .555, .945, .775, .024);
+    auto* leg = Legend(.565, .50, .945, .72, .024);
     leg->AddEntry(&chord, "Geant4 muon chord", "l");
     for (int k = 0; k < kNClass; ++k) if (cls[k]) leg->AddEntry(cls[k].get(), kClassLabel[k], "p");
     if (gz) leg->AddEntry(gz.get(), Form("no avalanche ions (%zu)", zu.size()), "p");
@@ -375,14 +375,16 @@ void pi_event_display_root(const char* muon_dir, const char* outdir, const char*
       births.back()->SetMarkerStyle(33); births.back()->SetMarkerSize(1.8); births.back()->SetMarkerColor(kClassColor[k]);
       births.back()->Draw("P SAME");
     }
-    auto* leg = Legend(.565, .62, .945, .775, .024);
+    auto* leg = Legend(.16, .60, .54, .76, .024);
     leg->AddEntry(&chord, "Geant4 muon chord", "l");
     if (!pts.empty()) leg->AddEntry(pts.front().get(), "primary electron (start)", "p");
     if (!births.empty()) leg->AddEntry(births.front().get(), "its avalanche on the wire (mean w)", "p");
     leg->Draw();
     TLatex a; a.SetTextFont(42); a.SetTextSize(.021); a.SetTextColor(kGray + 3);
-    a.DrawLatex(wlo - pad + .05, -2.55, "grey line: wire plane; dotted: start #rightarrow avalanche (not the drift path)");
-    a.DrawLatex(wlo - pad + .05, -2.80, "colours: avalanche birth time, as in the cross-section");
+    a.SetTextAlign(31);
+    a.DrawLatex(whi + pad - .05, -2.30, "grey line: wire plane");
+    a.DrawLatex(whi + pad - .05, -2.55, "dotted: start to avalanche, not the drift path");
+    a.DrawLatex(whi + pad - .05, -2.80, "colours: avalanche birth time (as in the cross-section)");
     Header(line1, "Side view along the wire: electrons drift to the wire almost at constant w");
     c.RedrawAxis();
     file->cd(); chord.Write("l32_chord");

@@ -552,12 +552,15 @@ void PlotDistributions(const Accepted& a, const std::string& dir, TFile& root) {
     gm->Draw("LP SAME");
     auto* leg = Legend(.19, .60, .62, .74, .028);
     leg->AddEntry(gm, Form("Mean of %zu muons, bars: RMS", nmu), "lp");
-    if (one) leg->AddEntry(one, "Individual muons", "l");
+    auto* sample = new TGraph(1);   // legend sample only: the faint per-muon lines are invisible at legend size
+    sample->SetLineColor(kGray + 1); sample->SetLineWidth(2);
+    if (one) leg->AddEntry(sample, "Individual muons", "l");
     leg->Draw();
     for (int i = 0; i < nt; ++i)
       if (kTimes[i] == 100 || kTimes[i] == 500 || kTimes[i] == 7000) {
         TLatex l; l.SetTextFont(42); l.SetTextSize(.026);
-        l.DrawLatex(t[i] * 1.08, m[i] + .04 * top, Form("%.1f", m[i]));
+        if (kTimes[i] == 7000) l.SetTextAlign(31);
+        l.DrawLatex(kTimes[i] == 7000 ? t[i] / 1.08 : t[i] * 1.08, m[i] + .04 * top, Form("%.1f", m[i]));
       }
     Header(Form("Ions + prompt electrons; N = %d; display to 1.1 #times p99 (7 #mus)", a.n));
     root.cd(); gm->Write("g16b_UV_charge_mean_rms_vs_time");
@@ -886,11 +889,11 @@ void PlotLandauFamily(const std::string& in, const std::string& match, const std
   struct S { const std::vector<double>* x; const char* name; const char* unit; int color, style; };
   std::vector<S> ser;
   if (!edep.empty()) ser.push_back({&edep, "Geant4 E_{dep}", "keV", kGray + 1, 1});
-  ser.push_back({&n, "Heed primary electrons", "", kBlue + 1, 1});
-  ser.push_back({&q, "Avalanche ion charge", "fC", kBlack, 1});
-  ser.push_back({&q100, "Induced U+V charge, 100 ns", "fC", kGreen + 2, 2});
-  ser.push_back({&q7, "Induced U+V charge, 7 #mus", "fC", kOrange + 7, 7});
-  ser.push_back({&pk, "U+V CR-RC^{3} peak, T_{p} = 100 ns", "fC-eq.", kMagenta + 1, 9});
+  ser.push_back({&n, "Heed electrons", "", kBlue + 1, 1});
+  ser.push_back({&q, "Avalanche ions", "fC", kBlack, 1});
+  ser.push_back({&q100, "U+V charge, 100 ns", "fC", kGreen + 2, 2});
+  ser.push_back({&q7, "U+V charge, 7 #mus", "fC", kOrange + 7, 7});
+  ser.push_back({&pk, "U+V peak, T_{p} 100 ns", "fC-eq.", kMagenta + 1, 9});
   const double hi = 5.;
   const int nb = 50;
   std::vector<std::unique_ptr<TH1D>> h;
@@ -907,18 +910,17 @@ void PlotLandauFamily(const std::string& in, const std::string& match, const std
   TCanvas c("c34", "", 1000, 730); CanvasStyle(c);
   h[0]->SetMaximum(ymax * 1.75); h[0]->SetMinimum(0.); h[0]->Draw("HIST");
   for (std::size_t i = 1; i < h.size(); ++i) h[i]->Draw("HIST SAME");
-  auto* leg = Legend(.42, .47, .93, .77, .024);
+  auto* leg = Legend(.50, .47, .93, .77, .024);
   root.cd();
   for (std::size_t i = 0; i < ser.size(); ++i) {
     const double m = Mean(*ser[i].x), r = Rms(*ser[i].x);
-    leg->AddEntry(h[i].get(), Form("%s: mean %.3g %s, RMS/mean %.2f", ser[i].name, m, ser[i].unit, r / m), "l");
+    leg->AddEntry(h[i].get(), Form("%s (%.3g %s): RMS/mean %.2f", ser[i].name, m, ser[i].unit, r / m), "l");
     h[i]->Write();
   }
   leg->Draw();
-  Note(.42, .42, Form("Per-muon factors after N, RMS/mean: Q/N %.2f, Q_{100 ns}/Q %.3f, peak/Q %.3f",
-                      Rms(rq) / Mean(rq), Rms(r100) / Mean(r100), Rms(rpk) / Mean(rpk)), .024);
-  Note(.42, .385, Form("Each later factor is much narrower than N (RMS/mean %.2f): the shape comes from the primary ionisation",
-                       Rms(n) / Mean(n)), .024);
+  Note(.50, .42, Form("Per-muon factors, RMS/mean: Q/N %.2f, Q_{100}/Q %.3f, peak/Q %.3f",
+                      Rms(rq) / Mean(rq), Rms(r100) / Mean(r100), Rms(rpk) / Mean(rpk)), .023);
+  Note(.50, .385, Form("all far narrower than N itself (%.2f): same shape as N", Rms(n) / Mean(n)), .023);
   Header(Form("Accepted muons N = %zu; each distribution divided by its own mean; display to 5 #times mean", n.size()));
   Save(c, dir, "34_charge_chain_shapes_scaled");
 }

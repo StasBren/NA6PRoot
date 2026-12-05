@@ -233,15 +233,15 @@ void pi_gain_composition_root(const char* analysis_dir, const char* outdir) {
     auto ht = Hist("h27_resampled", 0., hi, 60, kBlue + 1, 2, "", "");
     Fill(*hm, g); Fill(*ht, gToy, w);
     TCanvas c("c27", "", 1000, 730); CanvasStyle(c);
-    hm->SetMaximum(std::max(hm->GetMaximum(), ht->GetMaximum()) * 1.55); hm->SetMinimum(0.);
+    hm->SetMaximum(std::max(hm->GetMaximum(), ht->GetMaximum()) * 2.6); hm->SetMinimum(0.);
     hm->Draw("HIST"); ht->Draw("HIST SAME");
-    auto* leg = Legend(.50, .58, .93, .77, .027);
+    auto* leg = Legend(.50, .64, .93, .77, .026);
     leg->AddEntry(hm.get(), Form("Measured: mean %.1f, RMS %.1f", Mean(g), Rms(g)), "l");
-    leg->AddEntry(ht.get(), Form("Independent gains, own N: mean %.1f, RMS %.1f", Mean(gToy), Rms(gToy)), "l");
+    leg->AddEntry(ht.get(), Form("Resampled gains, own N: mean %.1f, RMS %.1f", Mean(gToy), Rms(gToy)), "l");
     leg->Draw();
-    Note(.50, .53, Form("Single electron: mean %.1f, RMS %.1f (10^{3}, %.1f%% zeros)", gm / 1000., gs / 1000.,
-                        100. * zeros / pool.size()), .025);
-    Note(.50, .49, Form("RMS/mean per electron %.2f #rightarrow %.2f / #sqrt{N}", gs / gm, gs / gm), .025);
+    Note(.50, .60, Form("One electron: mean %.1f, RMS %.1f (10^{3}), %.1f%% zeros", gm / 1000., gs / 1000.,
+                        100. * zeros / pool.size()), .024);
+    Note(.50, .565, Form("Per muon: RMS/mean #approx %.2f / #sqrt{N}", gs / gm), .024);
     Header(Form("<g> = Q / (e N), zero-ion avalanches included; %zu muons; display to 1.1 #times p99.5", nG.size()));
     file->cd(); hm->Write(); ht->Write();
     Save(c, out, "27_mean_gain_per_muon");
@@ -293,10 +293,10 @@ void pi_gain_composition_root(const char* analysis_dir, const char* outdir) {
     TCanvas c("c29", "", 1000, 730); CanvasStyle(c);
     hm->SetMaximum(std::max({hm->GetMaximum(), hs->GetMaximum(), ht->GetMaximum()}) * 1.55); hm->SetMinimum(0.);
     hm->Draw("HIST"); hs->Draw("HIST SAME"); ht->Draw("HIST SAME");
-    auto* leg = Legend(.42, .57, .93, .77, .026);
-    leg->AddEntry(hm.get(), Form("Measured (Heed + Garfield++): mean %.0f, RMS %.0f fC", Qm, Qs), "l");
-    leg->AddEntry(hs.get(), Form("N #times mean gain (%.2f fC/e^{-}): mean %.0f, RMS %.0f", qe, Mean(qScale), Rms(qScale)), "l");
-    leg->AddEntry(ht.get(), Form("Own N, independent gains: mean %.0f, RMS %.0f", Mean(qToy), Rms(qToy)), "l");
+    auto* leg = Legend(.42, .57, .93, .77, .025);
+    leg->AddEntry(hm.get(), Form("Heed + Garfield++: mean %.0f, RMS %.0f fC", Qm, Qs), "l");
+    leg->AddEntry(hs.get(), Form("N #times %.2f fC (no gain spread): mean %.0f, RMS %.0f", qe, Mean(qScale), Rms(qScale)), "l");
+    leg->AddEntry(ht.get(), Form("Own N, resampled gains: mean %.0f, RMS %.0f", Mean(qToy), Rms(qToy)), "l");
     leg->Draw();
     const double tot = varGain + varN;
     Note(.42, .52, Form("RMS^{2} #approx #LTN#GT#upoint#sigma_{q}^{2} + #LTq#GT^{2}#upoint#sigma_{N}^{2} = (%.0f fC)^{2}", std::sqrt(tot)), .025);
