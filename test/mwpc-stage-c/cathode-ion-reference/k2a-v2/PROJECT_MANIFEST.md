@@ -1,0 +1,84 @@
+# NA60+/DiCE MWPC project — master continuation manifest
+**Maintained entry point for new chats and collaborators. Created 2026-12-05.**
+Repository: `StasBren/NA6PRoot`; active branch: `dev/primary-lut-2100v-20261129`.
+This manifest is a navigation map, not a second chronological notebook. Read current branch contents, not an old commit or chat summary. If the branch changes, update this entry point and NEW_CHAT_PROMPT.md. All paths in links are repository-relative to this directory unless otherwise stated.
+
+## 1. Mandatory startup reading (in order)
+| Priority | File | Purpose |
+|---|---|---|
+| 1 | [CURRENT_HANDOVER.md](CURRENT_HANDOVER.md) | Current state, environment, actual WSL execution evidence, next step |
+| 2 | [LARGE_MIXED_VALIDATION_20261203.md](LARGE_MIXED_VALIDATION_20261203.md) | Chronological experiments, measurements, hashes, failure/recovery, decisions; read latest sections and earlier relevant ones |
+| 3 | [GEOMETRY_CHANGE_REVALIDATION_20261205.md](GEOMETRY_CHANGE_REVALIDATION_20261205.md) | Dependency graph, conditions for reuse and targeted revalidation after layout/chamber changes |
+| 4 | [THESIS_METHODS_20261202.md](../primary-lut/THESIS_METHODS_20261202.md) | Historical physical and numerical methods, thesis reproducibility context; snapshot, not latest status |
+| 5 | [INDEPENDENT_REVIEW_20261205.md](INDEPENDENT_REVIEW_20261205.md) | Claude's independent scientific review, unresolved physical and statistical issues |
+
+For PI/presentation work also read the current PI waveform document and dataset index below. For code changes fetch exact current source and relevant input/output schema before proposing edits. Do not infer schemas from filenames, memory or summaries. Read long documents in chunks if necessary; never silently skip recent sections because a tool truncated output.
+
+## 2. Topic-specific documentation
+| File | Read when |
+|---|---|
+| [k2a-v2 README](README.md) | Historical K2A-v2a/v2b development; older status snapshots superseded by later reports |
+| [primary-lut README](../primary-lut/README.md) | LUT2 development, plotting, command references; follow newer status pointers |
+| [Stage C README](../../README.md) | Native detector-response integration and test structure |
+| [WIDE_CENTRAL_KERNEL_20261203.md](WIDE_CENTRAL_KERNEL_20261203.md) | Wire convergence, central33 physical tables and numerical extension |
+| [HADRON_STRESS_20261203.md](HADRON_STRESS_20261203.md) | Hadron stress cases, direct ion-reservoir comparison and limitations |
+| [NA60_VMM3A_READOUT_CONTRACT_20261202.md](NA60_VMM3A_READOUT_CONTRACT_20261202.md) | VMM3a, two-sided stereo-strip design, multiplexing, future electronics |
+| [FAST10K_2100V_PLAN.md](../primary-lut/FAST10K_2100V_PLAN.md) | Earlier fast muon study and geometry/numerical gates |
+| [GEANT4_2M_DATASET_INDEX.md](../primary-lut/GEANT4_2M_DATASET_INDEX.md) | Completed 6M-parent signal bank, exact native ROOT/CSV paths and provenance |
+| [PI_2M_MUON_DATA_RETENTION.md](../../PI_2M_MUON_DATA_RETENTION.md) | Native sample retention and reuse policy |
+| [PI_CENTRAL33_977_WAVEFORMS_20261204.md](../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md) | Latest archived microscopic-muon PI replay (read actual measured results, not old plan) |
+| [PI_LANDAU_MATCH_20261202.md](../primary-lut/PI_LANDAU_MATCH_20261202.md) | Matched Geant4/Heed/Garfield sample definitions |
+| [PI_100NS_FRACTION_AND_GAIN.md](../primary-lut/PI_100NS_FRACTION_AND_GAIN.md) | Charge fractions, time/denominator and gain |
+| [ATLAS_ROOT_PLOT_STANDARD.md](../primary-lut/ATLAS_ROOT_PLOT_STANDARD.md) | ROOT/ATLAS-style analysis figures and persisted ROOT histograms |
+
+Project attachments (not necessarily repository files): SPSC-P-373.pdf (proposal), New_chamber_design(1).pdf (design memo), heavy-ion-physics.pdf, 538204_merged.pdf, Study of hard and electromagnetic processes at SPS energy.pdf, electronics count.xlsx, Avalance Phase A.txt. Inspect actual attachment contents when needed; use proposal/memo for experimental requirements and distinguish candidate geometry from final design. K2A textbook note PDF/TeX was delivered in a prior chat; repository copies not established.
+
+## 3. Code map (inspect task-specific files, not all files at startup)
+- Native crossings and populations: `../../export_c_geant_muon_crossings.C`, `run_mixed_full_geometry.sh`, `run_mixed_100k_crossings.sh`, `mixed_particle_census.C`; repository `test/genDimuonBgEvent.C`, native geometry and stack implementations in repo.
+- Geometry/frame and common chain: `../primary-lut/fast10k_prepare.py` (geometry/frames), `../primary-lut/ionization.py` (historical source), `../primary-lut/primary_lut.py` (LUT and moments), `mixed_full_geometry_fast_v2.py`, `mixed_v2_domain_audit.py`.
+- Direct Heed: repository `test/mwpc-avalanche/phaseA_heed_native_reference_trace_v1.cxx`, `phaseA_heed_native_mixed_v2.cxx`; `select_microscopic_panel.py`, `audit_heed_reference.py`, `muon_ionization_calibration_scan.py` (generic trace run/report despite historical name).
+- Muon primary source: `muon_rate_candidate.py`, `muon_rate_native_holdout.py`, `muon_multiplicity_audit.py`, `muon_spatial_template_audit.py`, `muon_directional_template_audit.py`, `muon_joint_source.py`, `muon_joint_holdout.py`, `muon_joint_response_holdout.py`, `muon_joint_closeout.py`.
+- Hadron primary source: `hadron_heed_domain_scan.py`, `hadron_native_coverage.py`, `hadron_heed_calibration.py`, `hadron_pooled_mark_comparison.py`, `hadron_joint_source.py`, `hadron_native_holdout.py`; check CURRENT_HANDOVER for newest response comparison code.
+- Matched-start microscopic avalanche: `matched_start_pilot.py`, `matched_start_survival_audit.py`, `historical_matched_seed_control.py`, `historical_arithmetic_control.py`; repository `test/mwpc-avalanche/phaseB_matched_start_avalanche_v1.cxx`, arithmetic control variant.
+- K2A: `../spatial-ablation/s_kernel.py`, `s_green_table.py`, `engine/kernel_eval.cc`; `../k2a-inline/K2AStripEvaluator.hh`; `../primary-lut/kernel_eval_sparse_time.cc`, `kernel_eval_anode_accum.cc`, `K2AStripEvaluatorSparse.hh`, `K2AStripEvaluatorBounded.hh`, `K2AStripEvaluatorCentral33.hh`, `K2AStripEvaluatorCentral33Bounded.hh`, `k2a_batch_central33_100ns.cc`; `wire-convergence/` contains physical convergence/build/extension/audits. See wide-kernel report for exact paths and parity.
+- PI: `../primary-lut/run_mip_chain_c33.sh`, `mip_chain_c33.py`, `k2a_waveforms_central33.cc`, `pi_waveform_atlas_root.C`. Claude owns parallel PI task; read current branch, avoid overwriting its work.
+
+## 4. WSL local artifacts (not GitHub files)
+Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. The user runs WSL; assistant must not claim access to local files or execution unless user supplies evidence. Check actual manifests and logs before reusing.
+| Path under R | Contents / significance |
+|---|---|
+| lut_20261130T190842Z | Frozen LUT2 plus historical ionization.npz |
+| fast10k_pilot100_v1/manifest.json | Frozen LUT checksums |
+| k2a_central33_v2/kernel | Current central33 table; ID in handover |
+| k2a_central33_v2/summary.json | Table extension hashes/bitwise check |
+| k2a_sparse_build_v1 | Compiled endpoint and benchmark executables |
+| mixed_heed_build_v1 | Traced reference Heed executable |
+| mixed_crossings_100000_v1 | 147-event native bank, 93,158 crossings, native ROOT + crossing CSV |
+| mixed_fast_crossings_100000_v1 | Mixed response coverage/timing ledger |
+| fast10k_jpsi_full_v1 | 10k fast muon dataset, not independent microscopic tracks |
+| mixed_microscopic_panel_v1 | Independent reference panel, Heed warning audit, matched-start and survival controls |
+| muon_ionization_calibration_v1, muon_ionization_calibration_offgrid_v1 | 25k clean synthetic muon jobs, training/test separate |
+| muon_ionization_calibration_native_v1 | Native rate holdout |
+| muon_rate_candidate_v1, muon_joint_source_v1 | Separate provisional models |
+| muon_multiplicity_audit_v1, muon_spatial_template_audit_v1, muon_directional_template_audit_v1 | Statistical/spatial diagnostics |
+| muon_ionization_calibration_joint_v1 | Joint muon holdout, response_audit and closeout_audit |
+| hadron_heed_domain_scan_v1, hadron_native_coverage_v1 | Supported-domain pilot and native census |
+| hadron_heed_calibration_v1 | 60,400 clean jobs, raw tables, comparison and pooled_mark_comparison |
+| hadron_joint_source_v1 | Separate provisional hadron model |
+| muon_ionization_calibration_hadron_native_v1 | Fresh native hadron Heed holdout (legacy runner directory name) |
+| pi_c33_pilot_v1, pi_c33_977_v1 | PI waveform products; verify exact current paths in PI document |
+
+The 6M-parent native signal bank and 977 archived microscopic muon inputs have other canonical locations: use GEANT4_2M_DATASET_INDEX and PI waveform docs. Do not confuse simulated parent count, gas crossings, distinct tracks, independent microscopic avalanches and LUT realizations. Keep local artifacts, hashes, and prior raw outputs. Never assume a local output exists merely from committed code.
+
+## 5. Standing rules for new chats
+- Use GitHub tools to fetch branch and exact source. User executes WSL commands; give explicit reproducible commands and restore ROOT/Garfield environment if needed.
+- Treat terminal output as the result of the preceding task. Analyze, record measured results, decide next stage; do not ask user to repeat known context.
+- Distinguish planned, committed, compiled, executed, numerical parity, independent simulated reference and experimental calibration; report failures and uncertainties. No silently dropping refused/unknown rows or counting them as zero. Preserve frozen references and use separate tags for new runs.
+- Fixed-field independent avalanches, no space charge/gain suppression/streamer coupling for the present model, unless user explicitly changes scope. No extrapolation outside model domain. Warning-free Heed is not experimental validation. Validate physically and statistically, not just execution or speed.
+- Reuse local physics when dependencies unchanged; regenerate only affected artifacts. Use GEOMETRY_CHANGE_REVALIDATION for new layout/chamber decisions. No automatic invalidation implemented yet.
+- Prefer ROOT-style final scientific plots per plotting contract. Report reference, sample definition, normalization, uncertainty, units and exact observable. Keep the PI's microscopic replay separate from accelerated-model tests. Coordinate with Claude, do not duplicate ongoing work.
+- After each completed experiment update CURRENT_HANDOVER and chronological notebook with actual results, local artifact paths, hashes where provided, decisions, limits and next command. Update this manifest if a new important document, artifact family, active branch or component appears. Update NEW_CHAT_PROMPT if standing workflow changes. Do not duplicate transient results in the prompt. If tools fail, disclose the incomplete documentation rather than claim success.
+- The latest dated, source-supported measured result supersedes earlier plans/snapshots. In a conflict check actual source/logs and reconcile; never silently assume the most recent commit represents successful execution.
+
+## 6. Start a new chat
+Use [NEW_CHAT_PROMPT.md](NEW_CHAT_PROMPT.md). One short pointer to this manifest is enough once GitHub access is available. If GitHub access is unavailable, ask only for the essential missing documents or exact output, not a reconstruction of the entire conversation.
