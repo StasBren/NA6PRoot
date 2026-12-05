@@ -1,5 +1,7 @@
 # NA60+ K2A-v2: versioned response development
 
+**New-chat entry point (2026-12-05):** [PROJECT_MANIFEST.md](PROJECT_MANIFEST.md) is the master navigation map. Follow its mandatory reading list and latest CURRENT_HANDOVER rather than relying on historical status snapshots in this README.
+
 **Checkpoint 2026-12-02. K2A-v2a C++ tests and 977-event replay PASSED on WSL; 46 experimental radius proposals remain NOT PHYSICS VALIDATED. Seven-wire K2A-v2b Green and harmonic kernels are now built; old-grid kernel overlap passed at 8.35657e-08 maximum relative difference. Five development S0/Green/K2A waveforms were produced; the final report comparator needs its first rerun with corrected time-column label handling. S0 physics agreement is NOT YET ESTABLISHED.** No frozen K2A, S-ladder kernel, Garfield archive, LUT2 or sealed event is modified.
 
 ## Two different problems
