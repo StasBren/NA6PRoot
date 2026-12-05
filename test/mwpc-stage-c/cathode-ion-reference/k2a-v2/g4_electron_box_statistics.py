@@ -47,8 +47,8 @@ def main():
     need(p["proxy_W_eV"]==W and p["N"]==128,"plan configuration")
     for f,digest in s["raw_sha256"].items():need(sha(g/f)==digest,"changed G4 output "+f)
     for f,digest in hs["raw_sha256"].items():need(sha(h/f)==digest,"changed Heed output "+f)
-    js=pd.read_csv(g/"jobs.csv");need(len(js)==2304 and js.seed.is_unique and js.event.is_unique,"jobs census")
-    names=list(p["configs"]);evs={};steps={}
+    js=pd.read_csv(g/"jobs.csv",float_precision="round_trip");need(len(js)==2304 and js.seed.is_unique and js.event.is_unique,"jobs census")
+    names=["BASELINE","STEP_005","LOWEST_100","CUT_REFINED"];need(set(names)==set(p["configs"]),"configuration census");evs={};steps={}
     for name in names:
         ev=pd.read_csv(g/name/"events.csv",float_precision="round_trip").sort_values("event")
         st=pd.read_csv(g/name/"g4_steps.csv",float_precision="round_trip")
