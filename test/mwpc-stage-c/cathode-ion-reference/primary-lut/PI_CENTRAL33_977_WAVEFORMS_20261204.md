@@ -231,3 +231,22 @@ One-per-parent mean Edep: J/ψ 1.355, φ 1.225, ω 1.206 keV.
 **Figures:** first rendering usable; readability fixes (axis exponents, legends) committed in 13c305c, redraw with
 `run_mip_chain_c33.sh replot v1 r2` (same analysis, new folder). Figures 18–19 are better quoted as numbers (table
 above) than shown.
+
+## Follow-up figures 11b, 11c, 16b and 27–34 — WSL run 2026-12-05 (read from the user's run folders)
+
+Requested on the slide-by-slide notes. All read-only from existing outputs; no Heed, Garfield++ or K2A run.
+
+| Figure (macro, output) | Measured |
+|---|---|
+| 27–29 gain composition (`pi_gain_composition_root.C`, `pi_gain_composition_v2`) | single electron, zero-ion avalanches included: mean 35,959, RMS 37,776 ions (5.761 ± 6.052 fC), 16.82% zeros; mean gain per muon ⟨g⟩ = Q/(eN): 35.92 ± 6.21 thousand (resampled with each muon's own N: 35.90 ± 6.38); 69.8% of muons inside 1 ± 1.05/√N; Q: measured 304.0 ± 359.5 fC, N × mean gain 304.0 ± 357.5, resampled 303.6 ± 359.7; compound-sum variance: gain 1,933 fC², electron count 127,837 fC² (1.5% / 98.5%, RMS 360.2 fC) |
+| 30–33 event display of muon_0587 (`pi_event_display_root.C`, `pi_event_display_0587_v2`) | 39 primaries in 21 clusters (one delta cluster of 18), 33 avalanches all on wire 42 (u = 127.5 mm), 6 without ions; chord 0.75 mm from the wire; 8,448 sampled ion births, mostly within ~10 µm of the wire surface on the −u side; muon-level ion-weighted moments C1 −0.840, S1 −0.161, C2 0.464, S2 0.254, A −0.352 |
+| 11b/11c log-time and log-log current (`pi_waveform_atlas_root.C`, `root_figures_r5`) | plane-sum current close to 1/t from ~20 to ~300 ns, steeper afterwards (guide through the 100 ns bin, not a fit) |
+| 16b U+V charge vs log integration time (same) | mean grows roughly linearly in log t, ~60 fC per decade after 100 ns |
+| 34 all long-tailed distributions / own mean (same) | RMS/mean: Heed N 1.18, ion charge 1.18, U+V 100 ns 1.19, U+V 7 µs 1.18, U+V stand-in peak (Tp 100 ns) 1.18; Geant4 Edep 0.66. Per-muon factors: Q/N 0.17, Q100/Q 0.043, peak/Q 0.006 |
+
+Interpretation: the per-muon charge, induced charge and shaped peak are the Heed electron count times factors with
+small spread, so they inherit the primary-ionisation shape; the gain contributes 1.5% of the charge variance. The
+Geant4 deposit (not used by the signal chain) has a lighter tail than Heed on the same muons, which is also why the mean
+deposit per Heed electron (24.0 eV) is below the ~28 eV W of Ar/CO2 70:30 (PDG W: Ar 26, CO2 34 eV). Figures 27–29 and
+30–33 were redrawn once for legend placement (v1 → v2, content unchanged); `root_figures_r3` stopped at compilation
+(namespace error, fixed in 24dfb4d) and `root_figures_r4` precedes the layout fixes.
