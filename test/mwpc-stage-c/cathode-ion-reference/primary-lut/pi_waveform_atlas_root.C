@@ -253,6 +253,64 @@ void PlotExamples(const std::string& in, const std::string& dir, TFile& root) {
         Note(.19, .77, tag, .025, kGray + 2);
         Save(c, dir, "11_" + e.event + "_" + p + "_current");
       }
+      // ---- 11b the same current on a log time axis, full 7 us (linear current axis: strip currents change sign)
+      {
+        TCanvas c(("c11b_" + e.event + p).c_str(), "", 1000, 730); CanvasStyle(c); c.SetLogx(1);
+        double ymax = *std::max_element(sum.begin(), sum.end()), ymin = 0.;
+        for (int s : show) for (auto& q : cur[s]) ymin = std::min(ymin, q.second);
+        auto* fr = c.DrawFrame(5., ymin * 1.15, 7000., ymax * 1.55, ";Time [ns];Induced current [fC/ns]");
+        fr->GetYaxis()->SetTitleOffset(1.38);
+        auto* leg = Legend(.62, .46, .92, .73, .028);
+        std::vector<double> t1, y1;
+        for (std::size_t b = 0; b < nb; ++b) if (tc[b] > 0.) { t1.push_back(tc[b]); y1.push_back(sum[b]); }
+        auto* gs = new TGraph(t1.size(), t1.data(), y1.data());
+        gs->SetLineColor(kBlack); gs->SetLineWidth(4); gs->Draw("L SAME");
+        leg->AddEntry(gs, "Sum of strips", "l");
+        root.cd(); gs->Write(("g_current_logt_sum_" + e.event + "_" + p).c_str());
+        int ci = 0;
+        for (int s : show) {
+          std::vector<double> t, y;
+          for (auto& q : cur[s]) if (q.first > 0.) { t.push_back(q.first); y.push_back(q.second); }
+          auto* g = new TGraph(t.size(), t.data(), y.data());
+          g->SetLineColor(kColors[ci++ % 6]); g->SetLineWidth(2); g->SetLineStyle(s == L ? 1 : 2);
+          g->Draw("L SAME");
+          leg->AddEntry(g, Form("Strip %d%s", s, s == L ? " (lead)" : ""), "l");
+        }
+        leg->Draw();
+        Header(std::string(PlaneName(p)) + "; ion + prompt-electron current, 10 ns bins, log time");
+        Note(.19, .77, tag, .025, kGray + 2);
+        Save(c, dir, "11b_" + e.event + "_" + p + "_current_logt");
+      }
+      // ---- 11c plane-sum current on log-log axes with a 1/t guide (positive bins only)
+      {
+        std::vector<double> t1, y1;
+        for (std::size_t b = 0; b < nb; ++b) if (tc[b] > 0. && sum[b] > 0.) { t1.push_back(tc[b]); y1.push_back(sum[b]); }
+        if (t1.size() >= 2) {
+          TCanvas c(("c11c_" + e.event + p).c_str(), "", 1000, 730); CanvasStyle(c); c.SetLogx(1); c.SetLogy(1);
+          const double ymax = *std::max_element(y1.begin(), y1.end()), ymin = *std::min_element(y1.begin(), y1.end());
+          auto* fr = c.DrawFrame(5., std::max(ymin * .5, ymax * 1e-5), 7000., ymax * 30.,
+                                 ";Time [ns];Plane-sum induced current [fC/ns]");
+          fr->GetYaxis()->SetTitleOffset(1.38);
+          auto* gs = new TGraph(t1.size(), t1.data(), y1.data());
+          gs->SetLineColor(kBlack); gs->SetLineWidth(4); gs->Draw("L SAME");
+          // 1/t guide through the sum at the bin nearest 100 ns (a slope reference, not a fit)
+          std::size_t k100 = 0;
+          for (std::size_t b = 0; b < t1.size(); ++b) if (std::abs(t1[b] - 100.) < std::abs(t1[k100] - 100.)) k100 = b;
+          const double a = y1[k100] * t1[k100];
+          auto* guide = new TGraph(2);
+          guide->SetPoint(0, 20., a / 20.); guide->SetPoint(1, 7000., a / 7000.);
+          guide->SetLineColor(kRed + 1); guide->SetLineWidth(2); guide->SetLineStyle(7); guide->Draw("L SAME");
+          auto* leg = Legend(.55, .62, .92, .73, .028);
+          leg->AddEntry(gs, "Sum of strips", "l");
+          leg->AddEntry(guide, "#propto 1/t through 100 ns (guide)", "l");
+          leg->Draw();
+          Header(std::string(PlaneName(p)) + "; plane sum, bins with positive current only");
+          Note(.19, .77, tag, .025, kGray + 2);
+          root.cd(); gs->Write(("g_current_loglog_sum_" + e.event + "_" + p).c_str());
+          guide->Write(("g_current_inv_t_guide_" + e.event + "_" + p).c_str());
+          Save(c, dir, "11c_" + e.event + "_" + p + "_current_loglog");
+        }
+      }
       // ---- 12 integrated charge (log time)
       {
         TCanvas c(("c12_" + e.event + p).c_str(), "", 1000, 730); CanvasStyle(c); c.SetLogx(1);
