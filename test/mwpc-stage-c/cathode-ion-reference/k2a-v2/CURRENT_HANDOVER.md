@@ -54,22 +54,18 @@ Native Geant4 gas crossings -> primary ionization (TrackHeed or empirical muon m
 
 - Latest executed 2026-12-05: $R/hadron_heed_domain_scan_v1. 3264 requested,2688 clean,528 warned,48 failed (pi± bg.15, both geometries),21.24544s. All eight signed species at each sampled bg=.5–250 clean in both geometries (224 nodes), all .15/.25/.35 quarantined (48 nodes). Discrete pilot only; no inference of continuous safe range, no fit. Alpha rate ~4x singly charged at same bg, qualitative. Actual installed particle aliases and mass/charge verification pending. Native coverage/energy-loss census and clean-domain calibration next for hadron development. No frozen model changes.
 
-## Immediate next commands — hadron development (prepared, not WSL executed)
+- Latest executed: $R/hadron_native_coverage_v1. ldd resolves expected installed Garfield/Heed/Magboltz libraries. Native11149 hadron/ion crossings3493 tracks147 events, all existing guards ready;10145 (90.99%) bg [.5,250],1004 below, none above;3038 complete-range tracks. Low-bg953 protons,23 pions,8 K+,19d,1alpha. No pbar native. In range no kinetic loss>1%, only3 turns>1deg,1 entry-chord angle>1deg, none>5deg or exit below.5; supports straight chord/constant entrance p for tested subset. Full sample stopping exists. Pilot rate ratio lambda_a/(z² lambda_mu) mean .9851–1.0135, RMS1.74–4.42%, max abs3.46–12.74%, 14 shared nodes; descriptive low-statistics pilot, no uniform equivalence. See chronological doc for exact signed-species results. No new source cuts or production changes.
 
-Local Track.cc inspection confirms all eight requested aliases and expected masses/charges; TrackHeed Initialise forwards mass, gamma-1, electron flag and charge to EnTransfCS. Actual linked-library verification pending. User opened shell with unset MB/V; ldd and native census did not execute. Restore variables from Local environment section above before retrying; no package installation needed.
+## Immediate next commands — hadron calibration (committed, not WSL executed)
 
-
-User confirmed Claude handles PI-facing analysis and review in parallel. Continue our hadron work without waiting for the presentation. 
 ```bash
 git pull --ff-only origin dev/primary-lut-2100v-20261129
-grep -n -A 160 'Track::SetParticle' "$HOME/na6p/src/garfieldpp/Source/Track.cc"
-grep -n -A 65 'TrackHeed::SetParticle' "$HOME/na6p/src/garfieldpp/Source/TrackHeed.cc"
-ldd "$MB/mwpc_heed_native_reference_trace_v1" | grep -i garfield
-"$V" "$P/hadron_native_coverage.py" --tag v1
+"$V" "$P/hadron_heed_calibration.py" prepare --tag v1 \
+&& "$V" "$P/hadron_heed_calibration.py" run --heed-bin "$MB/mwpc_heed_native_reference_trace_v1" --tag v1 \
+&& "$V" "$P/hadron_heed_calibration.py" compare --tag v1
 ```
-Commits a8f64c7/468db96. Read-only census all11149 native hadron/ion crossings from93158 bank; prior response identities/statuses checked; momentum and geometry/Heed guards, entrance bg below/within/above bracket [.5,250], kinetic-loss/angle sensitivity, fully covered tracks. Range is discrete clean-node envelope not verified continuous physical domain, no new cuts. Compare clean pilot pooled count/exposure vs TRAIN_NORMAL muon rate at shared nodes, lambda_a/(z^2 lambda_mu), approximate SEM, signed species separate. Verify actual local aliases/mass/charge and linked library before interpreting species physics. Output $R/hadron_native_coverage_v1/{summary.json,crossings.csv,momentum_census.csv,pilot_rate_scaling.csv}. No fit, no new simulation or production changes. Then design targeted calibration, independent tests, investigate whether common rate suffices; multiplicity, low-bg/stopping and electron/positron separate. Preserve v1 pilot.
-
-PI parallel: Claude owns 977 archived microscopic full-waveform replay. Consult ../primary-lut/PI_CENTRAL33_977_WAVEFORMS_20261204.md and latest independent review. Check `bash "$PL/run_mip_chain_c33.sh" status` if needed; no confirmed full WSL result in this chat. Do not duplicate work or overwrite outputs. Larger completed 6M-parent native bank separate Edep source; 93k mixed benchmark performance/coverage. 
+Commit3f8b1a9. 8 signed PDGs,14 clean pilot bg nodes [.5,250],13 geometric midpoints;250 train normal/node,150 test inclined/node,150 offgrid normal/midpoint;60400 jobs (28000 train/32400 test). Same traced binary hash, fresh seeds, whole-node warning quarantine, raw census/hashes. Fixed z² muon rate vs training-only species interpolated rate; each combined with muon vs species conditioned mark moments. Four combinations, independent test rate/electron mean/variance/mark errors and reference SEM, by species/cohort. No spatial sampler or signal validation, no extrapolation, no fits to test. If any training node quarantined skip species-specific interpolation; no silent hole bridging. Output $R/hadron_heed_calibration_v1/{plan.json,heed,audit,comparison/summary.json,comparison/per_node.csv,comparison/scores.csv}. Next choose rate/mark model, fresh native holdout, then full source signal test. Low-bg protons are separate unresolved problem; electrons separate. No production changes. Preserve raw tables; no overwrite. 
+PI parallel: Claude owns 977-muon replay and review, no duplication. Consult latest PI documents.
 
 ## Parallel PI task and remaining priorities
 
