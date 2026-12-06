@@ -9,6 +9,7 @@ and histograms
   edep_keV            Geant4 energy deposited in the gas by the crossing   (0-40 keV, 0.1 keV bins + overflow)
   dedx_keV_per_mm     edep / gas path                                       (0-10 keV/mm, 0.025 bins + overflow)
   path_mm             gas path length                                       (0-20 mm, 0.05 bins + overflow)
+  log10_p_GeV         log10 of the parent-track momentum at gas entry       (-1..3, 0.01 bins + overflow; v2)
 
 for two crossing populations per channel: every eligible crossing, and one eligible crossing per generated parent
 (SHA-ranked like the selector; the frozen 1000-crossing microscopic sample has one crossing per parent and equal
@@ -20,7 +21,12 @@ sub-sample of this large population.
 
 No Geant4, Heed, Garfield++ or K2A run. Not a detector-efficiency or occupancy denominator (eligible crossings only).
 
+v2 (2026-12-06) adds the momentum histogram and, with --archive-events, the same four variables for the archived
+microscopic muons (momentum, path and Edep read from their extract event.json; population "archive"), so the momentum
+spectrum of the archived sample can be compared with the large bank. The v1 histograms are unchanged.
+
   python3 pi_edep_2m_reference.py --out NEW_DIR [--export-root DIR] [--selection CSV] [--chunks N] [--jobs 4]
+                                  [--archive-events EXTRACT/events]
 """
 import argparse
 import csv
@@ -41,9 +47,10 @@ _spec = importlib.util.spec_from_file_location("sel2m", STAGE_C / "pi_penning057
 SEL = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(SEL)
 
-VARS = {"edep_keV": (0.0, 40.0, 400), "dedx_keV_per_mm": (0.0, 10.0, 400), "path_mm": (0.0, 20.0, 400)}
-POPS = ("all_eligible", "one_per_parent")
-VERSION = "PI_EDEP_2M_REFERENCE_v1"
+VARS = {"edep_keV": (0.0, 40.0, 400), "dedx_keV_per_mm": (0.0, 10.0, 400), "path_mm": (0.0, 20.0, 400),
+        "log10_p_GeV": (-1.0, 3.0, 400)}
+POPS = ("all_eligible", "one_per_parent", "archive")
+VERSION = "PI_EDEP_2M_REFERENCE_v2"
 
 
 def die(msg):
@@ -113,7 +120,8 @@ def scan_chunk(job):
         n_rows += 1
         d = {c: row[idx[c]] for c in need}
         ident = (src, i, int(d["event"]), int(d["hit_index"]), int(d["track_id"]), int(d["station"]), int(d["det_id"]))
-        ok = SEL.choose(d) is not None
+        mom = SEL.choose(d)                       # the selector's eligibility; returns |p_in| in GeV/c
+        ok = mom is not None
         if ident[:4] in want:
             matched[ident[:4]] = (ident, float(d["edep_eV"]), ok)
         if not ok:
@@ -121,7 +129,7 @@ def scan_chunk(job):
         n_elig += 1
         e = float(d["edep_eV"]) / 1000.0
         L = float(d["path_length_mm"])
-        vals = {"edep_keV": e, "dedx_keV_per_mm": e / L, "path_mm": L}
+        vals = {"edep_keV": e, "dedx_keV_per_mm": e / L, "path_mm": L, "log10_p_GeV": math.log10(mom)}
         acc.fill("all_eligible", vals)
         rank = hashlib.sha256((SEL.TAG + "|crossing|" + "|".join(map(str, ident))).encode()).hexdigest()
         par = ident[:3]
@@ -143,6 +151,8 @@ def main():
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--chunks", type=int, default=40, help="first N chunks per channel (default all 40)")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--archive-events", type=Path, default=None,
+                    help="extract events dir of the archived microscopic muons (muon_*.event.json)")
     a = ap.parse_args()
     out = a.out.expanduser().resolve()
     if out.exists():
@@ -179,6 +189,20 @@ def main():
     full_id = [k for k in found if matched[k][0][4:] == (int(want[k]["track_id"]), int(want[k]["station"]), int(want[k]["det_id"]))]
     edep_eq = [k for k in full_id if abs(matched[k][1] - float(want[k]["edep_eV"])) <= 1e-6 * max(1.0, abs(matched[k][1]))]
     elig = [k for k in edep_eq if matched[k][2]]
+    arch = None
+    if a.archive_events is not None:
+        arch = {"ARCHIVE": Acc()}
+        files = sorted(a.archive_events.expanduser().resolve().glob("muon_*.event.json"))
+        if not files:
+            die("no muon_*.event.json under --archive-events")
+        for f in files:
+            ev = json.loads(f.read_text())
+            e, L, p = ev.get("edep_eV"), float(ev["path_length_mm"]), float(ev["momentum_GeV"])
+            vals = {"path_mm": L, "log10_p_GeV": math.log10(p)}
+            if e is not None:
+                vals.update(edep_keV=float(e) / 1000.0, dedx_keV_per_mm=float(e) / 1000.0 / L)
+            arch["ARCHIVE"].fill("archive", vals)
+        per_ch.update(arch)
     out.mkdir(parents=True)
     rows = []
     for ch, acc in per_ch.items():
@@ -194,9 +218,11 @@ def main():
     mom = []
     for ch, acc in per_ch.items():
         for (p, v), (n, s, s2) in acc.m.items():
-            mean = s / n if n else None
+            if not n:
+                continue
+            mean = s / n
             mom.append({"channel": ch, "population": p, "variable": v, "n": n, "mean": mean,
-                        "rms": math.sqrt(max(s2 / n - mean * mean, 0.0)) if n else None})
+                        "rms": math.sqrt(max(s2 / n - mean * mean, 0.0))})
     with (out / "census.csv").open("w", newline="") as f:
         wr = csv.DictWriter(f, fieldnames=list(census[0]), lineterminator="\n")
         wr.writeheader(); wr.writerows(sorted(census, key=lambda c: (c["channel"], c["chunk"])))
@@ -208,6 +234,8 @@ def main():
             "frozen_1000_selection": {"rows": len(want), "in_scanned_chunks": len(in_scope), "identity_found": len(found),
                                       "full_identity_equal": len(full_id), "edep_equal": len(edep_eq),
                                       "eligible_under_choose": len(elig)},
+            "archive_events": (str(a.archive_events.expanduser().resolve()) if arch else None),
+            "archive_muons": (arch["ARCHIVE"].m[("archive", "log10_p_GeV")][0] if arch else 0),
             "wall_s": time.time() - t0,
             "note": "Geant4 energy deposition per eligible gas crossing; NOT the Heed ionisation used by the microscopic "
                     "chain (Heed regenerates the primary ionisation from the track), not microscopic avalanches, not an "
@@ -219,8 +247,8 @@ def main():
     print(f"frozen 1000 selection: {s['in_scanned_chunks']} in scanned chunks, identity found {s['identity_found']}, "
           f"full identity {s['full_identity_equal']}, Edep equal {s['edep_equal']}, eligible {s['eligible_under_choose']}")
     for m in mom:
-        if m["variable"] == "edep_keV":
-            print(f"  {m['channel']:6s} {m['population']:15s} N {m['n']:9d}  Edep mean {m['mean']:.3f} keV  RMS {m['rms']:.3f}")
+        if m["variable"] in ("edep_keV", "log10_p_GeV"):
+            print(f"  {m['channel']:7s} {m['population']:15s} {m['variable']:12s} N {m['n']:9d}  mean {m['mean']:.3f}  RMS {m['rms']:.3f}")
     print(f"PASS edep 2M reference -> {out}  ({summ['wall_s']:.0f} s)")
 
 

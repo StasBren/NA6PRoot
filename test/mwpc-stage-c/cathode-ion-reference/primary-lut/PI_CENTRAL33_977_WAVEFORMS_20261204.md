@@ -45,6 +45,7 @@ Scientific distinctions that the outputs keep explicit:
 | `run_mip_chain_c33.sh` | `check`, `build`, `pilot`, `full`, `root`, `pack`; fresh directories only |
 | `tests/test_mip_chain_c33_stub.sh` | synthetic test N1–N8 (below) |
 | `pi_edep_2m_reference.py` (2026-12-05) | optional read-only 2M-parent Geant4 Edep reference (below) |
+| `pi_edep_2m_reference.py` v2, `pi_parent_momentum_root.C` (2026-12-06) | adds parent-muon momentum (log10 p at gas entry) to the 2M reference and the archived muons' momentum/path (`--archive-events`); figures 35–36 compare them |
 | `pi_landau_atlas_root.C` | only change: figure 09 prints the actual accepted N instead of the hard-coded 929 |
 
 ### Definitions (identical to the frozen `primary_lut.py mip-chain`)
@@ -250,3 +251,7 @@ Geant4 deposit (not used by the signal chain) has a lighter tail than Heed on th
 deposit per Heed electron (24.0 eV) is below the ~28 eV W of Ar/CO2 70:30 (PDG W: Ar 26, CO2 34 eV). Figures 27–29 and
 30–33 were redrawn once for legend placement (v1 → v2, content unchanged); `root_figures_r3` stopped at compilation
 (namespace error, fixed in 24dfb4d) and `root_figures_r4` precedes the layout fixes.
+
+### Parent momentum check (2026-12-06, committed, not yet WSL executed)
+PI question: do the archived microscopic muons have the momentum of the full bank? The archived extract `event.json` of each of the 977 muons stores `momentum_GeV` and `path_length_mm`; the 2M exports store p_u, p_v, p_w at gas entry, and the eligibility function already returns |p|. `pi_edep_2m_reference.py` v2 histograms log10 p for every eligible crossing and one per parent, plus the 977 archived muons ("archive" population); v1 histograms unchanged. `pi_parent_momentum_root.C` draws figure 35 (log10 p) and 36 (gas path): archived muons vs the equal J/ψ:φ:ω-share mixture of the one-per-parent spectra (the selection used equal channel shares), with the parent-weighted pooled bank dashed, per-channel dotted, mean/RMS and a binned KS distance. The old 929-muon sample is not included (its event list is not in this extract). Run: `pi_edep_2m_reference.py --out $R/pi_edep_2m_v2 --archive-events $R/extract_20261129T205739Z/events` (~4 min), then the macro into a new folder.
+
