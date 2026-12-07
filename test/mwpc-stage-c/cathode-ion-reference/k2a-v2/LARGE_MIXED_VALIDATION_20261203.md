@@ -894,3 +894,36 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_source_screen.py"
 ```
 Output $R/edep_source_screen_v1/{summary.json,yield.csv,spatial.csv,projection.csv,quadrature.csv,events.csv}. Source reviewed only, not WSL executed. Pending PAI recovery remains separate (g4_pai_box_recover.py), may run first or after screen. Frozen models unchanged.
+
+## Deposition source screen — actual WSL COMPLETE, 2026-12-07
+
+User supplied terminal output, $R/edep_source_screen_v1/summary.json and CSVs written; input hashes, detailed step/secondary reconstruction, retention gates passed. No new transport. A1 ratios to Heed retained mean (PAI,PAIphoton,STANDARD), geometry order normal/parallel/near-exit:
+| E keV | normal | parallel | near exit |
+|---:|---|---|---|
+|1|1.002/1.002/1.002|1.018/1.018/1.018|.980/.980/.980|
+|3|.983/.983/.983|.995/.995/.995|1.469/1.381/1.325|
+|10|.997/.997/.997|1.004/1.004/1.004|.848/1.327/1.239|
+|30|1.444/1.315/1.452|1.191/1.081/.957|.975/.988/.983|
+|60|.898/.967/1.065|1.068/1.048/1.076|1.176/.944/.926|
+|100|.741/.842/.966|1.103/1.002/.960|1.483/1.008/1.004|
+From rounded printed ratios, unweighted node mean absolute deviations14.12/8.28/7.99%, within10% 9/14/15 of18. No transport model selection: 32 reference draws/node, rare escape/scattering tails, fixed Wproxy; near-full-containment mean agreement not independent W validation. 
+Mean normalized projected mass TV (U,V,nearest wire):
+| model | A0 | A1 | MIDPOINT | ENDPOINT |
+|---|---|---|---|---|
+|PAI|.0565/.0740/.0720|.0412/.0503/.0328|.0413/.0502/.0328|.0413/.0504/.0328|
+|PAIphoton|.0784/.0605/.0773|.0485/.0502/.0355|.0486/.0501/.0355|.0485/.0507/.0352|
+|STANDARD|.0630/.0665/.0856|.0515/.0475/.0415|.0516/.0474/.0415|.0516/.0477/.0415|
+A1 reduces nearest-wire TV ~52–54% vs A0, midpoint essentially same pooled projections for tested step limit .05mm. A0 within-event RMS identically zero by construction, not evidence of incorrect induced signal. PAI A1 vs Heed within-event u/v/w RMS examples (mm): 30keV parallel1.5827/.8370/1.4366 vs1.7476/.9538/1.5970; 60keV normal .3118/.7604/.3233 vs1.4554/.8762/.2493; 100keV normal .1618/.8045/.2332 vs .8622/.8283/.8214. 1keV widths microns, A1 underestimates absolute by few um; 3keV widths tens um; 10keV .02–.3mm. Large residuals at selected high energies; reference sample uncertain. Max 8 vs32 quadrature retained mass fractional discrepancy3.095253908146642e-5, wire TV9.841011556174241e-5, U .00014870579765670962, V .0001878504485445004. These are normalized source-position projections, not collecting wires/actual strips. No sampled multiplicity or detector acceptance claim. Output hashes stored in local summary, not supplied numerically here. PAI timing recovery still pending.
+
+Next edep_source_holdout.py (df0e8e5) prepared independent larger reference panel, not executed. 512 fresh draws per 18 node for Heed and each STANDARD/PAI/PAIphoton, 9216 Heed and 27648 G4 total; no avalanche. Exact existing G4/Heed binary hash gates, prior screen input/output hashes, fresh seed census excluding named earlier panels, same G4 seeds across transport settings, separate Heed seed blocks. Same gas box, step/cuts, effective model and independent detail audits. Reuse fixed midpoint placement, W=28.4eV proxy, no fit, no added incident-electron or Fano term; retain Heed flags. Bootstrap4000 independent event resamples; exploratory per-node 95% interval entirely within [.9,1.1] as equivalence screen (not family-wise or production criterion), also intervals entirely outside, mean/variance/quantiles/zero fractions, within-event spatial RMS, projected TV, no model choice by same pilot. Runtime/resource with wait4 includes diagnostic I/O; no production cost estimate. Fail closed on any Heed diagnostic; preserve raw outputs. No frozen changes.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+source "$HOME/na6p/install/root/bin/thisroot.sh"
+export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
+"$V" "$P/edep_source_holdout.py" \
+ --g4-bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" \
+ --heed-bin "$R/electron_domain_probe_build_v1/mwpc_heed_delta_electron_probe_v1" --n 512
+```
+Output $R/edep_source_holdout_v1/{plan.json,progress.json,summary.json,yield.csv,projection.csv,heed_nodes.csv,STANDARD/,PAI/,PAIphoton/,E*/}. Need distinguish fixed-midpoint screening from actual electron generation. Next if acceptable, explicit integer sampling with conditional yield law and downstream response; if discrepancies confirmed, diagnose transport vs W/escape and consider degradation library, not node-specific retune on test. Existing Heed probe at high energy not proven truth; no experimental validation.
