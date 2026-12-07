@@ -1004,3 +1004,35 @@ export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
  --central-bin "$R/k2a_sparse_build_v1/k2a_batch_central33_100ns" --n 256
 ```
 Output $R/edep_offgrid_domain_v1. Script prepared, not executed. Next use fresh results to decide restricted supported regime and whether additional spatial correction or transport changes are needed. PAI timing recovery pending separately.
+
+## Independent off-grid response — actual WSL COMPLETE, 2026-12-07
+
+Checkout 1433a79; $R/edep_offgrid_domain_v1/summary.json produced. G4 3840 and Heed 3840 fresh injections, 7680 sampled source/response rows, all numerical/API checks and response usable gates passed. Fixed STANDARD W28.4/binomial F~.2/midpoint law; no fit. Fresh per-node mean UV Q100 ratio and pointwise 95% CI, variance ratio:
+| E keV / geometry | mean ratio | CI | variance ratio | G4 contained |
+|---|---:|---|---:|---:|
+|2 center oblique|.984957|[.964528,1.006079]|.810003|1|
+|2 midgap oblique out|.942633|[.920092,.965971]|.804910|1|
+|2 edge out|.963811|[.940094,.989766]|.738187|1|
+|2 edge in|.986483|[.962687,1.010623]|.755142|1|
+|5 center oblique|.999485|[.984631,1.014898]|.885274|1|
+|5 midgap oblique out|.994617|[.979652,1.009963]|.743268|1|
+|5 edge out|1.195310|[1.110727,1.287840]|.802208|.6914|
+|5 edge in|.986143|[.968378,1.004274]|.954200|.9961|
+|8 center oblique|1.012033|[.998639,1.025734]|1.379106|1|
+|8 midgap oblique out|1.006140|[.991785,1.020817]|1.021024|1|
+|8 edge out|1.337943|[1.114195,1.610775]|1.473197|.1875|
+|8 edge in|1.002809|[.980811,1.027029]|.937519|.9727|
+|1 near exit control|.975289|[.943898,1.008843]|1.162980|1|
+|3 normal control|1.014811|[.996053,1.033750]|1.019673|1|
+|10 parallel control|.999743|[.987480,1.012050]|.873443|1|
+10/15 mean CIs wholly inside [.95,1.05], 2 wholly outside (5/8 edge outward), 3 inconclusive. 0/15 variance CIs entirely inside [.8,1.25]; no variance CI entirely outside either, hence equivalence unresolved, NOT all failed physically. Variance CIs exclude unity at2keV edge out [.568384,.964041], edge in [.595828,.956378],5keV midgap [.581060,.954942],5keV edge out [.678084,.921084],8keV center [1.090810,1.754595],8keV edge out [1.070674,2.096154]. Prior 3keV normal variance .782664 CI[.621701,.987063], fresh control1.019673 CI[.799474,1.307211], not replicated. Pointwise intervals, no family-wise inference. Mean boundary excess independently extends earlier3keV near exit at v2.9 to5/8keV v2.7 outward; different geometry, not pure energy trend. Inward nodes near unity; no Heed escape ledger, transport hypothesis not causal proof.
+
+Multiwire probability (candidate/Heed) 8keV center .273438/.371094 (70/95 of256), midgap .292969/.398438 (75/102),10keV parallel .5625/.777344 (144/199). Ratios .736842 [.561399,.939777], .735294 [.574977,.931054], .723618 [.632850,.821443]. Mean collecting-wire count ratios .928775/.924581/.879121; all three CIs exclude1, repeats original10keV parallel deficit. Not strip multiplicity/electronics. Status Heed OK3731 T_AFTER_WINDOW109; candidate OK3759 T_AFTER_WINDOW80 R_EFF_ABOVE_GRID1. All usable; existing k2a_row requires any positive omission within .001fC and 1e-6 relative, numeric omission not printed. Need inspect exact row. Prior off-main charge ratios for single-wire nodes show negative/undefined/tiny roundoff artifacts from subtracting birth minus main-wire sum; no physical interpretation. Preserve original files.
+
+Next prepared edep_wire_diagnostic.py (b2cd399): read-only exact conditional wire-set occupancy from frozen LUT2 record pools and original source positions/weights, respecting reflected dk and per-record correlated multiwire clouds. For Heed fixed independent primaries multiply mark probabilities; for candidate iid mixture with binomial total count use PGF. Compute nearest-wire source occupancy (geometric proxy) separately from actual LUT2 collecting-wire count/probability, pointwise independent injection bootstrap of conditional mean differences; compare sample vs exact expectation MC z, exact conditional/mixture primary and birth variance to distinguish source/avalanche MC noise. Fixed count-preserving u-only three-point Gaussian quadrature sigma=.05,.10,.20mm sensitivity at already inspected 8keV center/midgap and10keV parallel, reject outside gas/wire and renormalize retained marks per event; no new physical law, not a fit or independent validation. Recompute off-main charge by summing non-main wire charges; original moment files not individually sealed historically, audit birth/cloud/wire census against hash-checked ledger and record inspected hashes now. Verify exact bounded-omission charges. No transport, avalanche draw, or K2A rerun. No model promotion; after diagnostic consider physical alternate transport (e.g. low-energy EM) before arbitrary broadening or W correction; preserve frozen models.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_wire_diagnostic.py"
+```
+Output $R/edep_wire_diagnostic_v1/{summary.json,occupancy.csv,conditional.csv,u_spread_sensitivity.csv,offmain_corrected.csv,omissions.csv,corrected_events.csv,inspected_moments_sha256.json}. Code prepared, not executed. PAI timing recovery pending separately.
