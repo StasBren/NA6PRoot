@@ -859,3 +859,24 @@ cmake -S "$P/pai-transport-benchmark" -B "$PB" -DCMAKE_BUILD_TYPE=Release -DCMAK
 && "$V" "$P/g4_pai_box_benchmark.py" --bin "$PB/mwpc_g4_pai_box_v1" --tag v2 --replay-tag v1 --n 64
 ```
 Output $R/g4_pai_box_v2; same 1152 jobs as v1, not fresh independent draws. After activation/cost pilot, prioritize inexpensive Edep-conditioned source test, using old G4 and Heed archive to screen spatial placement and yield. Full PAI+Heed remains potential reference, not necessarily production. No frozen or native modifications.
+
+## Explicit PAI retry — six runs audited; timing report interrupted (actual WSL 2026-12-07)
+
+Checkout 3534cfe, Geant4 11.4.2/GNU13.3 build v2 succeeded. STANDARD/PAI/PAIphoton s1 and d1 each 1152 events, total6912 audited executions; all energy-balance/step-limit failures zero. Effective e-/e+ model ranges gate passed for all six, STANDARD exact prior-v1 physics-column parity passed, all three detailed independent CSV aggregate checks and SUMMARY/DETAIL exact physics-column parity passed. s1 self-parity not a repeat. No ion-pair or Heed equivalence established.
+| Arm | Mean callback wall us | p50 us | p95 us | p99 us | max us | BeamOn CPU s | RSS KiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| STANDARD s1 |51.5310556|14.771|189.962|287.64642|353.666|.226843|37020|
+| PAI s1 |68.3196059|22.8215|257.252|429.4427|482.139|.248037|38144|
+| PAIphoton s1 |69.4715556|22.6245|258.03125|405.04761|3321.849|.250884|38272|
+| STANDARD d1 |379.7840564|99.1015|1457.7685|2068.5423|2798.139|.571779|36768|
+| PAI d1 |452.8246658|116.167|1875.6016|2647.99147|5591.43|.653898|38160|
+| PAIphoton d1 |445.7846979|119.875|1793.31495|2492.56689|3743.054|.651032|38244|
+First timing repeat PAI/+photon callback mean overhead +32.58/+34.81%, absolute +16.79/+17.94us per isolated injection. Detail vs summary mean factors7.37/6.63/6.42. BeamOn CPU includes setup; not full detector or Heed coupling cost. Runner stopped at line186 process resource timing missing, first reversed repeat PAIphoton_s2, after process completion and effective model/cuts/event checks but before recording resource and enforcing final accounting/parity gate. Resource file contents not yet supplied; exact parser failure cause not known. No complete summary/nodes.csv; preserve v2 and v1.
+
+Recovery committed 7419344: g4_pai_box_recover.py hashes original plan/job/binary inputs and all six audited raw outputs, repeats actual model/energy/detail/replay checks, preserves stopped s2 file hashes and actual resource text, then runs ONLY three SUMMARY repeats in reversed order with unchanged binary and exact v2 jobs. Linux os.wait4 per-child user/sys CPU and peak RSS avoids GNU time parsing; wall timing includes ~1ms polling granularity and scheduling. Original s1/d1 resource readings retained with explicit method tag. Same event callbacks/BeamOn clocks used for comparison. Outputs new $R/g4_pai_box_v2_recovery_v1/{plan.json,progress.json,summary.json,nodes.csv,*_s2/}; report energy and secondary counts once per unique job (not nine independent draws), spatial pooled Edep moments, time means across repeats. No source physics changes, no rebuilding, no need to repeat audited detail runs. Code committed not WSL executed. Next: use recovered data and archived Heed reference to compare Edep surrogate and placement ladder, not full hybrid by default.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+"$V" "$P/g4_pai_box_recover.py" --bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" --tag v1
+```
