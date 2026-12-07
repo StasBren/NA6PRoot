@@ -126,24 +126,24 @@ void FitLandau(TH1D& h, const std::string& xt, const std::string& stem, const st
   fl.SetLineColor(kRed + 1); fl.SetLineWidth(3); fl.Draw("same");
   fg.SetLineColor(kAzure + 2); fg.SetLineWidth(3); fg.SetLineStyle(2); fg.Draw("same");
   Header(what);
-  TLegend lg(.56, .58, .93, .78); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextFont(42); lg.SetTextSize(.026);
-  lg.AddEntry(&h, Fmt("simulation (N = %.0f)", h.GetEntries()).c_str(), "ep");
+  TLegend lg(.60, .44, .93, .60); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextFont(42); lg.SetTextSize(.026);
+  lg.AddEntry(&h, Fmt("simulation (N = %.0f)", h.Integral()).c_str(), "ep");
   lg.AddEntry(&fl, "Landau fit", "l"); lg.AddEntry(&fg, "Landau #otimes Gauss fit", "l"); lg.Draw();
   Note(.19, .765, Fmt("mean %.3g, RMS %.3g", h.GetMean(), h.GetRMS()));
-  Note(.19, .730, Fmt("Landau: MPV %.3g, width %.3g, #chi^{2}/ndf %.1f/%d", fl.GetMaximumX(lo, hi), fl.GetParameter(2),
-                      fl.GetChisquare(), fl.GetNDF()));
+  Note(.19, .730, Fmt("Landau: MPV %.3g, width %.3g, #chi^{2}/ndf %.1f/%.0f", fl.GetMaximumX(lo, hi), fl.GetParameter(2),
+                      fl.GetChisquare(), double(fl.GetNDF())));
   Note(.19, .695, Fmt("L#otimesG: MPV %.3g, width %.3g, #sigma %.3g", fg.GetMaximumX(lo, hi), fg.GetParameter(0), fg.GetParameter(3)));
-  Note(.19, .660, Fmt("#chi^{2}/ndf %.1f/%d; fit range up to the 99th percentile %.3g", fg.GetChisquare(), fg.GetNDF(), hi));
+  Note(.19, .660, Fmt("L#otimesG #chi^{2}/ndf %.1f/%.0f; fit up to the 99th percentile %.3g", fg.GetChisquare(), double(fg.GetNDF()), hi));
   Save(*c, out, stem, rf);
   rf.cd(); h.Write(("h_" + stem).c_str()); fl.Write(); fg.Write();
   std::printf("%s: N %.0f mean %.4g | Landau MPV %.4g width %.4g chi2/ndf %.1f/%d | LxG MPV %.4g width %.4g sigma %.4g chi2/ndf %.1f/%d\n",
-              stem.c_str(), h.GetEntries(), h.GetMean(), fl.GetMaximumX(lo, hi), fl.GetParameter(2), fl.GetChisquare(),
+              stem.c_str(), h.Integral(), h.GetMean(), fl.GetMaximumX(lo, hi), fl.GetParameter(2), fl.GetChisquare(),
               fl.GetNDF(), fg.GetMaximumX(lo, hi), fg.GetParameter(0), fg.GetParameter(3), fg.GetChisquare(), fg.GetNDF());
 }
 
 // generic profile figure from profiles.csv: one graph per series (mean +- standard error)
 void Profiles(const Table& t, const std::string& fig, const std::string& xt, const std::string& yt,
-              const std::string& stem, const std::string& what, const std::string& out, TFile& rf) {
+              const std::string& stem, const std::string& what, const std::string& out, TFile& rf, bool logy = false) {
   std::map<std::string, std::vector<std::array<double, 3>>> s;
   std::vector<std::string> order;
   for (const auto& r : t) {
@@ -166,10 +166,12 @@ void Profiles(const Table& t, const std::string& fig, const std::string& xt, con
     g->SetLineColor(col[k % 8]); g->SetMarkerColor(col[k % 8]); g->SetMarkerStyle(20 + k % 4); g->SetLineWidth(2);
     mg.Add(g, "lp"); lg.AddEntry(g, name.c_str(), "lp"); ++k;
   }
+  if (logy) c->SetLogy();
   mg.Draw("a");
   mg.GetXaxis()->SetTitle(xt.c_str()); mg.GetYaxis()->SetTitle(yt.c_str());
   const double span = ymax - ymin > 0 ? ymax - ymin : 1.;
-  mg.SetMinimum(ymin - .05 * span); mg.SetMaximum(ymax + .85 * span);
+  if (logy) { mg.SetMinimum(std::max(ymin, 1e-3) / 1.5); mg.SetMaximum(ymax * 30.); }
+  else { mg.SetMinimum(ymin - .05 * span); mg.SetMaximum(ymax + .85 * span); }
   lg.Draw(); Header(what);
   Save(*c, out, stem, rf);
 }
@@ -209,7 +211,7 @@ void pi_questions_root(const char* qdir, const char* matched_csv, const char* ed
   // ---- 45 dE/dx
   const Table dx = ReadCsv(Q + "/dedx/profiles.csv");
   Profiles(dx, "dedx_vs_bg", "log_{10}(#beta#gamma) at gas entry", "mean Geant4 dE/dx (keV/mm)", "45_dedx_vs_betagamma",
-           "147-collision native bank, by particle species", out, rf);
+           "147-collision native bank, by particle species", out, rf, true);
   // ---- 46 chambers per muon per station
   const Table hs = ReadCsv(Q + "/hits/hits_per_station.csv");
   if (!hs.empty()) {
@@ -231,6 +233,10 @@ void pi_questions_root(const char* qdir, const char* matched_csv, const char* ed
            "plane charge versus distance to the anode", out, rf);
   Profiles(st, "charge_vs_theta_u", "#theta_{u} (deg)", "plane charge (fC)", "51_charge_vs_theta_u",
            "plane charge versus angle across the wires", out, rf);
+  Profiles(st, "fraction_vs_anode", "track distance to nearest anode at mid-gap (mm)", "plane charge / avalanche ion charge",
+           "56_fraction_vs_anode", "induced fraction versus distance to the anode", out, rf);
+  Profiles(st, "fraction_vs_theta_u", "#theta_{u} (deg)", "plane charge / avalanche ion charge", "57_fraction_vs_theta_u",
+           "induced fraction versus angle across the wires", out, rf);
   Profiles(st, "asym_vs_anode", "track distance to nearest anode at mid-gap (mm)", "(Q_{U}-Q_{V})/(Q_{U}+Q_{V})", "52_asym_vs_anode",
            "U/V charge asymmetry versus distance to the anode", out, rf);
   Profiles(st, "asym_vs_theta_u", "#theta_{u} (deg)", "(Q_{U}-Q_{V})/(Q_{U}+Q_{V})", "53_asym_vs_theta_u",

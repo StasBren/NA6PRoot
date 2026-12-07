@@ -75,7 +75,13 @@ def binned(df, x, y, edges, series, figure, rows):
 
 # --------------------------------------------------------------------------------------------------------- strips
 TIMES = (100, 500, 7000)
-MU = None
+
+
+def fold_deg(t):
+    """Inclination relative to the chamber normal: event.json angles of tracks crossing the gap from +v to -v are near
+    +-180 deg; fold them to (-90, 90] keeping the sign of the transverse direction."""
+    t = float(t)
+    return t - math.copysign(180.0, t) if abs(t) > 90.0 else t
 
 
 def cmd_strips(a):
@@ -95,9 +101,10 @@ def cmd_strips(a):
         # strip coordinate (label units; strip m is centred at m) of the track at mid-gap, same stereo convention as
         # primary_lut.moments_rows: U measures w - tan*u, V measures w + tan*u
         x = {"U": (w_mid - tan * u_mid) / pitch, "V": (w_mid + tan * u_mid) / pitch}
+        tu, tw = fold_deg(ev["theta_u_deg"]), fold_deg(ev["theta_w_deg"])
         base = dict(event=r.id, station=ev.get("station"), momentum_GeV=ev["momentum_GeV"],
-                    path_mm=ev["path_length_mm"], theta_u_deg=ev["theta_u_deg"], theta_w_deg=ev["theta_w_deg"],
-                    abs_theta_w_deg=abs(ev["theta_w_deg"]), abs_theta_u_deg=abs(ev["theta_u_deg"]),
+                    path_mm=ev["path_length_mm"], theta_u_raw_deg=ev["theta_u_deg"], theta_w_raw_deg=ev["theta_w_deg"],
+                    theta_u_deg=tu, theta_w_deg=tw, abs_theta_w_deg=abs(tw), abs_theta_u_deg=abs(tu),
                     u_rel_mm=u_rel, d_anode_mm=d_anode, abs_d_anode_mm=abs(d_anode),
                     u_span_mm=abs(ev["u_out_mm"] - ev["u_in_mm"]), w_span_mm=abs(ev["w_out_mm"] - ev["w_in_mm"]),
                     ion_charge_fC=float(r.charge_fC), n_primaries=int(r.n_primaries) if r.n_primaries == r.n_primaries else -1)
@@ -116,6 +123,7 @@ def cmd_strips(a):
                 width = float(math.sqrt(max(((labels - cen) ** 2 * qp).sum() / qp.sum(), 0.0))) if qp.sum() > 0 else np.nan
                 lead = int(np.argmax(q))
                 base[f"Q_{p}_t{T}"] = tot
+                base[f"frac_{p}_t{T}"] = tot / float(r.charge_fC) if r.charge_fC > 0 else np.nan
                 base[f"lead_frac_{p}_t{T}"] = float(q[lead] / tot) if tot > 0 else np.nan
                 base[f"centroid_{p}_t{T}"] = cen
                 base[f"width_{p}_t{T}"] = width
@@ -134,22 +142,24 @@ def cmd_strips(a):
     out = fresh(a.out)
     D.to_csv(out / "strips_per_muon.csv", index=False)
     P.to_csv(out / "strip_profile_t100.csv", index=False)
-    # predeclared binning: angle tertiles (equal muon counts), fixed position bins
+    # fixed binning (folded angles, degrees; positions mm)
     figs = []
-    tw = np.quantile(D.abs_theta_w_deg, [0, 1 / 3, 2 / 3, 1]); tw[-1] += 1e-9
-    tu = np.quantile(D.theta_u_deg, np.linspace(0, 1, 7)); tu[-1] += 1e-9
+    tw = np.array([0.0, 2.0, 5.0, 10.0, 90.0])
+    tu = np.array([-90.0, -10.0, -5.0, -2.0, 0.0, 2.0, 5.0, 10.0, 90.0])
     dedges = np.linspace(-1.5, 1.5, 7)
     off_edges = np.arange(-6.25, 6.26, 0.5)
     for p in "UV":
-        for i in range(3):
+        for i in range(len(tw) - 1):
             sub = P[(P.plane == p) & (P.abs_theta_w_deg >= tw[i]) & (P.abs_theta_w_deg < tw[i + 1])]
             binned(sub, "offset", "frac", off_edges, f"{p}: |theta_w| {tw[i]:.1f}-{tw[i + 1]:.1f} deg", "profile_vs_theta_w", figs)
         for i, (lo, hi) in enumerate(((0, .5), (.5, 1.), (1., 1.5000001))):
             sub = P[(P.plane == p) & (P.abs_d_anode_mm >= lo) & (P.abs_d_anode_mm < hi)]
             binned(sub, "offset", "frac", off_edges, f"{p}: |d| {lo:.1f}-{min(hi, 1.5):.1f} mm", "profile_vs_anode", figs)
         for T in TIMES:
-            binned(D, "abs_theta_w_deg", f"width_{p}_t{T}", np.linspace(0, max(30, D.abs_theta_w_deg.max() + 1e-9), 7),
+            binned(D, "abs_theta_w_deg", f"width_{p}_t{T}", np.array([0, 1, 2, 3, 5, 8, 12, 20, 90.]),
                    f"{p} {T} ns", "width_vs_theta_w", figs)
+            binned(D, "d_anode_mm", f"frac_{p}_t{T}", dedges, f"{p} {T} ns", "fraction_vs_anode", figs)
+            binned(D, "theta_u_deg", f"frac_{p}_t{T}", tu, f"{p} {T} ns", "fraction_vs_theta_u", figs)
             binned(D, "d_anode_mm", f"Q_{p}_t{T}", dedges, f"{p} {T} ns", "charge_vs_anode", figs)
             binned(D, "theta_u_deg", f"Q_{p}_t{T}", tu, f"{p} {T} ns", "charge_vs_theta_u", figs)
             binned(D, "d_anode_mm", f"residual_{p}_t{T}", dedges, f"{p} {T} ns", "residual_vs_anode", figs)
@@ -158,12 +168,16 @@ def cmd_strips(a):
         binned(D, "d_anode_mm", f"asym_UV_t{T}", dedges, f"{T} ns", "asym_vs_anode", figs)
         binned(D, "theta_u_deg", f"asym_UV_t{T}", tu, f"{T} ns", "asym_vs_theta_u", figs)
     pd.DataFrame(figs).to_csv(out / "profiles.csv", index=False)
-    summ = dict(muons=len(D), accepted_of=len(run.ev), theta_w_tertiles_deg=tw.tolist(), theta_u_sextiles_deg=tu.tolist(),
+    summ = dict(muons=len(D), accepted_of=len(run.ev), theta_w_bins_deg=tw.tolist(), theta_u_bins_deg=tu.tolist(),
+                muons_per_theta_w_bin=np.histogram(D.abs_theta_w_deg, tw)[0].tolist(),
+                muons_per_theta_u_bin=np.histogram(D.theta_u_deg, tu)[0].tolist(),
+                folded_angles=int(((D.theta_u_raw_deg.abs() > 90) | (D.theta_w_raw_deg.abs() > 90)).sum()),
                 residual_mean_strips={f"{p}_t{T}": float(D[f"residual_{p}_t{T}"].mean()) for p in "UV" for T in TIMES},
                 residual_rms_strips={f"{p}_t{T}": float(D[f"residual_{p}_t{T}"].std()) for p in "UV" for T in TIMES},
                 note="Only K2A-accepted muons (blocked ones are the high-charge tail, see PI document). Charges include "
                      "the prompt-electron part. Strip coordinate of the track from the extract geometry; a non-zero mean "
-                     "residual would indicate a convention offset, not physics. Angle bins are tertiles of the sample.")
+                     "residual would indicate a convention offset, not physics. Angles folded to (-90, 90] relative to the "
+                     "chamber normal; fraction = plane charge / avalanche ion charge.")
     jwrite(out / "summary.json", summ)
     print(json.dumps(summ, indent=1))
 

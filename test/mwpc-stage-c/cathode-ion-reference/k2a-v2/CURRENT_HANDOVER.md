@@ -96,7 +96,10 @@ User explicitly requires cost/accuracy tradeoff. Pfeiffer Table 2: 10k 1GeV e- i
 ## New-chat continuity
 Use [PROJECT_MANIFEST.md](PROJECT_MANIFEST.md) as stable root and [NEW_CHAT_PROMPT.md](NEW_CHAT_PROMPT.md) to start continuation chats. Mandatory reading includes latest handover, chronological validation, geometry contract, thesis methods and independent review; topic-specific files and local data map in manifest. Update handover and chronology after measured steps, manifest when relevant file/artifact families or branch change. Current files over stale chat memory.
 
-## Claude parallel downstream validation (2026-12-05) — audit COMPLETE, full-crossing PREPARED, micro run pending
+## Claude parallel downstream validation — audit COMPLETE; full-crossing microscopic vs LUT2 **PASS** (2026-12-07)
+Full-crossing result (chronology 2026-12-07): all predeclared gates pass; birth ratio 1.006, UV Q100 ratio 1.007, survival +0.41 pp, PIT KS p 0.86/0.97. Surface stratum unresolved (4 electrons). Next Claude item: S0 direct ion transport vs central33 regression on these microscopic reservoirs.
+
+### Claude parallel downstream validation (2026-12-05) — audit COMPLETE, full-crossing PREPARED, micro run pending
 Actual WSL: seed/dispersion audit complete (numbers in chronology): no configuration difference; table rebuild excluded as cause; non-surface pilot excess = fluctuation (state-matched P≈0.015), combined agrees with LUT2; LUT2 cathode-surface deficit confirmed (combined 29 vs 11.9 zeros, P≈1e-6). Heed boundary pinning: 2.5% of mixed-panel reference electrons within 1 µm of a cathode vs 0.01–0.02% in the muon/hadron holdouts — likely e±/slow-particle source property, species join pending (relevant to the e± work). Full-crossing prepare complete: 120 crossings, 10,151 electrons, 4 surface, null calibration 22 powered gates (B_zvar, U_zvar underpowered), joint specificity 0.925. Next: `run --parallel 4`, then `report`.
 Earlier status of this section (before execution):
 Division of work agreed by the user: ChatGPT owns e±, low-energy hadrons and the remaining inexpensive hadron statistical diagnostics; Claude owns independent downstream validation (matched-start audit, full-crossing microscopic vs LUT2, historical configuration, later S0 vs central33). Do not duplicate; coordinate through this file.
