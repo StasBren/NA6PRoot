@@ -880,3 +880,17 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 source "$HOME/na6p/install/geant4/bin/geant4.sh"
 "$V" "$P/g4_pai_box_recover.py" --bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" --tag v1
 ```
+
+## Deposition-driven source simplification screen — prepared 2026-12-07, not executed
+
+User asked to continue; no recovery terminal result yet. Six audited PAI v2 arms sufficient independently of timing recovery. New edep_source_screen.py (236757b) read-only comparison of STANDARD, PAI, PAIphoton DETAIL archives against existing independent Heed delta probe. Verified actual code/schema g4_pai_box_benchmark.py, g4_electron_box_statistics.py, electron_delta_probe.py and electron-domain-probe/heed_delta_electron_probe.cc. Hash gates on both raw archives, detail reconstruction and SUMMARY/DETAIL parity, exact reference replicate/retention census, no overlapping G4/Heed seeds. 18 injection nodes,64 G4 per model and32 Heed/node, shared G4 seeds across model arms. No new transport or avalanche.
+
+Expected electron mass = max(Edep-NIEL,0)/28.4eV (diagnostic proxy, not microscopic ionization energy or calibrated W). A0 deposits all event/all-descendant weight at Edep-weighted step midpoint centroid; A1 distributes weight uniformly along true G4 step chords with 32 midpoint quadrature samples, 8 vs32 numerical sensitivity; MIDPOINT and ENDPOINT controls. Time interpolated along step, not thermalization time. Apply same nominal gas-box and virtual 15um radius/3mm wire pitch start cut as Heed probe, preserve original Heed retained flags. Compare to retained electrons and separately report Heed ion mean, no added incident electron correction or Fano/integer sampling yet. Report expected yield/retention/variance, pointwise independent-event bootstrap 2000 draws, pooled spatial centroid/RMS, charge-weighted within-event RMS, time and near-cathode fraction. Nearest-wire and U/V coordinate projection histograms (3mm,1.7mm,tan=.1) with total variation distance and number of projected bins carrying >=5% event mass. These are source-position proxies, not actual collecting wire or induced strip hits. No fit, no equivalence gate, no production source acceptance. Event centroid may lie in wire: report lost weight rather than clip. 32-reference samples limit precision; uniform deposition and virtual-wire cuts diagnostic only. Next choose whether to carry A1 to downstream LUT2/central33 matched response test, or develop A2 local spread on independent training data, with explicit integer yield law and boundary/particle ownership; no duplicate Heed/Geant4 secondary regeneration.
+
+Commands:
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_source_screen.py"
+```
+Output $R/edep_source_screen_v1/{summary.json,yield.csv,spatial.csv,projection.csv,quadrature.csv,events.csv}. Source reviewed only, not WSL executed. Pending PAI recovery remains separate (g4_pai_box_recover.py), may run first or after screen. Frozen models unchanged.
