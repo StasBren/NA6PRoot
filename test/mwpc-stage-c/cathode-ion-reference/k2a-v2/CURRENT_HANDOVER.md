@@ -206,3 +206,13 @@ export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
  --heed-bin "$R/electron_domain_probe_build_v1/mwpc_heed_delta_electron_probe_v1" --n 512
 ```
 Outputs $R/edep_source_holdout_v1. Next choose source strategy after higher-statistics results; no fitting to holdout; integer yield and downstream validation separate. PAI timing recovery still pending, independent. Frozen models unchanged.
+
+## Latest WSL — independent midpoint panel complete; tail audit prepared (2026-12-07)
+
+All 36,864 injections completed; each G4 model9216 and Heed9216, all numerical/API gates passed. Fixed midpoint W28.4 proxy, no fit. Mean absolute yield deviations STANDARD/PAI/PAIphoton 8.40/9.61/11.11%; exploratory pointwise equivalence CI entirely within ±10% 8/8/9 of18; outside1/1/2. Seven low-energy nodes (1keV all,3 and10keV central) pass all models. 3keV near exit confirmed +20.1/+21.2/+19.2% (all CIs entirely >1.1), 30keV normal PAIphoton +35.1% also outside. 30keV near exit ~half Heed mean but wide uncertainty; no demonstrated PAI superiority; slight PAI spatial advantage. Prefer STANDARD as minimal candidate only, not frozen. Detailed ratios and limitations in chronology. New read-only edep_source_tail_audit.py (0c30f6d) compares old/new Heed tails, retained vs reported electron/ion counts, exact capped/excess mean difference, G4 escape/containment and terminal step deposit, bootstrap intervals. No new transport, no Heed energy ledger, no causal claims.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_source_tail_audit.py"
+```
+Output $R/edep_source_tail_audit_v1, script not executed. Next choose targeted boundary physics investigation and downstream integer-source pilot within supported regime. PAI timing recovery pending separately. Frozen models untouched.
