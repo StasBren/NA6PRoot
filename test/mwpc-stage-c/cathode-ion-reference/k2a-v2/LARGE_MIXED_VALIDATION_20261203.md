@@ -947,3 +947,6 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_source_tail_audit.py"
 ```
 Outputs $R/edep_source_tail_audit_v1/{summary.json,g4_tail.csv,cap_decomposition.csv,heed_accounting.csv,heed_reference_tail.csv}. New script not executed. PAI timing recovery still independently pending. Frozen models unchanged.
+
+## 2026-12-07 Claude — PI strip response vs incidence (strip_incidence_v2)
+Executed in WSL: native 35,802/35,806 accepted, scan 9,450/9,450. Width 1.45 → 1.71 strips from θ_w 0° to 45°; centroid spread 0.10 → 0.38 strips; induced fraction flat in θ_u, −7% from wire to cell edge. Scan residual mean non-zero and odd in dw/dv: per-plane parallax, v_eff ≈ ±0.38 mm at 7 µs (U upper cathode +, V lower −). `pi_questions.py` extended with the parallax fit and figures 64–65; rerun on the existing v2 waveforms pending. No model, LUT or kernel changed.

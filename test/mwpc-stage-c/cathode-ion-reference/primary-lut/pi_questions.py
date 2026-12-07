@@ -7,7 +7,9 @@ pi_questions_root.C draws the figures (and the Landau fits) from these files.
            geometry from the extract (event.json, frame.json). Per muon and plane U/V at 100, 500, 7000 ns: total,
            lead-strip fraction, charge-weighted centroid and RMS width (strips), residual to the track's strip
            coordinate; versus |theta_w| (along the wires, spreads charge over strips), theta_u (across the wires) and
-           the track's distance to the nearest anode at mid-gap. Also the strip-charge profile around the track.
+           the track's distance to the nearest anode at mid-gap. Also the strip-charge profile around the track, and
+           the per-plane parallax (residual versus the signed slope dw/dv: each cathode sees the nearer half-track).
+           Also reads strip_incidence_scan.py samples (STRIP_INCIDENCE/{native,scan}/{run,extract}).
   wvalue   effective W of direct Heed = sum of cluster energy transfers / sum of conduction electrons, per source and
            particle species, from existing Heed cluster tables (energy_transfer_eV, n_original).
   dedx     Geant4 energy deposit per mm versus beta*gamma, per species, from the 147-collision native bank
@@ -115,11 +117,22 @@ def cmd_strips(a):
         # primary_lut.moments_rows: U measures w - tan*u, V measures w + tan*u
         x = {"U": (w_mid - tan * u_mid) / pitch, "V": (w_mid + tan * u_mid) / pitch}
         tu, tw = fold_deg(ev["theta_u_deg"]), fold_deg(ev["theta_w_deg"])
+        # track slopes per mm of v (gap direction); sign fixed by geometry, not by the folded angle convention
+        # (older extracts carry no v_in/v_out: fall back to the folded angles, theta = atan(d./dv) by construction)
+        if "v_in_mm" in ev and "v_out_mm" in ev and abs(ev["v_out_mm"] - ev["v_in_mm"]) > 1e-9:
+            dv = ev["v_out_mm"] - ev["v_in_mm"]
+            dw_dv, du_dv, slope_src = (ev["w_out_mm"] - ev["w_in_mm"]) / dv, (ev["u_out_mm"] - ev["u_in_mm"]) / dv, "endpoints"
+        else:
+            dw_dv, du_dv, slope_src = math.tan(math.radians(tw)), math.tan(math.radians(tu)), "folded_angles"
         base = dict(event=r.id, station=ev.get("station"), momentum_GeV=ev["momentum_GeV"],
                     path_mm=ev["path_length_mm"], theta_u_raw_deg=ev["theta_u_deg"], theta_w_raw_deg=ev["theta_w_deg"],
                     theta_u_deg=tu, theta_w_deg=tw, abs_theta_w_deg=abs(tw), abs_theta_u_deg=abs(tu),
                     u_rel_mm=u_rel, d_anode_mm=d_anode, abs_d_anode_mm=abs(d_anode),
                     u_span_mm=abs(ev["u_out_mm"] - ev["u_in_mm"]), w_span_mm=abs(ev["w_out_mm"] - ev["w_in_mm"]),
+                    dw_dv=dw_dv, du_dv=du_dv, slope_source=slope_src, theta_w_signed_deg=math.degrees(math.atan(dw_dv)) if dw_dv == dw_dv else np.nan,
+                    # strip-coordinate change per mm of v (strips/mm): a plane whose centroid follows the track at height
+                    # v_eff shows residual = v_eff * g (parallax; U on the upper cathode v=+3 mm, V on the lower)
+                    g_U=(dw_dv - tan * du_dv) / pitch, g_V=(dw_dv + tan * du_dv) / pitch,
                     ion_charge_fC=float(r.charge_fC), n_primaries=int(r.n_primaries) if r.n_primaries == r.n_primaries else -1)
         w = run.waves(r)
         dt = float(r.dt_ns)
@@ -189,10 +202,29 @@ def cmd_strips(a):
             binned(D, "theta_u_deg", f"Q_{p}_t{T}", tu, f"{p} {T} ns", "charge_vs_theta_u", figs)
             binned(D, "d_anode_mm", f"residual_{p}_t{T}", dedges, f"{p} {T} ns", "residual_vs_anode", figs)
         binned(D, "frac_track_" + p, f"lead_frac_{p}_t100", np.linspace(-.5, .5, 11), f"{p} 100 ns", "lead_vs_strip_phase", figs)
+    # parallax: residual = v_eff * g per plane and time (least squares through the origin); v_eff in mm from mid-gap
+    sw = np.array([float(x) for x in a.signed_w_edges.split(",")])
+    parallax = {}
+    for p in "UV":
+        for T in TIMES:
+            r, g = D[f"residual_{p}_t{T}"].to_numpy(float), D[f"g_{p}"].to_numpy(float)
+            ok = np.isfinite(r) & np.isfinite(g)
+            veff = float((r[ok] * g[ok]).sum() / (g[ok] ** 2).sum()) if (g[ok] ** 2).sum() > 0 else float("nan")
+            res = r - g * veff
+            se = float(math.sqrt(((res[ok]) ** 2).sum() / max(ok.sum() - 1, 1) / (g[ok] ** 2).sum())) if (g[ok] ** 2).sum() > 0 else float("nan")
+            D[f"residual_corr_{p}_t{T}"] = res
+            # RMS about zero (a residual should be zero-mean), before and after the correction
+            parallax[f"{p}_t{T}"] = dict(v_eff_mm=veff, v_eff_err_mm=se, rms0_before=float(np.sqrt(np.mean(r[ok] ** 2))),
+                                         rms0_after=float(np.sqrt(np.mean(res[ok] ** 2))), mean_after=float(res[ok].mean()),
+                                         n=int(ok.sum()))
+            binned(D, "theta_w_signed_deg", f"residual_{p}_t{T}", sw, f"{p} {T} ns", "residual_vs_theta_w_signed", figs)
+        for T in (100, 7000):
+            binned_rms(D, "abs_theta_w_deg", f"residual_corr_{p}_t{T}", wedges, f"{p} {T} ns", "resolution_corr_vs_theta_w", figs)
     for T in TIMES:
         binned(D, "d_anode_mm", f"asym_UV_t{T}", dedges, f"{T} ns", "asym_vs_anode", figs)
         binned(D, "theta_u_deg", f"asym_UV_t{T}", tu, f"{T} ns", "asym_vs_theta_u", figs)
     pd.DataFrame(figs).to_csv(out / "profiles.csv", index=False)
+    D.to_csv(out / "strips_per_muon.csv", index=False)          # again, now with the parallax-corrected residuals
     # K2A-blocked crossings per angle bin (they are excluded above): needed to read the large-angle bins honestly
     cen = []
     for _, r in run.ev.iterrows():
@@ -211,9 +243,12 @@ def cmd_strips(a):
                 folded_angles=int(((D.theta_u_raw_deg.abs() > 90) | (D.theta_w_raw_deg.abs() > 90)).sum()),
                 residual_mean_strips={f"{p}_t{T}": float(D[f"residual_{p}_t{T}"].mean()) for p in "UV" for T in TIMES},
                 residual_rms_strips={f"{p}_t{T}": float(D[f"residual_{p}_t{T}"].std()) for p in "UV" for T in TIMES},
+                parallax=parallax, slope_source=D.slope_source.value_counts().to_dict(),
                 note="Only K2A-accepted muons (blocked ones are the high-charge tail, see PI document). Charges include "
-                     "the prompt-electron part. Strip coordinate of the track from the extract geometry; a non-zero mean "
-                     "residual would indicate a convention offset, not physics. Angles folded to (-90, 90] relative to the "
+                     "the prompt-electron part. Strip coordinate of the track at mid-gap from the extract geometry. Each cathode "
+                     "plane weights the half of the track nearer to it (ions drift towards it), so an inclined track gives "
+                     "residual = v_eff * g (parallax; see 'parallax', g = strip shift per mm of v). A residual left after "
+                     "that, or a non-zero mean at zero slope, would be a convention offset. Angles folded to (-90, 90] relative to the "
                      "chamber normal; fraction = plane charge / avalanche ion charge.")
     jwrite(out / "summary.json", summ)
     print(json.dumps(summ, indent=1))
@@ -411,6 +446,8 @@ def main():
     s.add_argument("--theta-w-edges", default="0,2,5,10,90"); s.add_argument("--theta-u-edges", default="-90,-10,-5,-2,0,2,5,10,90")
     s.add_argument("--width-edges", default="0,1,2,3,5,8,12,20,90"); s.add_argument("--d-bins", type=int, default=6)
     s.add_argument("--profile-planes", default="UV")
+    s.add_argument("--signed-w-edges", default="-90,-30,-20,-10,-5,-2,2,5,10,20,30,90",
+                   help="bins of the signed angle along the wires, atan(dw/dv), for the parallax figure")
     s = sub.add_parser("wvalue"); s.add_argument("--root", required=True); s.add_argument("--out", required=True)
     s = sub.add_parser("dedx"); s.add_argument("--bank", required=True); s.add_argument("--out", required=True)
     s = sub.add_parser("hits"); s.add_argument("--export-root"); s.add_argument("--bank"); s.add_argument("--out", required=True); s.add_argument("--jobs", type=int, default=4)

@@ -7,7 +7,7 @@
 //   Q_DIR/strips/profiles.csv  Q_DIR/dedx/profiles.csv  Q_DIR/hits/hits_per_station.csv  (each optional)
 //   MATCHED_EVENTS_CSV         pi_c33_977_vN/match/matched_events.csv (edep_keV, electrons, ion_charge_fC, UV_ion_t100_fC)
 //   EDEP2M_DIR                 pi_edep_2m_vN (histograms.csv, one_per_parent edep_keV), or "" to skip
-// Figures: 40-44 Landau fits, 45 dE/dx vs beta*gamma, 46 chambers per muon per station, 47-58 strip response.
+// Figures: 40-44 Landau fits, 45 dE/dx vs beta*gamma, 46 chambers per muon per station, 47-63 strip response, 64-65 parallax.
 #include <TCanvas.h>
 #include <TF1.h>
 #include <TFile.h>
@@ -227,9 +227,9 @@ void pi_questions_root(const char* qdir, const char* matched_csv, const char* ed
   // ---- 47-58 strip response versus incidence
   const Table st = ReadCsv(Q + "/strips/profiles.csv");
   Profiles(st, "profile_vs_theta_w", "strip offset from track (strips)", "fraction of plane charge at 100 ns", "47_strip_profile_vs_theta_w",
-           "977 muons: strip charge around the track, by |#theta_{w}|", out, rf);
+           "strip charge around the track, by |#theta_{w}|", out, rf);
   Profiles(st, "profile_vs_anode", "strip offset from track (strips)", "fraction of plane charge at 100 ns", "48_strip_profile_vs_anode",
-           "977 muons: strip charge around the track, by distance to anode", out, rf);
+           "strip charge around the track, by distance to anode", out, rf);
   Profiles(st, "width_vs_theta_w", "|#theta_{w}| (deg)", "charge RMS width (strips)", "49_width_vs_theta_w",
            "cluster width versus angle along the wires", out, rf);
   Profiles(st, "charge_vs_anode", "track distance to nearest anode at mid-gap (mm)", "plane charge (fC)", "50_charge_vs_anode",
@@ -260,6 +260,10 @@ void pi_questions_root(const char* qdir, const char* matched_csv, const char* ed
            "lead-strip fraction versus angle along the wires", out, rf);
   Profiles(st, "width_vs_theta_u", "#theta_{u} (deg)", "charge RMS width (strips)", "63_width_vs_theta_u",
            "cluster width versus angle across the wires", out, rf);
+  Profiles(st, "residual_vs_theta_w_signed", "signed #theta_{w} = atan(dw/dv) (deg)", "centroid - track at mid-gap (strips)",
+           "64_parallax_residual_vs_signed_theta_w", "parallax: each cathode sees the nearer half-track", out, rf);
+  Profiles(st, "resolution_corr_vs_theta_w", "|#theta_{w}| (deg)", "RMS of centroid - track at v_{eff} (strips)",
+           "65_resolution_after_parallax_vs_theta_w", "centroid spread after the per-plane parallax correction", out, rf);
   rf.Close();
   std::printf("PASS PI question figures -> %s\n", out.c_str());
 }
