@@ -20,6 +20,7 @@ For PI/presentation work also read the current PI waveform document and dataset 
 | [k2a-v2 README](README.md) | Historical K2A-v2a/v2b development; older status snapshots superseded by later reports |
 | [primary-lut README](../primary-lut/README.md) | LUT2 development, plotting, command references; follow newer status pointers |
 | [Stage C README](../../README.md) | Native detector-response integration and test structure |
+| [INDEPENDENT_ELECTRON_SOURCE_REVIEW_20261207.md](INDEPENDENT_ELECTRON_SOURCE_REVIEW_20261207.md) | Claude's independent review of the electron primary-ionisation candidate: installed Heed delta/Geant4/TrackDegrade source findings, numerical vs physical classification, broadening, library vs Geant4 ownership, prioritised discriminating experiments (P0–P4); read before choosing the next electron model |
 | [INDEPENDENT_HADRON_DOWNSTREAM_REVIEW_20261205.md](INDEPENDENT_HADRON_DOWNSTREAM_REVIEW_20261205.md) | Completed follow-up review, coverage priority, downstream gates; read with latest handover |
 | [CLAUDE_REVIEW_REQUEST_20261205.md](CLAUDE_REVIEW_REQUEST_20261205.md) | Historical review request; response in independent hadron/downstream review |
 | [FULL_CROSSING_LUT2_CRITERIA_20261205.md](FULL_CROSSING_LUT2_CRITERIA_20261205.md) | Claude's predeclared gates/verdict rule for full-crossing microscopic vs LUT2 (hash-locked by plan.json) |
