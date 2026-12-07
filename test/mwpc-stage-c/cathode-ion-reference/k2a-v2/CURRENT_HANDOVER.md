@@ -228,3 +228,13 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_lut2_birth_screen.py"
 ```
 Output $R/edep_lut2_birth_screen_v1; script not executed. Next sampled K2A response pilot after examining expected birth and variance. Boundary physics remains separate unresolved, no global W retune, no frozen changes. PAI timing recovery pending.
+
+## Latest WSL — exact birth screen complete, sampled low-energy K2A pilot prepared (2026-12-07)
+
+Actual $R/edep_lut2_birth_screen_v1 complete. Seven previously identified low-energy nodes (1keV all,3/10keV central) expected birth ratios .987737–.999686, all pointwise 95% CIs within ±1.9%; binomial F~.2 birth variance ratios .9520–1.1387, six of seven within5% by point estimates. Rounding underdispersed and Poisson overdispersed in contained low-energy cases. High-energy birth variance ratios up to26.93; near-exit zero birth probabilities binomial vs Heed at30/60/100keV .22907/.00598, .43774/.05584, .58004/.15026. Do not extend candidate to escaping/high-energy configurations; no global Fano tuning. Detailed measured numbers and limitations in chronology. New edep_k2a_low_energy.py (efafb23): 256 hash-selected existing source draws per arm per seven nodes, fresh binomial/mark and LUT2 randomness, 3584 response rows. Same synthetic frame, frozen LUT2 and central33, summed U/V/UV ion Q100, wire count and cloud timing diagnostics; no actual strip multiplicity or electronics. Not a fresh source holdout. Retain blocked responses as unknown, pointwise bootstrap mean/variance, no acceptance/freeze.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_k2a_low_energy.py" --central-bin "$R/k2a_sparse_build_v1/k2a_batch_central33_100ns" --n 256
+```
+Output $R/edep_k2a_low_energy_v1. Script not executed. Next evaluate response and decide fresh geometry/domain validation vs transport boundary investigation; PAI recovery remains pending. Frozen artifacts unchanged.
