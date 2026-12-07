@@ -245,6 +245,18 @@ void pi_questions_root(const char* qdir, const char* matched_csv, const char* ed
            "strip centroid residual versus distance to the anode", out, rf);
   Profiles(st, "lead_vs_strip_phase", "track position inside its strip (strips)", "lead-strip charge fraction", "55_lead_vs_strip_phase",
            "charge sharing between strips", out, rf);
+  Profiles(st, "profile_vs_theta_u", "strip offset from track (strips)", "fraction of plane charge at 100 ns", "58_strip_profile_vs_theta_u",
+           "strip charge around the track, by #theta_{u}", out, rf);
+  Profiles(st, "resolution_vs_theta_w", "|#theta_{w}| (deg)", "RMS of centroid - track (strips)", "59_resolution_vs_theta_w",
+           "intrinsic centroid spread versus angle along the wires", out, rf);
+  Profiles(st, "resolution_vs_theta_u", "#theta_{u} (deg)", "RMS of centroid - track (strips)", "60_resolution_vs_theta_u",
+           "intrinsic centroid spread versus angle across the wires", out, rf);
+  Profiles(st, "nstrips_vs_theta_w", "|#theta_{w}| (deg)", "strips with > 5% of the plane charge", "61_nstrips_vs_theta_w",
+           "cluster size versus angle along the wires", out, rf);
+  Profiles(st, "lead_vs_theta_w", "|#theta_{w}| (deg)", "lead-strip charge fraction", "62_lead_vs_theta_w",
+           "lead-strip fraction versus angle along the wires", out, rf);
+  Profiles(st, "width_vs_theta_u", "#theta_{u} (deg)", "charge RMS width (strips)", "63_width_vs_theta_u",
+           "cluster width versus angle across the wires", out, rf);
   rf.Close();
   std::printf("PASS PI question figures -> %s\n", out.c_str());
 }

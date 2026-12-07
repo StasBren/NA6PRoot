@@ -61,6 +61,19 @@ def jwrite(p, obj):
     Path(p).write_text(json.dumps(obj, indent=1, default=lambda x: x.item() if hasattr(x, "item") else str(x)) + "\n")
 
 
+def binned_rms(df, x, y, edges, series, figure, rows):
+    """Per bin RMS of y about its mean (stored in 'mean'), with its approximate standard error RMS/sqrt(2n)."""
+    k = np.digitize(df[x].to_numpy(), edges) - 1
+    for i in range(len(edges) - 1):
+        v = df[y].to_numpy()[(k == i) & np.isfinite(df[y].to_numpy())]
+        if len(v) < 5:
+            continue
+        r = float(v.std())
+        rows.append(dict(figure=figure, series=series, x_lo=edges[i], x_hi=edges[i + 1],
+                         x_mean=float(df[x].to_numpy()[k == i].mean()), n=len(v), mean=r, rms=np.nan,
+                         sem=r / math.sqrt(2 * len(v))))
+
+
 def binned(df, x, y, edges, series, figure, rows):
     """Profile of y in bins of x: mean, RMS, standard error of the mean, n (means/RMS only)."""
     k = np.digitize(df[x].to_numpy(), edges) - 1
@@ -142,22 +155,34 @@ def cmd_strips(a):
     out = fresh(a.out)
     D.to_csv(out / "strips_per_muon.csv", index=False)
     P.to_csv(out / "strip_profile_t100.csv", index=False)
-    # fixed binning (folded angles, degrees; positions mm)
+    # binning (folded angles, degrees; positions mm); defaults for the 977-muon sample, overridable for larger samples
     figs = []
-    tw = np.array([0.0, 2.0, 5.0, 10.0, 90.0])
-    tu = np.array([-90.0, -10.0, -5.0, -2.0, 0.0, 2.0, 5.0, 10.0, 90.0])
-    dedges = np.linspace(-1.5, 1.5, 7)
+    tw = np.array([float(x) for x in a.theta_w_edges.split(",")])
+    tu = np.array([float(x) for x in a.theta_u_edges.split(",")])
+    wedges = np.array([float(x) for x in a.width_edges.split(",")])
+    dedges = np.linspace(-1.5, 1.5, a.d_bins + 1)
     off_edges = np.arange(-6.25, 6.26, 0.5)
+    for p in a.profile_planes:
+        for i in range(len(tu) - 1):
+            sub = P[(P.plane == p) & (P.theta_u_deg >= tu[i]) & (P.theta_u_deg < tu[i + 1])]
+            binned(sub, "offset", "frac", off_edges, f"{p}: theta_u {tu[i]:.0f}-{tu[i + 1]:.0f} deg", "profile_vs_theta_u", figs)
     for p in "UV":
+        for T in (100, 7000):
+            binned_rms(D, "abs_theta_w_deg", f"residual_{p}_t{T}", wedges, f"{p} {T} ns", "resolution_vs_theta_w", figs)
+            binned_rms(D, "theta_u_deg", f"residual_{p}_t{T}", tu, f"{p} {T} ns", "resolution_vs_theta_u", figs)
+            binned(D, "abs_theta_w_deg", f"nstrips5_{p}_t{T}", wedges, f"{p} {T} ns", "nstrips_vs_theta_w", figs)
+            binned(D, "abs_theta_w_deg", f"lead_frac_{p}_t{T}", wedges, f"{p} {T} ns", "lead_vs_theta_w", figs)
+            binned(D, "theta_u_deg", f"width_{p}_t{T}", tu, f"{p} {T} ns", "width_vs_theta_u", figs)
+    for p in a.profile_planes:
         for i in range(len(tw) - 1):
             sub = P[(P.plane == p) & (P.abs_theta_w_deg >= tw[i]) & (P.abs_theta_w_deg < tw[i + 1])]
             binned(sub, "offset", "frac", off_edges, f"{p}: |theta_w| {tw[i]:.1f}-{tw[i + 1]:.1f} deg", "profile_vs_theta_w", figs)
         for i, (lo, hi) in enumerate(((0, .5), (.5, 1.), (1., 1.5000001))):
             sub = P[(P.plane == p) & (P.abs_d_anode_mm >= lo) & (P.abs_d_anode_mm < hi)]
             binned(sub, "offset", "frac", off_edges, f"{p}: |d| {lo:.1f}-{min(hi, 1.5):.1f} mm", "profile_vs_anode", figs)
+    for p in "UV":
         for T in TIMES:
-            binned(D, "abs_theta_w_deg", f"width_{p}_t{T}", np.array([0, 1, 2, 3, 5, 8, 12, 20, 90.]),
-                   f"{p} {T} ns", "width_vs_theta_w", figs)
+            binned(D, "abs_theta_w_deg", f"width_{p}_t{T}", wedges, f"{p} {T} ns", "width_vs_theta_w", figs)
             binned(D, "d_anode_mm", f"frac_{p}_t{T}", dedges, f"{p} {T} ns", "fraction_vs_anode", figs)
             binned(D, "theta_u_deg", f"frac_{p}_t{T}", tu, f"{p} {T} ns", "fraction_vs_theta_u", figs)
             binned(D, "d_anode_mm", f"Q_{p}_t{T}", dedges, f"{p} {T} ns", "charge_vs_anode", figs)
@@ -168,7 +193,19 @@ def cmd_strips(a):
         binned(D, "d_anode_mm", f"asym_UV_t{T}", dedges, f"{T} ns", "asym_vs_anode", figs)
         binned(D, "theta_u_deg", f"asym_UV_t{T}", tu, f"{T} ns", "asym_vs_theta_u", figs)
     pd.DataFrame(figs).to_csv(out / "profiles.csv", index=False)
-    summ = dict(muons=len(D), accepted_of=len(run.ev), theta_w_bins_deg=tw.tolist(), theta_u_bins_deg=tu.tolist(),
+    # K2A-blocked crossings per angle bin (they are excluded above): needed to read the large-angle bins honestly
+    cen = []
+    for _, r in run.ev.iterrows():
+        ev = json.loads((ext / f"{r.id}.event.json").read_text())
+        cen.append(dict(abs_theta_w_deg=abs(fold_deg(ev["theta_w_deg"])), theta_u_deg=fold_deg(ev["theta_u_deg"]),
+                        accepted=bool(r.k2a_usable), status=r.k2a_status))
+    C = pd.DataFrame(cen)
+    C["tw_bin"] = pd.cut(C.abs_theta_w_deg, wedges, right=False)
+    C["tu_bin"] = pd.cut(C.theta_u_deg, tu, right=False)
+    C.groupby(["tw_bin", "tu_bin"], observed=True).accepted.agg(["size", "sum"]).rename(
+        columns={"size": "crossings", "sum": "accepted"}).reset_index().astype(str).to_csv(out / "k2a_census_by_angle.csv", index=False)
+    blocked_status = C[~C.accepted].status.value_counts().to_dict()
+    summ = dict(muons=len(D), accepted_of=len(run.ev), blocked_status=blocked_status, theta_w_bins_deg=tw.tolist(), theta_u_bins_deg=tu.tolist(),
                 muons_per_theta_w_bin=np.histogram(D.abs_theta_w_deg, tw)[0].tolist(),
                 muons_per_theta_u_bin=np.histogram(D.theta_u_deg, tu)[0].tolist(),
                 folded_angles=int(((D.theta_u_raw_deg.abs() > 90) | (D.theta_w_raw_deg.abs() > 90)).sum()),
@@ -371,6 +408,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("strips"); s.add_argument("--run", required=True); s.add_argument("--extract", required=True); s.add_argument("--out", required=True)
+    s.add_argument("--theta-w-edges", default="0,2,5,10,90"); s.add_argument("--theta-u-edges", default="-90,-10,-5,-2,0,2,5,10,90")
+    s.add_argument("--width-edges", default="0,1,2,3,5,8,12,20,90"); s.add_argument("--d-bins", type=int, default=6)
+    s.add_argument("--profile-planes", default="UV")
     s = sub.add_parser("wvalue"); s.add_argument("--root", required=True); s.add_argument("--out", required=True)
     s = sub.add_parser("dedx"); s.add_argument("--bank", required=True); s.add_argument("--out", required=True)
     s = sub.add_parser("hits"); s.add_argument("--export-root"); s.add_argument("--bank"); s.add_argument("--out", required=True); s.add_argument("--jobs", type=int, default=4)
