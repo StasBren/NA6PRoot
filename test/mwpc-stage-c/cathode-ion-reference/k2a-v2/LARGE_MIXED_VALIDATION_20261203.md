@@ -927,3 +927,23 @@ export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
  --heed-bin "$R/electron_domain_probe_build_v1/mwpc_heed_delta_electron_probe_v1" --n 512
 ```
 Output $R/edep_source_holdout_v1/{plan.json,progress.json,summary.json,yield.csv,projection.csv,heed_nodes.csv,STANDARD/,PAI/,PAIphoton/,E*/}. Need distinguish fixed-midpoint screening from actual electron generation. Next if acceptable, explicit integer sampling with conditional yield law and downstream response; if discrepancies confirmed, diagnose transport vs W/escape and consider degradation library, not node-specific retune on test. Existing Heed probe at high energy not proven truth; no experimental validation.
+
+## Fresh midpoint panel — actual WSL COMPLETE, 2026-12-07
+
+Checkout 8c25e5f. STANDARD/PAI/PAIphoton each 9216 events passed energy balance, limits, effective model and detail reconstruction; Heed all18 nodes x512 passed process/diagnostic/census gates. 36,864 total injections (G4 models share seeds, not independent across model arms); output $R/edep_source_holdout_v1/summary.json. Fixed W proxy and midpoint, no fit. Ratio to Heed retained mean (STANDARD/PAI/PAIphoton) from terminal:
+| E keV | parallel | normal | near exit |
+|---:|---|---|---|
+|1|.989417/.989417/.989417|.987737/.987737/.987737|.994274/.994274/.994274|
+|3|.997133/.997133/.997133|.997943/.997943/.997943|1.200611/1.211970/1.192398|
+|10|.997530/.997511/.997530|.997236/.997283/.997304|1.161250/1.470419/1.328547|
+|30|1.024850/1.048258/1.057090|1.181772/1.174421/1.350639|.512398/.523661/.508588|
+|60|1.102263/1.052773/1.009216|1.111758/1.138606/1.158891|1.030153/.980968/1.089839|
+|100|1.038859/1.011427/1.028348|.957082/1.047770/1.107116|1.090483/.960629/1.147378|
+Unweighted node MAE 8.3958/9.6060/11.1085%; points within10% 12/13/11; pointwise 95% CI entirely inside [.9,1.1] 8/8/9, entirely outside1/1/2, remaining9/9/7 unresolved. All seven low-energy nodes (1keV all,3 and10keV central) pass exploratory mean equivalence. 3keV near exit CI [1.1138878,1.2902102]/[1.1246201,1.3037928]/[1.1072024,1.2826245] confirms >10% excess in all models; 30keV normal PAIphoton 1.350639 [1.1952393,1.5219895] also outside. 30keV near exit ~.51–.52 with broad CI crossing1 and ±10% region, Heed mean7.816 vs G4 ~4; possible rare-tail effect, not established. 10keV near exit PAI1.470419 [1.0513077,2.0266330] pointwise excludes1 but not entirely outside10% band. Heed near exit mean sequence35.414,55.990,12.670,7.816,2.143,1.447. Projection TV U/V/wire STANDARD .057162/.061283/.046640, PAI .052513/.057097/.044186, PAIphoton .057103/.056990/.045125. No compelling PAI advantage for fixed expected yield; slight spatial advantage not a downstream significance result. Prefer STANDARD as minimal candidate for now, not frozen/accepted. No experimental validation, no calibrated W/Fano; Heed itself not energy-accounted. Full local hashes in summary but not provided in terminal. 
+Next prepared edep_source_tail_audit.py (0c30f6d): read-only hash-checked holdout and earlier Heed data; exactly reconstruct stored midpoint mean and independent bootstrap mean differences, compare old/new reference means, top5% and largest-event mass share, effective weighted event count (not independent n), quantiles, zero fractions, reported electron minus ion census, retention. Decompose mean difference into min(N,c) and excess max(N-c,0) at fixed absolute caps1/5/20/100 and .1*E/W, event-level pointwise CIs; compare true G4 escaped-energy and contained/escaping contributions, terminal-step deposit diagnostic (not subtract). Heed no energy ledger, no containment classification or causal claim from tail proxy. No new transport/avalanches, no fitting. Need choose next downstream pilot for good domain vs physics investigation of boundary deficit based on actual tail outputs; no global W retune or interpolation/extrapolation from these nodes. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_source_tail_audit.py"
+```
+Outputs $R/edep_source_tail_audit_v1/{summary.json,g4_tail.csv,cap_decomposition.csv,heed_accounting.csv,heed_reference_tail.csv}. New script not executed. PAI timing recovery still independently pending. Frozen models unchanged.
