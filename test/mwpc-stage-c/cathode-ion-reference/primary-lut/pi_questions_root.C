@@ -182,6 +182,9 @@ void pi_questions_root(const char* qdir, const char* matched_csv, const char* ed
   Style();
   const std::string out = outdir, Q = qdir;
   if (!gSystem->AccessPathName(out.c_str())) throw std::runtime_error(out + " exists (refusing overwrite)");
+  if (ReadCsv(matched_csv).empty() && std::string(edep2m_dir).empty() && ReadCsv(Q + "/dedx/profiles.csv").empty() &&
+      ReadCsv(Q + "/hits/hits_per_station.csv").empty() && ReadCsv(Q + "/strips/profiles.csv").empty())
+    throw std::runtime_error("no input found under " + Q + " (nothing to plot)");
   gSystem->mkdir(out.c_str(), kTRUE);
   TFile rf((out + "/pi_questions.root").c_str(), "RECREATE");
 

@@ -77,7 +77,6 @@ def cmd_prepare(a, out):
         need(PL.sha256(ld / n) == seal[k], "LUT hash")
     native = R / "mixed_crossings_100000_v1/crossings.csv"
     need(PL.sha256(native) == "0436d081b1ec50106fee919d7304d9806300bd328dcbcaa26e9d222846824292", "native bank hash")
-    out.mkdir()
     summary = {}
     # ---- native muons
     n = pd.read_csv(native, float_precision="round_trip")
@@ -89,7 +88,7 @@ def cmd_prepare(a, out):
         except Exception as e:
             k = str(e)[:60]
             rej[k] = rej.get(k, 0) + 1
-    write_sample(out / "native", rows, ev)
+    native_rows, native_ev = rows, ev
     summary["native"] = dict(crossings=len(rows), rejected=rej)
     # ---- controlled scan
     rng = PL.rng_for(SALT, "scan")
@@ -110,7 +109,13 @@ def cmd_prepare(a, out):
                     add(rows, ev, f"scan_tw{tw:02d}_tu{tu:+03d}_{k:04d}", row, pdg, 10.0)
                 except Exception as e:
                     need("exact two-wire boundary" in str(e), f"unexpected scan geometry failure: {e}")
-    write_sample(out / "scan", rows, ev)
+    # everything validated before anything is written
+    nj, sj = unique_seeds(native_rows), unique_seeds(rows)
+    out.mkdir()
+    write_sample(out / "native", nj, native_ev)
+    write_sample(out / "scan", sj, ev)
+    summary["seed_collisions_resolved"] = dict(native=int((nj.seed != pd.DataFrame(native_rows).seed).sum()),
+                                               scan=int((sj.seed != pd.DataFrame(rows).seed).sum()))
     summary["scan"] = dict(crossings=len(rows), theta_w=TW, theta_u=TU, per_point=a.per_point, momentum_GeV=10.0)
     PL.jwrite(out / "plan.json", dict(status="PREPARED", samples=summary, lut=str(ld), native_bank=str(native),
                                       scope="Fast chain with validated LUT2 and frozen central33; one LUT2 draw per "
@@ -118,11 +123,25 @@ def cmd_prepare(a, out):
     print(json.dumps(summary, indent=1))
 
 
-def write_sample(d, rows, ev):
+def unique_seeds(rows):
+    """Heed seeds from a 2e9-wide hash collide by chance in samples of 10^4 (birthday problem): resolve them
+    deterministically in row order by stepping to the next free value."""
+    j = pd.DataFrame(rows, columns=HCOLS)
+    need(j.id.is_unique, "duplicate ids")
+    used, seeds = set(), []
+    for s in j.seed.astype(int):
+        while s in used:
+            s = s % 2_000_000_000 + 1
+        used.add(s)
+        seeds.append(s)
+    j["seed"] = seeds
+    need(j.seed.is_unique, "seeds")
+    return j
+
+
+def write_sample(d, j, ev):
     d.mkdir()
     (d / "extract").mkdir()
-    j = pd.DataFrame(rows, columns=HCOLS)
-    need(j.id.is_unique and j.seed.is_unique, "ids/seeds")
     j.to_csv(d / "heed_jobs.csv", index=False, float_format="%.17g")
     for ident, (e, fr) in ev.items():
         PL.jwrite(d / "extract" / f"{ident}.event.json", e)
@@ -138,6 +157,7 @@ def cmd_heed(a, out):
     for d in samples(out):
         h = d / "heed"
         need(not h.exists(), "refusing overwrite " + str(h))
+        need((d / "heed_jobs.csv").is_file(), "missing " + str(d / "heed_jobs.csv"))
         h.mkdir()
         t = time.perf_counter()
         with (h / "heed.log").open("w") as log:
@@ -153,6 +173,7 @@ def cmd_moments(a, out):
     for d in samples(out):
         m_dir = d / "moments"
         need(not m_dir.exists(), "refusing overwrite " + str(m_dir))
+        need((d / "heed" / "run.json").is_file(), "Heed stage not complete for " + d.name)
         m_dir.mkdir()
         st = pd.read_csv(d / "heed" / "status.csv").set_index("id")
         prim = pd.read_csv(d / "heed" / "primaries.csv", float_precision="round_trip")
@@ -190,6 +211,7 @@ def cmd_waveforms(a, out):
     kd = R / "k2a_central33_v2/kernel"
     for d in samples(out):
         need(not (d / "run").exists(), "refusing overwrite " + str(d / "run"))
+        need((d / "moments_census.json").is_file(), "moments stage not complete for " + d.name)
         t = time.perf_counter()
         with (d / "waveforms.log").open("w") as log:
             subprocess.run([str(a.wave_bin.resolve()), "--kernel", str(kd), "--kernel-id", KID, "--manifest",
