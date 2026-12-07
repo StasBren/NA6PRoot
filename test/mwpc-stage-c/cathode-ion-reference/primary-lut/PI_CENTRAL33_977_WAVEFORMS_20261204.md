@@ -281,3 +281,13 @@ Samples: native 35,802 K2A-accepted of 35,806 muon crossings (3 rejected at prep
 - **Parallax (new finding).** In the scan every track has dw/dv > 0, and the mean residual is not zero: U +0.013 / +0.024 / +0.076 strips, V −0.014 / −0.026 / −0.077 at 100 / 500 / 7000 ns. Split by angle (rows read from `strips_per_muon.csv`): θ_w = 0°, 999 muons: U −0.003 ± 0.003, V +0.001 ± 0.003 at 7000 ns (zero); θ_w = 45°, 449 muons: U +0.227 ± 0.017, V −0.221 ± 0.019. U reads the upper cathode (v = +3 mm), V the lower; ions drift towards the nearer cathode, so each plane weights the half-track on its side and its centroid follows the track at v_eff ≈ +0.38 mm (U) / −0.38 mm (V) from mid-gap at 7000 ns, ≈ ±0.07 mm at 100 ns. In the native sample both slope signs occur, so the mean cancels (|mean| < 0.001 strips) but the RMS grows (0.165 vs 0.10 at normal incidence). This is physics of the two-cathode readout, not a convention offset; the summary note claiming otherwise is corrected.
 - `pi_questions.py strips` now records the signed slopes (dw/dv, du/dv; from the event endpoints, or from the folded angles for older extracts without v), fits v_eff per plane and time (residual = v_eff × g, g = strip shift per mm of v) and writes the corrected residuals; figures 64 (residual vs signed θ_w) and 65 (centroid spread after the correction). The macro's hard-coded "977 muons" in the profile titles is removed.
 
+#### Parallax fit — `strip_incidence_v2/{native_q2,scan_q2}` (WSL rerun 2026-12-07, existing waveforms, figures 64–65)
+Fitted effective height of the track seen by each plane (residual = v_eff × g, least squares through zero; mm from mid-gap):
+
+| plane | 100 ns scan | 100 ns native | 500 ns scan | 500 ns native | 7000 ns scan | 7000 ns native |
+|---|---|---|---|---|---|---|
+| U (upper cathode) | +0.063 ± 0.008 | +0.073 ± 0.005 | +0.120 ± 0.008 | +0.126 ± 0.005 | +0.369 ± 0.008 | +0.364 ± 0.005 |
+| V (lower cathode) | −0.071 ± 0.008 | −0.065 ± 0.005 | −0.126 ± 0.008 | −0.119 ± 0.005 | −0.375 ± 0.007 | −0.359 ± 0.004 |
+
+The two independent samples agree within errors; the effect is antisymmetric between the planes and odd in dw/dv (figure 64). After evaluating the track at ±v_eff the mean residual is < 0.001 strips and the native RMS about zero at 7000 ns falls from 0.178 to 0.164 (U) and 0.174 to 0.160 (V) strips, equal to the 100 ns value; per |θ_w| bin the U and V spreads at 100 and 7000 ns coincide (figure 65: 0.10 strips below 10°, 0.32 at 36°, ≈0.7 at 54°). Consequence for reconstruction: compare the U and V centroids with the track at ±v_eff for the integration time used, not at mid-gap. PI deck v22: q2-strips, q2-strips2, new q2-strips3 (parallax), q2-app-strips rebuilt from these samples.
+
