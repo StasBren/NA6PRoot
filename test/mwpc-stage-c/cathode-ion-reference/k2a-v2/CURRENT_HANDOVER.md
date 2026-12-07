@@ -191,3 +191,18 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_source_screen.py"
 ```
 Outputs $R/edep_source_screen_v1, details chronology. After screen decide whether A1 can proceed to explicit yield sampling and matched downstream LUT2/K2A, or needs A2 spread calibration; keep independent training/validation. PAI recovery command above remains pending and separate. All frozen models preserved.
+
+## Latest WSL — deposition source screen complete, fresh midpoint panel prepared (2026-12-07)
+
+Actual $R/edep_source_screen_v1 completed. A1 mean normalized nearest-wire TV PAI .0328, PAIphoton .0355, STANDARD .0415 vs A0 .0720/.0773/.0856; midpoint matches A1 pooled projections to ~.0001 in node mean, no downstream equivalence yet. A1 mean absolute yield ratio deviations from rounded terminal results 14.12/8.28/7.99%, within10% 9/14/15 nodes of18; no model selection with only32 Heed draws/node. Residual spatial spread discrepancies substantial at certain high energies; full containment agreement depends on W proxy. Keep fixed midpoint placement and W=28.4 eV as diagnostic, not tune. New edep_source_holdout.py (df0e8e5) uses same verified binaries, fresh 512 G4/model and Heed draws/node x18, no new avalanche, pointwise bootstrap4000 and exploratory mean-yield equivalence screen ±10% (CI entirely inside). Heed warnings fail closed, retain raw artifacts. No new results yet. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+source "$HOME/na6p/install/root/bin/thisroot.sh"
+export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
+"$V" "$P/edep_source_holdout.py" \
+ --g4-bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" \
+ --heed-bin "$R/electron_domain_probe_build_v1/mwpc_heed_delta_electron_probe_v1" --n 512
+```
+Outputs $R/edep_source_holdout_v1. Next choose source strategy after higher-statistics results; no fitting to holdout; integer yield and downstream validation separate. PAI timing recovery still pending, independent. Frozen models unchanged.
