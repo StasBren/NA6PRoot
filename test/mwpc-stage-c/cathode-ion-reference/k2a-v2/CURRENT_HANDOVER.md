@@ -156,3 +156,17 @@ cat "$D/process_time.txt"
 ls -lh "$D"
 ```
 Need actual model name/region/energy bounds, not merely requested flag. No PAI timing or accounting verdict yet. User wants alternatives: first cheap G4 electronic Edep-conditioned yield/step spatial surrogate (no duplicate daughter generation), then offline correlated low-energy electron degradation library if needed, full PAI+Heed as a reference rather than necessarily production. Direct strip response surrogate only if later downstream cost dominates. Details and caveats in latest chronological entry. No production model changes, no new run requested beyond log inspection.
+
+## Latest WSL evidence and next command — explicit PAI retry (2026-12-07)
+
+PAI_s1 actual log confirms automatic activation failed: e- eIoni final table only MollerBhabha; no PAI registration despite ActivatePAI for 1 regions. 1152 events completed with nominal cut settings, BeamOn CPU .22633s, process wall .27s, RSS36928 KiB; not PAI measurements. Exact automatic-registration cause not isolated. New commits e9ac192/cd23681 explicitly configure e- eIoni using G4EmConfigurator with PAI (or PAIPhot) as both loss and fluctuation model, 110eV–100TeV, and require effective model ranges in built electron/positron tables, exact v1 jobs replay and STANDARD prior physics parity. Same gas world/step/cuts, separate build and output. Code not compiled/run yet. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+PB="$R/g4_pai_box_build_v2"
+cmake -S "$P/pai-transport-benchmark" -B "$PB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/na6p/install/geant4" \
+&& cmake --build "$PB" -j 2 \
+&& "$V" "$P/g4_pai_box_benchmark.py" --bin "$PB/mwpc_g4_pai_box_v1" --tag v2 --replay-tag v1 --n 64
+```
+If a gate fails, inspect actual logs; preserve v1/v2. No frozen changes. Next physics priority remains Edep-conditioned surrogate feasibility and cost; PAI is comparative reference, not predetermined production choice.
