@@ -181,3 +181,13 @@ source "$HOME/na6p/install/geant4/bin/geant4.sh"
 "$V" "$P/g4_pai_box_recover.py" --bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" --tag v1
 ```
 Next assess yield/placement simplification ladder A0 centroid, A1 step distribution, A2 calibrated local spread, vs microscopic Heed (reference still statistically limited). Edep/28.4eV not calibrated ion counts; preserve frozen avalanche/response, do not duplicate particle ownership. Chronology has exact timings.
+
+## Next source experiment — deposition-driven feasibility screen (prepared 2026-12-07)
+
+No PAI recovery result supplied yet. New edep_source_screen.py (236757b) uses six audited v2 arms (64 G4/node/model) and independent archived Heed delta reference (32/node), no dependency on completion of timing repeat. Hash and detail/retention gates, compare expected electron mass (Edep-NIEL)/28.4eV, not calibrated yield. A0 whole-event centroid, A1 uniform step segments (32-point midpoint quadrature, compare 8), midpoint and endpoint controls. Apply virtual wire/gas cuts; compare retained Heed counts, pooled/within-event spatial moments, bootstrap CIs, projected wire/U/V bin distributions and time. Source coordinate proxies not actual strip signals, no Fano/integer sampling, no production claim or fit. No new transport or avalanche. Run:
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_source_screen.py"
+```
+Outputs $R/edep_source_screen_v1, details chronology. After screen decide whether A1 can proceed to explicit yield sampling and matched downstream LUT2/K2A, or needs A2 spread calibration; keep independent training/validation. PAI recovery command above remains pending and separate. All frozen models preserved.
