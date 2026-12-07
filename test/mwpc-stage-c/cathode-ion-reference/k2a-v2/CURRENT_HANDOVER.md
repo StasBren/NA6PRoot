@@ -129,4 +129,18 @@ Claude/Codex's 977 archived nonsealed microscopic muon full-waveform analysis is
 
 ## Detailed references (relative to k2a-v2)
 
-PROJECT_MANIFEST.md — master file map; NEW_CHAT_PROMPT.md — continuation prompt; GEOMETRY_CHANGE_REVALIDATION_20261205.md — reuse/dependency and minimal migration contract; LARGE_MIXED_VALIDATION_20261203.md — chronological measured results, commands, commits and limitations; WIDE_CENTRAL_KERNEL_20261203.md — geometry and kernel validation; HADRON_STRESS_20261203.md — stress checks and S0 reservoir; NA60_VMM3A_READOUT_CONTRACT_20261202.md — readout requirements. ../primary-lut/THESIS_METHODS_20261202.md and README.md — historical extraction, LUT construction, frozen methods; ../primary-lut/GEANT4_2M_DATASET_INDEX.md — original native samples. Use actual source schemas before editing. 
+PROJECT_MANIFEST.md — master file map; NEW_CHAT_PROMPT.md — continuation prompt; GEOMETRY_CHANGE_REVALIDATION_20261205.md — reuse/dependency and minimal migration contract; LARGE_MIXED_VALIDATION_20261203.md — chronological measured results, commands, commits and limitations; WIDE_CENTRAL_KERNEL_20261203.md — geometry and kernel validation; HADRON_STRESS_20261203.md — stress checks and S0 reservoir; NA60_VMM3A_READOUT_CONTRACT_20261202.md — readout requirements. ../primary-lut/THESIS_METHODS_20261202.md and README.md — historical extraction, LUT construction, frozen methods; ../primary-lut/GEANT4_2M_DATASET_INDEX.md — original native samples. Use actual source schemas before editing.
+
+## Immediate next WSL command — PAI transport/cost pilot (prepared 2026-12-07)
+
+New isolated source and runner committed: `pai-transport-benchmark/{g4_pai_box.cc,CMakeLists.txt}`, `g4_pai_box_benchmark.py` (8961646/f3447be/dec8afc5). Existing G4 refined box reproduced as a new fresh-seed diagnostic (not replay of old events), compare STANDARD, PAI, PAIphoton with identical .05mm step, .01mm range,100eV production floor and lowest e KE, same gas box and six energies/three geometries. Default 64 draws per node,1152 jobs/arm, nine serial processes (10368 events); two SUMMARY timings in opposite order and one DETAIL replay/model. Effective model/cut log gate, exact output-mode event aggregate parity, independent detailed CSV reconstruction, energy/escape and step-limit checks; process CPU/wall/RSS/disk and per-event cost strata. BeamOn includes run initialization/table build; per-event callback timings isolate transport + stepping instrumentation, excluding event row serialization and primary generation. No Heed transfer, calibrated W/Fano, e+ or slow-ion physics yet; no physics-equivalence claim. No actual WSL compilation or result yet. Next after pilot inspect cost and model behavior, then separate hybrid design with explicit energy/particle ownership. Claude owns S0 direct ion regression. Frozen models and previous raw outputs unchanged.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+PB="$R/g4_pai_box_build_v1"
+cmake -S "$P/pai-transport-benchmark" -B "$PB" -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/na6p/install/geant4" \
+&& cmake --build "$PB" -j 2 \
+&& "$V" "$P/g4_pai_box_benchmark.py" --bin "$PB/mwpc_g4_pai_box_v1" --tag v1 --n 64
+```
+Output $R/g4_pai_box_v1. See chronological notebook's latest section for design and provenance. If fails preserve outputs and send actual terminal/log; no automatic retry or relaxation.
