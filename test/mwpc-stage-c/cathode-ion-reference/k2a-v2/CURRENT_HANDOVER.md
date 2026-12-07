@@ -170,3 +170,14 @@ cmake -S "$P/pai-transport-benchmark" -B "$PB" -DCMAKE_BUILD_TYPE=Release -DCMAK
 && "$V" "$P/g4_pai_box_benchmark.py" --bin "$PB/mwpc_g4_pai_box_v1" --tag v2 --replay-tag v1 --n 64
 ```
 If a gate fails, inspect actual logs; preserve v1/v2. No frozen changes. Next physics priority remains Edep-conditioned surrogate feasibility and cost; PAI is comparative reference, not predetermined production choice.
+
+## Latest actual WSL — PAI model activation PASS, recovery prepared (2026-12-07)
+
+Explicit v2 compiled and six runs audited (STANDARD/PAI/PAIphoton s1,d1,1152 events each): actual model tables verified, zero balance or step-limit failures, exact prior STANDARD v1 replay and same-model SUMMARY/DETAIL physics parity, detailed CSV aggregate reconstruction passed. Summary mean event callback wall 51.531/68.320/69.472 us (+32.6/+34.8% PAI overhead), BeamOn CPU .226843/.248037/.250884 s; detailed logging factors7.37/6.63/6.42. Full detector, hybrid Heed and source accuracy not measured. Runner stopped on first reversed repeat PAIphoton_s2 at process resource timing gate, no complete report. Root cause of resource text missing/malformed not yet verified. Preserve all original runs. New recovery script 7419344 revalidates six original run hashes/gates, records partial resource text, repeats only three SUMMARY arms with same v2 binary/jobs and Linux wait4 instead of GNU time text parser. No rebuild or change of physics. Outputs $R/g4_pai_box_v2_recovery_v1, including node energy/secondary comparisons; no new independent physics draws. Code prepared, not executed yet.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+"$V" "$P/g4_pai_box_recover.py" --bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" --tag v1
+```
+Next assess yield/placement simplification ladder A0 centroid, A1 step distribution, A2 calibrated local spread, vs microscopic Heed (reference still statistically limited). Edep/28.4eV not calibrated ion counts; preserve frozen avalanche/response, do not duplicate particle ownership. Chronology has exact timings.
