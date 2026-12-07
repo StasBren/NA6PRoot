@@ -218,3 +218,13 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_source_tail_audit.py"
 ```
 Output $R/edep_source_tail_audit_v1, script not executed. Next choose targeted boundary physics investigation and downstream integer-source pilot within supported regime. PAI timing recovery pending separately. Frozen models untouched.
+
+## Latest WSL — tail diagnostic complete, exact LUT2 birth screen prepared (2026-12-07)
+
+Actual tail audit completed. 30keV near exit Heed median4,max1071 (one event26.76% total), top5 share55.52%, yield-weighted effective count7.32 of512; old mean3.75/new7.816, large discrepancy rare-tail dominated, not a demonstrated transport bias. 3keV near exit STANDARD mean67.2225 vs55.9902, capped at20 difference−.5703, excess+11.8026 (both pointwise CIs exclude0); all three models overestimate upper contribution, not global W fix. 60/100keV near exit G4 STANDARD top5 shares34.12/47.43% vs Heed8.02/8.91%, mean agreement hides tail disagreement. Heed e-minus-ion mean1 in fully contained low-energy nodes, decreases with escape; no incident-electron event identity or energy ledger. Terminal G4 step Edep includes continuous loss; not just sub-cut residual. Detailed numbers in chronology. New edep_lut2_birth_screen.py (a083876) computes exact independent-avalanche conditional moments from frozen cell pools for all18 nodes, STANDARD midpoint vs retained Heed, count law rounding/binomial approximately F=.2/Poisson sensitivity, no fit or random avalanches. Bootstrap birth mean ratio, count/birth variances, zero-birth probability and surface-start fraction; no K2A yet. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_lut2_birth_screen.py"
+```
+Output $R/edep_lut2_birth_screen_v1; script not executed. Next sampled K2A response pilot after examining expected birth and variance. Boundary physics remains separate unresolved, no global W retune, no frozen changes. PAI timing recovery pending.
