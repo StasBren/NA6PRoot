@@ -17,6 +17,31 @@ def timing(x):
     return dict(mean=float(x.mean()),p50=float(x.quantile(.5)),p95=float(x.quantile(.95)),
                 p99=float(x.quantile(.99)),maximum=float(x.max()),sum=float(x.sum()))
 
+def effective_ionisation_models(trace, model):
+    """Verify the built e-/e+ eIoni tables, not the configuration request."""
+    result={}
+    units={"eV":1.,"keV":1e3,"MeV":1e6,"GeV":1e9,"TeV":1e12}
+    for particle in ("e-","e+"):
+        blocks=re.findall(r"^eIoni:\s+for "+re.escape(particle)+r"\s+[^\n]*\n(.*?)^### G4VEnergyLossProcess::BuildPhysicsTable\(\) done for eIoni and particle "+re.escape(particle)+r"(?:\s|$)",trace,re.M|re.S)
+        need(len(blocks)==1,"missing or ambiguous built eIoni table for "+particle)
+        block=blocks[0]
+        need(re.search(r"EM models for the G4Region\s+DefaultRegionForTheWorld\s+=",block) is not None,"missing gas-world model table")
+        rows=re.findall(r"^\s*([A-Za-z0-9_]+)\s*:\s*Emin=\s*([0-9.eE+-]+)\s*(eV|keV|MeV|GeV|TeV)\s+Emax=\s*([0-9.eE+-]+)\s*(eV|keV|MeV|GeV|TeV)",block,re.M)
+        need(bool(rows),"missing effective model ranges "+particle)
+        models=[dict(name=n,emin_eV=float(lo)*units[lu],emax_eV=float(hi)*units[hu]) for n,lo,lu,hi,hu in rows]
+        expected={"STANDARD":"MollerBhabha","PAI":"PAIModel","PAIphoton":"PAIPhotModel"}[model] if particle=="e-" else "MollerBhabha"
+        found=[m for m in models if m["name"]==expected]
+        need(len(found)==1 and found[0]["emin_eV"]<=min(ENERGIES) and found[0]["emax_eV"]>=max(ENERGIES),"expected model does not cover injection energies: "+particle+" "+str(models))
+        if expected!="MollerBhabha":
+            need(np.isclose(found[0]["emin_eV"],110.,rtol=.01),"PAI effective lower boundary differs from 110 eV: "+str(models))
+            base=[m for m in models if m["name"]=="MollerBhabha"]
+            need(len(base)==1 and base[0]["emin_eV"]<=100. and np.isclose(base[0]["emax_eV"],110.,rtol=.01),"standard low-energy fallback not established: "+str(models))
+            need(not any(m["name"] in ("PAIModel","PAIPhotModel") and m["name"]!=expected for m in models),"unexpected alternative PAI model")
+        else:
+            need(not any(m["name"] in ("PAIModel","PAIPhotModel") for m in models),"unexpected PAI in "+particle)
+        result[particle]=models
+    return result
+
 def audit_detail(d, ev, jobs):
     st=pd.read_csv(d/"g4_steps.csv",float_precision="round_trip")
     sec=pd.read_csv(d/"g4_secondaries.csv",float_precision="round_trip")
@@ -62,7 +87,8 @@ def main():
     ap.add_argument("--root",type=Path,default=Path.home()/"na6p/primary_lut_2100_runs")
     ap.add_argument("--bin",type=Path,required=True)
     ap.add_argument("--n",type=int,default=64,help="fresh draws per energy/geometry")
-    ap.add_argument("--tag",default="v1")
+    ap.add_argument("--tag",default="v2")
+    ap.add_argument("--replay-tag",help="reuse the exact hash-verified jobs of an earlier pilot")
     a=ap.parse_args()
     need(re.fullmatch(r"[A-Za-z0-9_-]+",a.tag) is not None and 8<=a.n<=2048,"invalid tag or sample size")
     R=a.root.resolve();binary=a.bin.resolve();out=R/("g4_pai_box_"+a.tag)
@@ -75,25 +101,41 @@ def main():
     oldplan=json.loads((old/"plan.json").read_text())
     need(sha(old/"jobs.txt")==oldplan["source_sha256"][str(old/"jobs.txt")],"historical jobs hash")
     oldseeds=set(pd.read_csv(old/"jobs.txt",sep=r"\s+",header=None)[2])
+    if a.replay_tag:
+        need(re.fullmatch(r"[A-Za-z0-9_-]+",a.replay_tag) is not None and a.replay_tag!=a.tag,"invalid replay tag")
+    seed_tag=a.replay_tag or a.tag
     jobs=[]; nodes={}; seeds=set()
     for E in ENERGIES:
         for geom,v,dv in GEOMS:
             node=len(nodes);nodes[node]=(E,geom)
             for rep in range(a.n):
-                seed=1+int(hashlib.sha256(f"g4-pai-box-20261207|{a.tag}|{E}|{geom}|{rep}".encode()).hexdigest()[:12],16)%1999000000
+                seed=1+int(hashlib.sha256(f"g4-pai-box-20261207|{seed_tag}|{E}|{geom}|{rep}".encode()).hexdigest()[:12],16)%1999000000
                 while seed in seeds or seed in oldseeds:seed=seed%1999000000+1
                 seeds.add(seed);jobs.append((node,rep,seed,E,v,dv))
     js=pd.DataFrame(jobs,columns=["node","rep","seed","E_eV","v_mm","dv"])
     js.insert(0,"event",np.arange(len(js)))
+    replay=None
+    if a.replay_tag:
+        previous=R/("g4_pai_box_"+a.replay_tag)
+        pp=json.loads((previous/"plan.json").read_text())
+        need(pp["draws_per_node"]==a.n and pp["jobs"]==len(js),"replay job count mismatch")
+        for name in ("jobs.csv","jobs.txt"):
+            q=previous/name
+            need(sha(q)==pp["source_sha256"][str(q)],"replay input hash "+name)
+        prior_jobs=pd.read_csv(previous/"jobs.csv",float_precision="round_trip")
+        need(js.equals(prior_jobs),"replay jobs mismatch")
+        replay=dict(tag=a.replay_tag,plan_sha256=sha(previous/"plan.json"),jobs_sha256=sha(previous/"jobs.txt"))
     ldd=subprocess.run(["ldd",str(binary)],capture_output=True,text=True,check=True)
     need("not found" not in ldd.stdout+ldd.stderr,"missing libraries")
     out.mkdir();(out/"ldd.txt").write_text(ldd.stdout+ldd.stderr)
     js.to_csv(out/"jobs.csv",index=False)
     js.iloc[:,1:].to_csv(out/"jobs.txt",sep=" ",header=False,index=False)
+    if replay:
+        need(sha(out/"jobs.txt")==replay["jobs_sha256"],"replay job text mismatch")
     src=Path(__file__).resolve()
     plan=dict(status="PAI_TRANSPORT_COST_PILOT",models=MODELS,settings=CFG,draws_per_node=a.n,
         order="SUMMARY repeat1 all models; DETAIL all models; SUMMARY repeat2 reversed models",
-        jobs=len(js),fresh_seed_count=len(seeds),historical_seed_overlap=len(seeds&oldseeds),
+        jobs=len(js),unique_seed_count=len(seeds),historical_seed_overlap=len(seeds&oldseeds),replay=replay,
         machine=platform.uname()._asdict(),source_sha256={str(f):sha(f) for f in
         (binary,src,src.parent/"pai-transport-benchmark/g4_pai_box.cc",src.parent/"pai-transport-benchmark/CMakeLists.txt",
          old/"summary.json",old/"plan.json",out/"jobs.csv",out/"jobs.txt")},
@@ -113,13 +155,7 @@ def main():
         need(rc==0 and f"G4_BOX_COMPLETE {len(js)}" in trace,"run failed "+str(d))
         need(f"BOX_REQUESTED_MODEL {model} MODE {mode}" in trace,"model request missing")
         need("ActivatePAI::GetRegion fails" not in trace and "ActivatePAI::FindParticle fails" not in trace,"PAI activation failure")
-        if model!="STANDARD":
-            # Require Geant4's own activator message, not merely our echoed request.
-            activations=[l for l in trace.splitlines() if "G4EmModelActivator: add" in l and f"<{model}>" in l and "e-" in l and "DefaultRegionForTheWorld" in l]
-            need(bool(activations),"PAI activation not established; inspect "+str(d/"run.log"))
-        else:
-            activations=[]
-            need(not any("G4EmModelActivator: add" in l and "PAI" in l for l in trace.splitlines()),"unexpected PAI")
+        activations=effective_ionisation_models(trace,model)
         setting=re.findall(r"^BOX_VERSION (.*?) LOWEST_ELECTRON_EV ([0-9.eE+-]+)$",trace,re.M)
         cuts=re.findall(r"^BOX_CUTS_EV gamma=([0-9.eE+-]+) electron=([0-9.eE+-]+) positron=([0-9.eE+-]+)$",trace,re.M)
         ranges=re.findall(r"^BOX_RANGE_CUTS_MM gamma=([0-9.eE+-]+) electron=([0-9.eE+-]+) positron=([0-9.eE+-]+)$",trace,re.M)
@@ -138,13 +174,20 @@ def main():
         limitbad=int(ev.limit_violations.sum())
         detail=audit_detail(d,ev,js) if mode=="DETAIL" else None
         if repeat=="s1":refs[model]=ev[PHYS].copy()
+        prior_parity=None
+        if replay and repeat=="s1" and model=="STANDARD":
+            prev=pd.read_csv(previous/"STANDARD_s1/g4_events.csv",float_precision="round_trip")
+            progress=json.loads((previous/"progress.json").read_text())
+            need(sha(previous/"STANDARD_s1/g4_events.csv")==progress["raw_sha256"]["STANDARD_s1/g4_events.csv"],"old standard raw hash")
+            prior_parity=ev[PHYS].equals(prev[PHYS])
+            need(prior_parity,"STANDARD physics changed from prior pilot")
         parity=ev[PHYS].equals(refs[model])
         resource={k:float(v) for k,v in re.findall(r"(\w+)=([0-9.]+)",(d/"process_time.txt").read_text())}
         need(set(resource)=={"elapsed_s","user_s","sys_s","peak_rss_kb"},"process resource timing missing")
         initwall,initcpu,beamwall,beamcpu=map(float,ts[0])
         perf.append(dict(model=model,mode=mode,repeat=repeat,events=len(ev),energy_failures=failures,
             max_abs_residual_eV=float(residual.abs().max()),limit_violations=limitbad,output_mode_exact_parity=parity,
-            detail_audit=detail,version=setting[0][0],activation=activations,init_wall_s=initwall,init_cpu_s=initcpu,
+            detail_audit=detail,prior_standard_exact_parity=prior_parity,version=setting[0][0],effective_ionisation_models=activations,init_wall_s=initwall,init_cpu_s=initcpu,
             beam_wall_s=beamwall,beam_cpu_s=beamcpu,process_wall_s=wall,**resource,
             event_wall_ms=timing(ev.wall_ms),event_cpu_ms=timing(ev.cpu_ms),
             bytes=sum(f.stat().st_size for f in d.iterdir())))
