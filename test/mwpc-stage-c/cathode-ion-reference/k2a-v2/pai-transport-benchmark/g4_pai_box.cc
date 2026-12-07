@@ -6,6 +6,10 @@
 #include "G4EmStandardPhysics.hh"
 #include "G4StepLimiterPhysics.hh"
 #include "G4EmParameters.hh"
+#include "G4EmConfigurator.hh"
+#include "G4LossTableManager.hh"
+#include "G4PAIModel.hh"
+#include "G4PAIPhotModel.hh"
 #include "G4ProductionCutsTable.hh"
 #include "G4NistManager.hh"
 #include "G4Material.hh"
@@ -172,7 +176,20 @@ int main(int argc,char** argv){
     rm->SetUserInitialization(new Physics(cut));
     auto* em=G4EmParameters::Instance();em->SetLowestElectronEnergy(lowest*eV);
     em->SetVerbose(2);
-    if(model!="STANDARD")em->AddPAIModel("e-","DefaultRegionForTheWorld",model);
+    // Register both the energy-loss and fluctuation model explicitly. The v1
+    // AddPAIModel activator ran but left only MollerBhabha in the e- table.
+    // Preserve the gas world and standard transport below the 110 eV boundary.
+    if(model!="STANDARD"){
+      auto* cfg=G4LossTableManager::Instance()->EmConfigurator();
+      auto* electron=G4Electron::ElectronDefinition();
+      if(model=="PAI"){
+        auto* pai=new G4PAIModel(electron,"PAIModel");
+        cfg->SetExtraEmModel("e-","eIoni",pai,"DefaultRegionForTheWorld",110*eV,100*TeV,pai);
+      }else{
+        auto* pai=new G4PAIPhotModel(electron,"PAIPhotModel");
+        cfg->SetExtraEmModel("e-","eIoni",pai,"DefaultRegionForTheWorld",110*eV,100*TeV,pai);
+      }
+    }
     std::cout<<"BOX_REQUESTED_MODEL "<<model<<" MODE "<<mode<<std::endl;
     G4ProductionCutsTable::GetProductionCutsTable()->SetEnergyRange(mincut*eV,10*GeV);
     Totals totals;
