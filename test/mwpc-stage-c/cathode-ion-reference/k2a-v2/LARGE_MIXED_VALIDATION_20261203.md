@@ -977,3 +977,30 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_k2a_low_energy.py" --central-bin "$R/k2a_sparse_build_v1/k2a_batch_central33_100ns" --n 256
 ```
 Output $R/edep_k2a_low_energy_v1/{plan.json,selection.csv,prepared.csv,jobs.csv,moments/,batch.csv,batch.log,ledger.csv,comparison.csv,summary.json}. Script committed, not yet executed. PAI timing recovery still separate.
+
+## Sampled low-energy central33 response — actual WSL COMPLETE, 2026-12-07
+
+Checkout13a99f9; $R/edep_k2a_low_energy_v1/summary.json produced. Seven previously selected nodes, 256 per source arm/node, 3584 response rows, all usable, no blocked. G4 midpoint/binomial vs Heed retained primaries (same frozen LUT2/central33), Q_UV ion 0–100ns:
+| E keV / geometry | birth ratio | UV ratio | UV pointwise 95% CI | UV variance ratio | wire-count ratio |
+|---|---:|---:|---|---:|---:|
+|1 parallel|.979133|.979267|[.9481741,1.0090367]|.816673|1|
+|1 normal|.995008|.995127|[.9643944,1.0281647]|.994727|1|
+|1 near exit|.964360|.964055|[.9336972,.9953552]|.961261|1|
+|3 parallel|1.014883|1.015439|[.9964974,1.0345166]|1.070480|1|
+|3 normal|.990903|.991292|[.9732393,1.0096388]|.782664|1|
+|10 parallel|1.008836|1.014345|[1.0020070,1.0265588]|.877677|.906818|
+|10 normal|.995198|.997814|[.9858669,1.0107205]|1.060800|1.003289|
+All UV point estimates within3.6%, five of seven pointwise CIs entirely within ±5% (1keV parallel lower .94817, near exit .93370). No predeclared acceptance criterion in pilot. 10keV parallel wire-count CI[.8612975,.9529412] excludes1; ratio .906818, spatial sharing discrepancy even with mean charge agreement. First five wire-count ratios exactly1 with undefined variance ratios (constant counts). 3keV normal variance ratio .782664, variance interval not printed; do not infer significance from point. All14 sampled birth MC z in [-1.961667,1.400246], consistent with analytical conditional expectations; no new independent source data. Status counts Heed OK1762 T_AFTER_WINDOW30; candidate OK1763 T_AFTER_WINDOW29. Verified actual primary-lut/K2AStripEvaluatorCentral33Bounded.hh: T_AFTER_WINDOW is informational, cloud time >=window; no blocking, not lost event or full late charge measurement. 100ns ion endpoint, not electronics efficiency; wire count is collecting-wire proxy, not strip hits. 
+Next prepared edep_offgrid_domain.py (e28b27d): fixed same STANDARD W28.4/binomial F~.2/midpoint law, no fitting; 12 new conditions energies2/5/8keV × center v=0 dv=.5, midgap v=1.5mm dv=1/sqrt(2), edge v=2.7mm outward dv=1 and inward dv=-1. Three fresh-seed control nodes: 1keV v2.9 outward,3keV center normal,10keV center parallel. All injections u=.75,w=0, same finite gas box and no real wires during transport. n256 per source/node,3840 fresh G4 +3840 fresh Heed injections,7680 sampled responses; old binaries exact hashes, seed blocks distinct from named historical panels, detailed numerical/API gates, fixed frozen LUT2 and kernel, same synthetic frame. Exact expected birth plus sample count, birth, U/V/UV Q100, wire count/multiwire, off-main charge, timing and late charge diagnostics; retain blocked as unknown. Exploratory pointwise CI wholly within [.95,1.05] mean Q100 and [.8,1.25] variance ratio, no family-wise or production acceptance; no fitting on test. Read old variance intervals from hash-checked comparison.csv at start. No continuous-domain certification, native ownership, e+ or slow hadron claim, no strip threshold or resolution. No frozen modifications. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+source "$HOME/na6p/install/root/bin/thisroot.sh"
+export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
+"$V" "$P/edep_offgrid_domain.py" \
+ --g4-bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" \
+ --heed-bin "$R/electron_domain_probe_build_v1/mwpc_heed_delta_electron_probe_v1" \
+ --central-bin "$R/k2a_sparse_build_v1/k2a_batch_central33_100ns" --n 256
+```
+Output $R/edep_offgrid_domain_v1. Script prepared, not executed. Next use fresh results to decide restricted supported regime and whether additional spatial correction or transport changes are needed. PAI timing recovery pending separately.
