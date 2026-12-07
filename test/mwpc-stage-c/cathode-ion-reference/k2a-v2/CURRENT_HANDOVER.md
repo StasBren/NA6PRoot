@@ -144,3 +144,15 @@ cmake -S "$P/pai-transport-benchmark" -B "$PB" -DCMAKE_BUILD_TYPE=Release -DCMAK
 && "$V" "$P/g4_pai_box_benchmark.py" --bin "$PB/mwpc_g4_pai_box_v1" --tag v1 --n 64
 ```
 Output $R/g4_pai_box_v1. See chronological notebook's latest section for design and provenance. If fails preserve outputs and send actual terminal/log; no automatic retry or relaxation.
+
+## Latest actual WSL — PAI pilot stopped after STANDARD_s1 (2026-12-07)
+
+Built with Geant4 11.4.2/GNU13.3, checkout26d391a. STANDARD_s1 1152 events, zero energy/step failures, callback wall mean49.0263 us, p50 13.8345, p95 191.922, p99 267.458 us, BeamOn CPU .225226s, RSS37044 KiB. Self-parity only, no independent detail/repeat yet. PAI_s1 executable completion gate passed but runner stopped at line119 actual activation not established. Preserve $R/g4_pai_box_v1 and build; no rerun until inspect:
+```bash
+D="$R/g4_pai_box_v1/PAI_s1"
+grep -inE 'PAI|eIoni|Moller|BOX_|warning|error' "$D/run.log"
+tail -n 25 "$D/run.log"
+cat "$D/process_time.txt"
+ls -lh "$D"
+```
+Need actual model name/region/energy bounds, not merely requested flag. No PAI timing or accounting verdict yet. User wants alternatives: first cheap G4 electronic Edep-conditioned yield/step spatial surrogate (no duplicate daughter generation), then offline correlated low-energy electron degradation library if needed, full PAI+Heed as a reference rather than necessarily production. Direct strip response surrogate only if later downstream cost dominates. Details and caveats in latest chronological entry. No production model changes, no new run requested beyond log inspection.
