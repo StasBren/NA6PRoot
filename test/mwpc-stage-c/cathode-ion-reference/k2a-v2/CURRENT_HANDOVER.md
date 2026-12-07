@@ -238,3 +238,19 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_k2a_low_energy.py" --central-bin "$R/k2a_sparse_build_v1/k2a_batch_central33_100ns" --n 256
 ```
 Output $R/edep_k2a_low_energy_v1. Script not executed. Next evaluate response and decide fresh geometry/domain validation vs transport boundary investigation; PAI recovery remains pending. Frozen artifacts unchanged.
+
+## Latest WSL — low-energy sampled K2A complete; independent off-grid panel prepared (2026-12-07)
+
+Actual $R/edep_k2a_low_energy_v1 complete, all3584 usable. UV Q100 ratios .979267/.995127/.964055 (1keV parallel/normal/near exit),1.015439/.991292 (3keV central),1.014345/.997814 (10keV central); all within3.6%, five of seven pointwise CIs entirely within ±5%. 10keV parallel wire count .906818 CI[.8612975,.9529412], significant spatial discrepancy, 3keV normal UV variance ratio .782664 point only, interval in local comparison.csv. All14 MC z within2. T_AFTER_WINDOW informational only (actual evaluator header inspected), 29 candidate and30 Heed, not blocked. Reused source data, no independent source confirmation, no actual strip/electronics. New edep_offgrid_domain.py (e28b27d) freezes candidate and tests 12 new 2/5/8keV energy/angle/depth nodes plus three fresh-seed controls (1keV near exit,3keV normal,10keV parallel), 256/source/node, 7680 fresh injections and response rows. No fitting; verified binaries, source seed census, numerical/API and frozen model hashes, exact birth and sampled response, pointwise mean ±5% and variance [.8,1.25] exploratory screens. Prints prior variance intervals. No continuous domain or native acceptance.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+source "$HOME/na6p/install/root/bin/thisroot.sh"
+export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
+"$V" "$P/edep_offgrid_domain.py" \
+ --g4-bin "$R/g4_pai_box_build_v2/mwpc_g4_pai_box_v1" \
+ --heed-bin "$R/electron_domain_probe_build_v1/mwpc_heed_delta_electron_probe_v1" \
+ --central-bin "$R/k2a_sparse_build_v1/k2a_batch_central33_100ns" --n 256
+```
+Output $R/edep_offgrid_domain_v1. Script not executed. Next decide supported regime and additional spatial/transport correction from fresh data; native integration/ownership remains unresolved. Frozen models unchanged; PAI timing recovery pending separately.
