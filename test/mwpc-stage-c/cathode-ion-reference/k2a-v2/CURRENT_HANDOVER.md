@@ -254,3 +254,13 @@ export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
  --central-bin "$R/k2a_sparse_build_v1/k2a_batch_central33_100ns" --n 256
 ```
 Output $R/edep_offgrid_domain_v1. Script not executed. Next decide supported regime and additional spatial/transport correction from fresh data; native integration/ownership remains unresolved. Frozen models unchanged; PAI timing recovery pending separately.
+
+## Latest WSL — fresh off-grid response complete; exact wire diagnostic prepared (2026-12-07)
+
+Actual $R/edep_offgrid_domain_v1 complete, 7680 fresh injections/response rows, all usable. Mean Q100 pointwise CIs entirely within ±5% 10/15; wholly outside2/15 (5/8keV edge outward ratios1.195310/1.337943); 3 inconclusive. No variance CI wholly within [.8,1.25], none wholly outside either; variance equivalence unresolved. Prior3keV normal variance deficit not replicated on fresh control. Multiwire probabilities at8keV center/midgap and10keV parallel candidate .273438/.292969/.5625 vs Heed .371094/.398438/.777344; ratio CIs exclude unity, reproducible 26–28% relative deficit. All usable; one candidate R_EFF_ABOVE_GRID, prior bounded omission gate passed but exact omitted value not printed. Off-main charge on single-wire events has floating-point cancellation artifacts in old ledger; don't interpret. Detailed numerical results in chronology. New edep_wire_diagnostic.py (b2cd399) computes exact conditional nearest-wire and actual LUT2 wire-set occupancy via fixed-mark products / binomial PGF; compares source and avalanche occupancy and exact moments, sampled MC z. Development-only u-spread sensitivity sigma .05/.10/.20mm on three previously inspected nodes (mass preserved); no fitting or new validation. Recompute off-main charge from actual non-main wires, inspect moment hashes and omission row. No new simulations.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_wire_diagnostic.py"
+```
+Output $R/edep_wire_diagnostic_v1, script prepared not executed. Next decide whether broadening can help, and separately test alternate low-energy transport on boundary configurations; no global W/Fano retuning or production acceptance. Native ownership, e+, slow hadrons, strip thresholds unresolved. PAI timing recovery pending. Frozen models unchanged.
