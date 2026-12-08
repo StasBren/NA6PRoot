@@ -272,3 +272,14 @@ Actual $R/edep_wire_diagnostic_v1 complete. Exact nearest-wire probability candi
 ## Independent electron-source review delivered (Claude, 2026-12-07)
 
 INDEPENDENT_ELECTRON_SOURCE_REVIEW_20261207.md (read-only; installed Heed/Geant4/TrackDegrade sources inspected on WSL). Main points: the Edep→N conversion step is sound; every significant discrepancy is transport/geometry. Heed TransportDeltaElectron is a continuous-slowing-down transport with no energy-loss straggling, no knock-on secondaries and I_eff = 15.8·Z̄ ≈ 190 eV (vs ≈147 eV Bragg/NIST, to verify) — not a suitable referee for boundary escape, lateral reach or thin-layer zero probability (60–100 keV zero-birth 0.58 vs 0.15 is likely a Heed defect). No physical carrier for 50–200 µm broadening; do not adopt. Two-model comparison cannot decide; third references available: Geant4 SS-DPWA / GS error-free (opt4) and installed Garfield++ TrackDegrade (collision-by-collision Degrade; protected TransportDeltaElectron needs a derived class). Neither box reference has the real cathode materials (17 µm Cu / FR4 faces). Recommended order: P0 zero-cost audits (native weighting of discrepant classes, δ-ray double counting vs Heed-calibrated fast sources, strip-level relevance of multiwire deficit, stopping-power/range table), then P1 Geant4 2×2 msc × ionisation factorial on the existing box, P2 TrackDegrade reference with predeclared decision rules, P3 native-implementable inline step source and cost; library only if these fail. No code, simulation or frozen-model change.
+
+## Post-review next step — P0a/P0b native archive audits (2026-12-08)
+
+Claude's full electron-source review read and adopted as research roadmap, not physical validation. Suspend empirical transverse broadening. New native_electron_ownership.py and native_source_vertex_audit.C (latest source commits f3180c5/888c7ff) prepare read-only native crossing entrance KE/direction/nominal boundary exposure and direct electron daughter candidate Edep, with actual archived gas geometry vertex navigation and raw creator-process census. Separate e-/e+, all and historical UNKNOWN, full crossing Edep not local instantaneous step energy, separate step endpoint bands. Parent same-chamber fast proxy (muon/supported hadron, bg .5–250), historical source labels/status separately; no actual double-counting proof, creator enum interpretation, descendant closure or exclusion rule. See chronology for gates and limitations. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/root/bin/thisroot.sh"
+"$V" "$P/native_electron_ownership.py"
+```
+Output $R/native_electron_ownership_v1, not executed. Next P0c per-strip existing moment replay, P0d stopping-power/range, P1 scattering×ionisation factorial, P2 Degrade arbitration, P3 native implementation/cost. Frozen artifacts untouched. PAI timing recovery pending independently.
