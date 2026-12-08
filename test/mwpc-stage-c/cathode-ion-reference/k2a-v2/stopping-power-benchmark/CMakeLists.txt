@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(NA6PStoppingTable LANGUAGES CXX)
+find_package(Geant4 REQUIRED)
+add_executable(mwpc_g4_stopping_table g4_stopping_table.cc)
+target_include_directories(mwpc_g4_stopping_table PRIVATE ${Geant4_INCLUDE_DIRS})
+target_link_libraries(mwpc_g4_stopping_table PRIVATE ${Geant4_LIBRARIES})
+target_compile_features(mwpc_g4_stopping_table PRIVATE cxx_std_17)
