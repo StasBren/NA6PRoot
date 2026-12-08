@@ -324,3 +324,13 @@ else
 fi
 ```
 Verify source corresponds to installed library; exact energy loss table/interpolation/units and low-energy behavior before Heed comparison. ESTAR numerical component stopping data still pending; do not average component ranges. Then P1 fixed scattering×ionisation factorial and P2 Degrade reference. No new transport or frozen changes.
+
+## Raw Heed stopping-law comparison — source recovered, matched-I control (2026-12-08)
+
+Actual supplied local source confirms delta constructor I_eff=15.8eV*Z_mean (NOT separate MatterDef 12eV formula), unrestricted relativistic electron e_cont_enloss at energy mesh centers and low-energy beta*eLoss linear correction. Source hashes in chronology and new heed_raw_stopping.py (a88b370). Assistant-executed matched-material raw formula at ideal Ar/CO2 70:30 atom Zbar12, ZA .4664009153mol/g, G4 density, I189.6 gives raw/OPT0 ratios .875509/.906657/.918559/.929812/.937705/.940853 at1/2/3/5/8/10keV, .952540/.957711/.960822 at30/60/100keV. Substituting G4 I146.476726eV into exact raw formula gives ratio ~.999999 at all nodes; adopted I explains raw difference under matched-material assumptions. Not actual Heed runtime table or validation; mesh correction, interpolation, density/atom weighting and source-to-installed-library provenance still need verification. Raw partial path integral from1keV only; no inferred full CSDA or projected range. ESTAR numeric comparison pending (legacy Ar-only mirror insufficient).
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/heed_raw_stopping.py" --garfield-src "$HOME/na6p/src/garfieldpp"
+```
+Output $R/heed_raw_stopping_v1/{comparison.csv,mesh_source_evidence.txt,summary.json}. Please provide terminal output AND mesh_source_evidence.txt. Script prepared, not WSL-executed; verifies old outputs and exact supplied source hashes, independent quadrature convergence and matched-I control, extracts local source mesh/material/interpolation evidence without modifying checkout. Next finish effective Heed table, then P1/P2. Frozen models unchanged.
