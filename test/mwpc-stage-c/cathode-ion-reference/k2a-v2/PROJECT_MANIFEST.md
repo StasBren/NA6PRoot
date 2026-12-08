@@ -72,7 +72,7 @@ Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. 
 | native_deposition_spatial_audit_v1 | Completed archive spatial/coverage audit; no microscopic source |
 | native_electron_ownership_v1 | Completed native entrance exposure and potential delta-ray source overlap census; no ownership rule yet |
 | edep_strip_replay_v1 | Completed P0c per-strip replay; exact endpoint parity, small normalized profile differences, residual centroid differences |
-| electron_stopping_table_v1 | Prepared P0d first-stage deterministic Geant4 stopping/range comparison; Heed/ESTAR numeric comparison pending |
+| electron_stopping_table_v1 | Completed Geant4 deterministic tables; small 5–10keV stopping differences, exact Heed/ESTAR comparison pending |
 | g4_electron_box_v1 | Baseline completed but converted-cut log missing; preserved |
 | g4_electron_box_v2 | Completed 9216-event transport benchmark, exact baseline parity |
 | g4_electron_box_statistics_v1 | Read-only event bootstrap and spatial comparison; see handover |
