@@ -22,6 +22,20 @@ def main():
         and np.allclose(n.edep_eV,c.edep_eV,rtol=1e-12,atol=1e-9),"crossing identity")
     need(not m.duplicated(["event","track_id"]).any() and not m.duplicated(["event","raw_track_id"]).any(),"truth identity")
     need(len(g)==84992 and len(steps)==114945,"step/group census")
+    rawfile=sp/"positive_steps.csv";raw=pd.read_csv(rawfile,float_precision="round_trip")
+    need(len(raw)==len(steps) and np.array_equal(raw.step_row,steps.step_row),"positive step order")
+    need(all(raw[k].equals(steps[k]) or np.array_equal(raw[k],steps[k]) for k in raw.columns),"positive step bytes-to-values parity")
+    gg=g[["event","det_id","raw_track_id","pdg"]].rename(columns={"pdg":"identity_pdg"})
+    check=steps.merge(gg,on=["event","det_id","raw_track_id"],validate="many_to_one")
+    need(len(check)==len(steps) and check.pdg.eq(check.identity_pdg).all(),"step PDG identity")
+    ledfile=R/"mixed_fast_crossings_100000_v1/crossing_ledger.csv"
+    led=pd.read_csv(ledfile,float_precision="round_trip")
+    need(len(led)==len(c) and np.array_equal(led[KEY],c[KEY]) and led.id.equals(c.id)
+         and led.status.equals(c.status) and led.source_model.equals(c.source_model),"historical ledger metadata identity")
+    expected=np.where(led.status=="K2A_COMPUTED","COMPUTED",np.where(led.status.isin(["NO_PRIMARY_ELECTRONS","NO_AVALANCHE_CLOUDS"]),"MODEL_ZERO","UNKNOWN"))
+    need(np.array_equal(expected,c.outcome),"coverage outcome reconstruction")
+    files.extend([rawfile,ledfile])
+
     t=n.merge(c[KEY+["id","outcome","source_model","category","bg","kinetic_in_eV","p_in_GeV","p_out_GeV"]],on=KEY,validate="one_to_one")
     truth=m[["event","track_id","raw_track_id","pdg","mother_track_id","is_primary","creator_process","vx_cm","vy_cm","vz_cm","birth_time_s"]]
     t=t.merge(truth,on=["event","track_id","pdg","mother_track_id"],validate="many_to_one")
