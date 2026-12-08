@@ -283,3 +283,13 @@ source "$HOME/na6p/install/root/bin/thisroot.sh"
 "$V" "$P/native_electron_ownership.py"
 ```
 Output $R/native_electron_ownership_v1, not executed. Next P0c per-strip existing moment replay, P0d stopping-power/range, P1 scattering×ionisation factorial, P2 Degrade arbitration, P3 native implementation/cost. Frozen artifacts untouched. PAI timing recovery pending independently.
+
+## P0a/P0b complete; P0c strip replay prepared (2026-12-08)
+
+Actual native_electron_ownership_v1 complete (checkout70c1632), all identity/vertex gates passed. UNKNOWN e± Edep entrance1–10keV45.125506%, 2–10keV near outward1.079615%, 8–10keV interior3.044999%, >=30keV near tangent10.583248%, higher-to-below10keV endpoint transition20.877319%. Not instantaneous Edep or occupancy. 12799 e± crossings born in same gas (35.217466% all e± Edep,66.296682% UNKNOWN). Direct fast-parent candidate4469 crossings/14.64028MeV (13.146562% all e±,24.749754% UNKNOWN Edep); 4468 code9 delta rays and one code4 decay per public VMC enum, installed header to verify. 4461 UNKNOWN candidate crossings/14.63287MeV. Potential overlap not proven double counting; parent source spectrum/cuts, escape/reentry and descendant ownership must be reconciled before integration, no automatic exclusion. Details in chronology. P0c new edep_strip_replay.cc (8766d50) and edep_strip_replay.py (c635bcb) replay all archived off-grid cloud moments with same central33 100ns configuration; compile standalone driver in fresh output. Exact statuses/census and signed Q100 parity gates, absolute per-strip ion output, conditional positive-charge centroid/RMS width/nonleading fraction, signed and negative charge accounting, pooled profile TV, pointwise bootstrap differences. No new stochastic draws, no PI code edits or detector acceptance. Fixed synthetic strip phase, no prompt/shaping/threshold. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_strip_replay.py"
+```
+Output $R/edep_strip_replay_v1, driver/script prepared not compiled or executed on WSL. Next P0d direct stopping power/range, then P1/P2 and ownership design; all frozen artifacts unchanged, PAI timing recovery separate pending.
