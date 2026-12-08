@@ -293,3 +293,16 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/edep_strip_replay.py"
 ```
 Output $R/edep_strip_replay_v1, driver/script prepared not compiled or executed on WSL. Next P0d direct stopping power/range, then P1/P2 and ownership design; all frozen artifacts unchanged, PAI timing recovery separate pending.
+
+## P0c complete; P0d first stage prepared (2026-12-08)
+
+Actual edep_strip_replay_v1 complete, checkout6375f4f, all endpoint and omission differences exactly0, positive charge total1460312.1151429173fC, negative0, all15360 plane/event rows positive. Pooled normalized strip-profile TV .000038–.010542 across30 node/plane combinations; 8keV center/midgap,10keV parallel multiwire deficits ~27–29% shrink to profile TV <=1.055%. Largest width difference -3.884um (10keV parallel U), nonleading fraction -.002536. Mean signed centroid differences all pointwise CIs include0, largest mean absolute centroid difference -44.981um at10keV parallel U CI[-82.644,-6.956]um. Not reconstruction resolution, fixed phase, ion-only Q100, same archived samples; no strip equivalence claim or acceptance. Deprioritize artificial u broadening, boundary physics/ownership more urgent. Chronology contains detailed values.
+P0d first stage prepared electron_stopping_table.py (b8dea01), stopping-power-benchmark/ (941a376,34f9bcb). Deterministic G4 11.4.2 OPT0/OPT4 same gas and cuts, CSDA and restricted range, separate unrestricted collisional/radiative and restricted table loss, actual I/density/cuts and effective model logs. One neutral geantino per arm to initialize run, no electron transport. Bragg log estimate NIST component I and hypothesized Heed I=189.6eV, not actual Heed eLoss or ESTAR numerical results yet. Optional local --heed-src excerpts and hashes, verify installed formula and actual model names before interpreting. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+G4CFG="$(find "$HOME/na6p/install/geant4" -name Geant4Config.cmake -print -quit)"
+"$V" "$P/electron_stopping_table.py" --geant4-dir "$(dirname "$G4CFG")"
+```
+Optional --heed-src actual Garfield++ source checkout; output $R/electron_stopping_table_v1, not compiled/executed. Finish Heed/ESTAR comparison next, then P1/P2; explicit ownership before integration. No frozen changes.
