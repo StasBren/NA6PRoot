@@ -1065,3 +1065,31 @@ source "$HOME/na6p/install/root/bin/thisroot.sh"
 "$V" "$P/native_electron_ownership.py"
 ```
 Output $R/native_electron_ownership_v1/{summary.json,electron_crossings.csv,exposure.csv,ownership_candidates.csv,step_endpoint_bands.csv,vertex_jobs.txt,vertices.csv,vertex.log}. Macro and Python prepared on branch, not executed in WSL. Next P0c replay existing off-grid moments with per-strip 100ns ion output (existing bounded central33 evaluator; avoid modifying PI driver), P0d direct stopping-power/range diagnostic, then controlled scattering×ionisation and independent Degrade arbitration. Do not claim strip performance or choose settings by Heed agreement. PAI timing recovery still separate. No frozen changes.
+
+## P0a/P0b native archive audits — actual WSL COMPLETE, 2026-12-08
+
+Checkout70c1632, $R/native_electron_ownership_v1/summary.json produced. All source/group/step/coverage/vertex identity gates passed, 46174 e± crossings. Nonexclusive full-crossing Edep exposure, all e± / historical UNKNOWN e±:
+| flag | all crossings | all Edep fraction % | unknown crossings | unknown Edep fraction % |
+|---|---:|---:|---:|---:|
+| entry2–10keV near outward |271|.573179|271|1.079615|
+| entry8–10keV interior |233|1.616622|233|3.044999|
+| entry>=30keV near |32892|63.029993|4201|31.303888|
+| entry>=30keV near tangent |1780|8.808464|1016|10.583248|
+| entry>=30keV near outward |96|.381106|53|.536209|
+| entry1–10keV any |11380|23.957605|11380|45.125506|
+| endpoints cross below10keV |834|11.084029|833|20.877319|
+| endpoints cross below30keV |228|3.297527|227|6.211002|
+| repeated visit |13430|32.063088|3584|28.363576|
+| born inside same gas |12799|35.217466|12775|66.296682|
+| direct fast parent candidate |4469|13.146562|4461|24.749754|
+| direct historical fast parent candidate |4454|13.105837|4446|24.673046|
+| identified fast parent birth (all daughter crossing locations identified) |4477|13.163754|4461|24.749754|
+No entry outside nominal gap beyond1um. Vertex classes OUTSIDE_BOX33121, INSIDE_GAS12799, BOUNDARY_AMBIGUOUS254, no inside-box other-volume rows. Direct fast-parent candidates Edep14.64028MeV (UNKNOWN14.63287MeV); 4468 crossings creator_process9, one process4 decay (461.6548eV). VMC official public TMCProcess enum confirms kPDeltaRay=9 and kPDecay=4 (https://vmc-project.github.io/vmc/TMCProcess_8h.html and https://root.cern/doc/v610/TMCProcess_8h_source.html); installed header not yet independently verified. Direct parent counts dominated by muons (3029 delta-code crossings incl two blank parent-source labels; calculate from printed rows: -13:1529, +13:1500), protons898, charged pions484, kaons53, deuterons4. Unknown daughters almost all currently uncomputed. These are potential overlap, not measured double-counted energy, nor grounds to remove daughters automatically. Parent Heed source energy-transfer spectrum, cutoff, transport and escape/reentry ownership must be explicitly reconciled. Native entrance flags do not resolve instantaneous step energy/direction, full-crossing Edep not response or occupancy; 63% high-energy near entry includes ordinary cathode entries, not only skimming. 1–10keV entrance and higher-to-below10keV endpoint classes distinct, not instantaneous low-energy Edep. Historical group outcome MIXED retained; endpoint bands not allocated to repeated visits. Exact local hashes in summary not supplied in terminal. No source changes.
+
+P0c prepared edep_strip_replay.cc (8766d50; derived from existing batch driver blob8ed0b3c) and edep_strip_replay.py (c635bcb). Replay all 7680 existing off-grid response rows (nonempty moment jobs through evaluator, no-cloud rows retain zero). Separate C++ driver compiled with c++ -std=c++17 -O3 in fresh output; no CMake or frozen changes. Same central33 bounded evaluator, exact accumulation backend, 100ns window/dt, half strips5, verified frozen kernel. Reuse original jobs and exact individually sealed moment files from wire diagnostic; require previous event census/status/omissions and signed summed Q100 parity (rtol1e-11,atol1e-9fC), per-strip sum check. Output absolute U/V labels and signed ion Q100; retain all rows incl zero charge, separate positive/negative charge, positive-charge conditional centroid (signed coordinate in mm), abs centroid, RMS width, nonleading/central charge fractions; pooled normalized positive strip profile TV. Compare event-level means and independent bootstrap differences, conditional counts, ratios only nonnegative observables with positive denominator; pointwise intervals no acceptance gate. Fixed synthetic phase, no reconstructed hit or electronics, prompt excluded, no new transport/avalanches/source randomness. Purpose assess strip-level relevance of already observed wire discrepancy; no independent source validation. No fit to Heed.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/edep_strip_replay.py"
+```
+Output $R/edep_strip_replay_v1/{summary.json,plan.json,batch.csv,strips.csv,strip_event_metrics.csv,comparison.csv,pooled_profiles.csv,profile_tv.csv,build.log,run.log,compiler.txt,edep_strip_replay}. Not compiled or executed on WSL yet. Next P0d direct stopping power/range, then P1/P2 transport arbitration and explicit ownership design before native integration. Frozen models unchanged. PAI timing recovery separate pending.
