@@ -13,6 +13,7 @@
 #include <string>
 #include <stdexcept>
 #include <cmath>
+#include <algorithm>
 struct OwnerFrame { std::string path; TGeoHMatrix mat; double dx,dy,dz; };
 void native_source_vertex_audit(const char* geom,const char* input,const char* output) {
   TFile f(geom,"READ");
@@ -33,7 +34,7 @@ void native_source_vertex_audit(const char* geom,const char* input,const char* o
       auto* a=geo->GetAlignableEntry(name.c_str());
       if(!a||!geo->cd(a->GetPath()))throw std::runtime_error("gas alignable "+name);
       auto* box=dynamic_cast<TGeoBBox*>(geo->GetCurrentVolume()->GetShape());
-      if(!box||std::abs(box->GetDZ()-.3)>1e-8)throw std::runtime_error("unexpected gas shape/gap "+name);
+      if(!box||std::abs(box->GetDZ()-.3)>1e-8||std::abs(box->GetOrigin()[0])+std::abs(box->GetOrigin()[1])+std::abs(box->GetOrigin()[2])>1e-10)throw std::runtime_error("unexpected gas shape/gap "+name);
       it=frames.emplace(det,OwnerFrame{a->GetPath(),*geo->GetCurrentMatrix(),box->GetDX(),box->GetDY(),box->GetDZ()}).first;
     }
     auto& a=it->second;double master[3]={x,y,z},local[3];
