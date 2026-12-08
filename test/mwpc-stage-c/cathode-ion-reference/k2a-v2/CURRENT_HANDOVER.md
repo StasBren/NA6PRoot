@@ -334,3 +334,17 @@ git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/heed_raw_stopping.py" --garfield-src "$HOME/na6p/src/garfieldpp"
 ```
 Output $R/heed_raw_stopping_v1/{comparison.csv,mesh_source_evidence.txt,summary.json}. Please provide terminal output AND mesh_source_evidence.txt. Script prepared, not WSL-executed; verifies old outputs and exact supplied source hashes, independent quadrature convergence and matched-I control, extracts local source mesh/material/interpolation evidence without modifying checkout. Next finish effective Heed table, then P1/P2. Frozen models unchanged.
+
+## P0d raw WSL confirmation, corrected mesh reconstructed; P1 pilot prepared (2026-12-08)
+
+WSL heed_raw_stopping_v1 succeeded, exact prior printed numbers, matched-I ratio .999999, source hashes/quadrature passed. Source evidence: TrackHeed default mesh2eV–200keV,200 log intervals/arithmetic centers, actual probe no override; HeedDeltaElectron linear interpolation/extrapolation, starting-energy loss, max(.1E,50eV) step loss, scattering at >=500eV. GasDef atom weights molecule number fraction times multiplicity, ideal gas density; AtomMixDef candidate files missing (declared via AtomDef.h). Actual library material/constant values not directly dumped. Assistant reconstructed corrected table at matched material: derivative index122, last changed center2059.253725eV, anchor2181.272179eV. Integral inverse interpolant to zero at1/2/3/5/8/10/30/100keV .05581359/.16246898/.30755349/.70187129/1.53106173/2.23049983/14.7215126/115.720017mm; relative OPT0 -1.20/+6.47/+7.85/+7.96/+7.44/+7.12/+5.67/+4.65%. Continuous proxy not discrete transport/projected range. ESTAR independent numeric reference and actual runtime material/table dump pending; no physical validation. 
+New heed_effective_stopping.py (9b5f77f) reproduces local corrected mesh. P1 pilot electron_factorial.py (9a5b85d) and electron-factorial/ (837412e,291349c): common standard physics; only e- Urban vs pure DPWA SS and MollerBhabha vs added PenIoni <100keV. Same box/cuts/fluorescence defaults, independent arm seeds, eight review nodes, 64 per arm/node =2048 fresh G4 events; archived Heed comparison and exact frozen LUT2 occupancy/birth, no new avalanches. Check actual process inventory, eIoni logs, DPWA log and scattering steps, detailed energy/step audit; evaluate timing and storage before n512 fresh panel. No fit or setting selection on pilot. 
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/heed_effective_stopping.py" --garfield-src "$HOME/na6p/src/garfieldpp"
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+G4CFG="$(find "$HOME/na6p/install/geant4" -name Geant4Config.cmake -print -quit)"
+"$V" "$P/electron_factorial.py" --geant4-dir "$(dirname "$G4CFG")" --n 64 --tag pilot_v1
+```
+Outputs $R/heed_effective_stopping_v1 and $R/electron_factorial_pilot_v1, not WSL executed or driver compiled. Preserve failed outputs, inspect logs; n512 only after feasibility. P2 Degrade, P2b thin layer, ownership design and native integration pending; no frozen changes. PAI recovery separate.
