@@ -18,6 +18,9 @@ def main():
     for f,h in s["outputs"].items():need(sha(prior/f)==h,"prior replay output changed "+f)
     need((a.geant4_dir/"Geant4Config.cmake").is_file(),"Geant4Config.cmake not found")
     here=Path(__file__).resolve().parent/"stopping-power-benchmark"
+    if a.heed_src:
+        for name in ("HeedDeltaElectronCS.cpp","HeedDeltaElectronCS.h","HeedDeltaElectron.cpp","HeedDeltaElectron.h"):
+            need((a.heed_src/"Heed/heed++/code"/name).is_file(),"missing local Heed source "+name)
     t0=time.perf_counter();out.mkdir();build=out/"build"
     with (out/"build.log").open("w") as log:
         subprocess.run(["cmake","-S",str(here),"-B",str(build),"-DGeant4_DIR="+str(a.geant4_dir.resolve()),"-DCMAKE_BUILD_TYPE=Release"],stdout=log,stderr=subprocess.STDOUT,check=True)
@@ -77,5 +80,9 @@ def main():
     for model in ("OPT0","OPT4"):
         print("\n",model,"eIoni log excerpt")
         print((out/(model+"_eioni_excerpt.txt")).read_text()[:12000])
+    if heed:
+        print("\nInstalled Heed source excerpts (for numerical reproduction, not yet a stopping table)")
+        for f in sorted(out.glob("Heed*.excerpt.txt")):
+            print("\n",f.name,"\n",f.read_text())
     print("REPORT",out/"summary.json")
 if __name__=="__main__":main()
