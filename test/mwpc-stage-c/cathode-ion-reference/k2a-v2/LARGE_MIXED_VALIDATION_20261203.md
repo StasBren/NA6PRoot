@@ -1108,3 +1108,21 @@ G4CFG="$(find "$HOME/na6p/install/geant4" -name Geant4Config.cmake -print -quit)
 "$V" "$P/electron_stopping_table.py" --geant4-dir "$(dirname "$G4CFG")"
 ```
 Optional --heed-src actual Garfield++ source checkout containing Heed/heed++/code/HeedDeltaElectronCS.cpp. Output $R/electron_stopping_table_v1, fresh build and table/log/hash artifacts. Not compiled or executed yet. Next complete Heed and ESTAR comparison, then P1 controlled scattering×ionisation factorial and P2 Degrade; exclusive ownership before native adoption. PAI timing recovery separately pending.
+
+## P0d Geant4 deterministic tables — actual WSL COMPLETE, 2026-12-08; Heed comparison pending
+
+Checkout7174e46, $R/electron_stopping_table_v1/summary.json produced. OPT0/OPT4 both rho=.0017113323634316432 g/cm3, I=146.4767259946801eV, e-cut100eV. Elemental Bragg log estimate146.47633348912657eV, molecular estimate143.10468244645415eV, Heed hypothesized I189.6eV not verified. Actual e- model-manager logs confirm OPT0 MollerBhabha (100eV up, UrbanMsc, UseSafety Rfact.04 Skin1), OPT4 PenIoni 100eV–100keV order0 and MollerBhabha fallback order1, GoudsmitSaunderson (SafetyPlus Rfact.08 Skin3); table grids84 vs240 bins. No trajectories.
+| E eV | OPT0 coll unrestricted eV/mm | OPT4 coll unrestricted eV/mm | ratio | OPT0 CSDA mm | OPT4 CSDA mm | ratio | Heed log-only hypothesis |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+|1000|13018.794144|13935.174227|1.070389|.056490|.049740|.880507|.875605|
+|2000|8706.982569|8994.777256|1.033053|.152601|.141602|.927925|.906760|
+|3000|6672.436787|6793.794362|1.018188|.285166|.270984|.950266|.918674|
+|5000|4672.417812|4701.298941|1.006181|.650104|.631910|.972013|.929951|
+|8000|3318.968990|3325.725120|1.002036|1.425087|1.404763|.985738|.937877|
+|10000|2812.610990|2819.132516|1.002319|2.082236|2.060398|.989512|.941044|
+|20000|1672.434874|1675.069498|1.001575|6.880889|6.849234|.995399|.949104|
+|30000|1235.891159|1237.396904|1.001218|13.931697|13.889416|.996965|.952873|
+|60000|751.127911|751.953920|1.001100|46.342643|46.261894|.998258|.958168|
+|99999|537.164886|537.327410|1.000303|110.573702|110.423054|.998638|.961367|
+|100000|537.161567|537.323996|1.000302|110.575560|110.424910|.998638|.961367|
+Option4 range decreases by 12% at1keV,5% at3keV,1–3% at5–10keV. Unrestricted collision loss differs by <.7% at5–10keV. Range integrates lower-energy behavior and table discretization; option constructors differ in multiple settings, not causal isolation. CSDA not projected displacement or escape probability; no inference that small stopping difference guarantees small boundary difference. Higher-priority scattering factorial remains necessary. Heed log-only ratio is not actual stopping power and not a measured reference. Need exact local HeedDeltaElectronCS.cpp, e_cont_enloss.cpp/.h, material Z averaging and units to calculate actual eLoss and interpolation/low-energy range; optional --heed-src was not supplied, do not rerun G4. Public CERN GitLab raw paths not retrievable here. NIST ESTAR numerical mixture comparison still pending (https://physics.nist.gov/PhysRefData/Star/Text/ESTAR.html, https://pml.nist.gov/PhysRefData/Star/Text/method.html). At low energy ESTAR itself has substantial model uncertainty; mass-weight component stopping powers before range integration, do not average component CSDA ranges. Request local source evidence as next read-only step, then P1/P2. All frozen models unchanged. 
