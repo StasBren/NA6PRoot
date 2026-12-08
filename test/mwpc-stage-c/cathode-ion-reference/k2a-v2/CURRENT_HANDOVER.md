@@ -306,3 +306,21 @@ G4CFG="$(find "$HOME/na6p/install/geant4" -name Geant4Config.cmake -print -quit)
 "$V" "$P/electron_stopping_table.py" --geant4-dir "$(dirname "$G4CFG")"
 ```
 Optional --heed-src actual Garfield++ source checkout; output $R/electron_stopping_table_v1, not compiled/executed. Finish Heed/ESTAR comparison next, then P1/P2; explicit ownership before integration. No frozen changes.
+
+## P0d Geant4 tables complete; exact Heed comparison pending (2026-12-08)
+
+Actual electron_stopping_table_v1 complete, checkout7174e46. Both constructors rho=.0017113323634316432g/cm3, I=146.4767259946801eV; elemental Bragg log146.4763335eV, molecular143.1046824eV, Heed189.6eV only hypothesis. Actual e- logs confirm OPT0 MollerBhabha/Urban (UseSafety .04 Skin1), OPT4 PenIoni up to100keV, MollerBhabha fallback and GS (SafetyPlus .08 Skin3). OPT4/OPT0 unrestricted collision stopping ratios at1/2/3/5/8/10keV 1.070389/1.033053/1.018188/1.006181/1.002036/1.002319; CSDA ratios .880507/.927925/.950266/.972013/.985738/.989512. Full measured table in chronology. 5–10keV stopping difference small, but not a guarantee of small escape difference. Option constructors vary other settings and table discretization; no causal isolation, no trajectories. 
+Next recover exact WSL Heed source, no G4 rerun:
+```bash
+HCS="$(find "$HOME/na6p/src" -type f -name HeedDeltaElectronCS.cpp -print -quit)"
+if [[ -n "$HCS" ]]; then
+  HS="$(dirname "$(dirname "$(dirname "$HCS")")")"
+  for f in "$HCS" "$HS/wcpplib/ioniz/e_cont_enloss.cpp" "$HS/wcpplib/ioniz/e_cont_enloss.h"; do
+    echo "=== $f ==="; sha256sum "$f"; cat "$f"
+  done
+  grep -n -E 'Z_mean|Zmean|mean_Z|Z_mean' "$HS/wcpplib/matter/"{MatterDef,GasDef}.{h,cpp} || true
+else
+  echo "Heed source checkout not found under ~/na6p/src"
+fi
+```
+Verify source corresponds to installed library; exact energy loss table/interpolation/units and low-energy behavior before Heed comparison. ESTAR numerical component stopping data still pending; do not average component ranges. Then P1 fixed scattering×ionisation factorial and P2 Degrade reference. No new transport or frozen changes.
