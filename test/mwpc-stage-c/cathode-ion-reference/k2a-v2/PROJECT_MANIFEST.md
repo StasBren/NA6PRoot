@@ -82,7 +82,7 @@ Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. 
 | electron_factorial_pilot_audit_v1 | Completed midpoint/segment placement audit; small correction does not explain SS/Urban transverse spread; pilot contrasts exploratory |
 | track_degrade_pilot_v1 | Completed 64 injections and replay; clean Penning-off, .57 warning; endpoint/cost diagnostics only |
 | track_degrade_reference_v1 | Completed 2560 injections, clean; energy-dependent model discrepancies, no production selection |
-| heed_thin_layer_v1 | Prepared P2b 100keV e- NewTrack versus archived delta/G4 zero-birth comparison; not executed |
+| heed_thin_layer_v1 | Completed P2b n512: NewTrack zero-birth .5734, G4 .5800, Heed delta .1503; supports straggling hypothesis, not physical equivalence |
 | native_gas_cut_init_v1 | Zero-event configuration reproduction, all five original hashes match, no converted cut table obtained |
 | native_gas_cut_direct_v1 | Completed one-collision native configuration reproduction; 990 eV e-/e+/gamma cuts, 1 mm range cuts, one used gas couple index18 across 298 logical volumes |
 | independent_heed_stopping_check_v1 | Completed WSL independent desk check; reproduces corrected table to 1.6e-13, I-value decomposition, discrete-step upper bound |
