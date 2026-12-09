@@ -431,3 +431,35 @@ User's broader WSL search under mixed_crossings_100000_v1/transport returned onl
 User terminal for $R/native_gas_cut_init_v1: Stage-C runtime selected correct ROOT, Geant4, VMC and NA6PRoot-primary-lut-2100 install. All five original source_sha256.txt entries OK (genDimuonBgEvent.C, mwpcDimuonHooks.C, na6psim, na6psim_parallel, libsimLib.so). Log line930 "[WARN] Medium ArCO2_MuonSpec was not assigned special cuts"; no converted cut table in returned grep. No material-specific override indicated; cannot infer numeric range or converted energy. Original archived historical T_c remains UNKNOWN. Matching binary/source hashes and archived INI strengthen reproduction but do not establish identical all dependencies. Geant4 updates material-cuts couples during run initialization (https://geant4.web.cern.ch/documentation/dev/bfad_html/ForApplicationDevelopers/TrackingAndPhysics/physicsTable.html). Zero-event run has not yielded table.
 
 New nativeGasCutDiagnostic.C (ebae104): standalone ACLiC diagnostic wrapper delegates original mwpcDimuonHooks at all calls and dumps actual G4ProductionCutsTable at first SelectParticles entry (after first event; NA6PMC::FinishEvent invokes selectTracksToSave). Validates nonempty table, converted vectors 0/1/2 size, every exact ArCO2_MuonSpec logical volume maps to used material couple and region; emits full-precision density/range cuts/converted gamma,e-,e+ cuts and logical-volume counts by region/couple plus completion marker. No modification of simulator, frozen models, original hook, generator or archived runs. Requires one isolated diagnostic collision (not zero-event; no production or training). Fresh copies of generator and wrapper in separate directory avoid ACLiC overwriting prior macro builds. Original mixed generator arguments and hook behavior retained; disable optional step/reference dumps for this diagnostic. Full runtime provenance still not sealed historically, so result is a same-configuration reproduction, not a directly archived cut measurement. Not compiled/executed yet. If ACLiC fails, inspect log, preserve output and use fresh tag. If multiple used gas couples, keep per-region threshold rather than force one number. P1 v2 independent, no result supplied yet.
+
+Next command (one isolated diagnostic collision):
+```bash
+(
+  set -euo pipefail
+  cd "$REPO"
+  git pull --ff-only origin dev/primary-lut-2100v-20261129
+  D="$R/mixed_crossings_100000_v1"
+  C="$R/native_gas_cut_direct_v1"
+  test ! -e "$C"
+  source "$HOME/na6p/install/root/bin/thisroot.sh"
+  source "$HOME/na6p/install/geant4/bin/geant4.sh"
+  export NA6P_STAGEC_REQUIRE_ROOT_HADD=1
+  source "$REPO/test/mwpc-stage-c/activate_pi_stagec_env.sh"
+  G4HDR="$(find "$HOME/na6p/install/geant4/include" -name G4ProductionCutsTable.hh -print -quit)"
+  test -f "$G4HDR"
+  export ROOT_INCLUDE_PATH="$(dirname "$G4HDR"):$REPO/test/mwpc-dimuon-validation:${ROOT_INCLUDE_PATH:-}"
+  mkdir -p "$C/macros"
+  sha256sum -c "$D/source_sha256.txt" > "$C/archive_hash_check.txt" 2>&1
+  cp "$P/nativeGasCutDiagnostic.C" "$REPO/test/genDimuonBgEvent.C" "$C/macros/"
+  sha256sum "$C/macros/"*.C "$D/transport/na6pLayout.ini" > "$C/input_sha256.txt"
+  unset NA6P_MWPC_STORE_GAS_STEPS NA6P_MWPC_STORE_REFERENCE_PLANES
+  na6psim --nevents 1 --verbosity 0 --rnd-seed 202612039 \
+    --load-ini "$D/transport/na6pLayout.ini" \
+    --configKeyValues "beam.energyPerNucleon=40;keyval.output_dir=$C" \
+    --generator "$C/macros/genDimuonBgEvent.C+(1,\"Jpsi\",0.,5.,0.,6.,true)" \
+    --user-hooks "$C/macros/nativeGasCutDiagnostic.C+" \
+    --doDigitization false > "$C/run.log" 2>&1 || { tail -n 80 "$C/run.log"; exit 2; }
+  grep -E 'NATIVE_(CUT_VERSION|GAS_COUPLE|GAS_REGION|GAS_CUT_COMPLETE)' "$C/run.log"
+  grep -q 'NATIVE_GAS_CUT_COMPLETE' "$C/run.log"
+)
+```
