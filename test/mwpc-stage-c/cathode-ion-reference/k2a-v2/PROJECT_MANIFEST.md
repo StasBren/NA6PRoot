@@ -22,7 +22,7 @@ For PI/presentation work also read the current PI waveform document and dataset 
 | [Stage C README](../../README.md) | Native detector-response integration and test structure |
 | [INDEPENDENT_ELECTRON_SOURCE_REVIEW_20261207.md](INDEPENDENT_ELECTRON_SOURCE_REVIEW_20261207.md) | Claude's independent review of the electron primary-ionisation candidate: installed Heed delta/Geant4/TrackDegrade source findings, numerical vs physical classification, broadening, library vs Geant4 ownership, prioritised discriminating experiments (P0–P4); read before choosing the next electron model |
 | [INDEPENDENT_P1_FACTORIAL_REVIEW_20261208.md](INDEPENDENT_P1_FACTORIAL_REVIEW_20261208.md) | Claude's review of P0b–P0d and the failed P1 pilot: URBAN_PEN segfault root cause and fix, Penelope/DPWA registration audit, independent Heed stopping decomposition, priorities, exclusive restricted-Heed ownership scheme and gates |
-| [EXCLUSIVE_SOURCE_OWNERSHIP_DESIGN_20261209.md](EXCLUSIVE_SOURCE_OWNERSHIP_DESIGN_20261209.md) | Provisional exclusive per-step restricted-Heed/electron source design; actual archived gas threshold unresolved, transport vs response ledgers and G1–G6 gates |
+| [EXCLUSIVE_SOURCE_OWNERSHIP_DESIGN_20261209.md](EXCLUSIVE_SOURCE_OWNERSHIP_DESIGN_20261209.md) | Provisional exclusive per-step restricted-Heed/electron source design; reproduced native cut 990 eV, transport vs response ledgers and G1–G6 gates |
 | [INDEPENDENT_HADRON_DOWNSTREAM_REVIEW_20261205.md](INDEPENDENT_HADRON_DOWNSTREAM_REVIEW_20261205.md) | Completed follow-up review, coverage priority, downstream gates; read with latest handover |
 | [CLAUDE_REVIEW_REQUEST_20261205.md](CLAUDE_REVIEW_REQUEST_20261205.md) | Historical review request; response in independent hadron/downstream review |
 | [FULL_CROSSING_LUT2_CRITERIA_20261205.md](FULL_CROSSING_LUT2_CRITERIA_20261205.md) | Claude's predeclared gates/verdict rule for full-crossing microscopic vs LUT2 (hash-locked by plan.json) |
@@ -80,7 +80,7 @@ Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. 
 | electron_factorial_pilot_v1 | P1 pilot: URBAN_MB PASS; URBAN_PEN SIGSEGV (null Penelope fluctuation model, see INDEPENDENT_P1_FACTORIAL_REVIEW); SS arms not run; preserve |
 | electron_factorial_pilot_v2 | Prepared gated recovery, smoke/disk/physical-byte parity before full n64 factorial + I diagnostic; not executed |
 | native_gas_cut_init_v1 | Zero-event configuration reproduction, all five original hashes match, no converted cut table obtained |
-| native_gas_cut_direct_v1 | Prepared one-collision diagnostic using original generator and delegated hook, direct converted gas cut vector read; not executed |
+| native_gas_cut_direct_v1 | Completed one-collision native configuration reproduction; 990 eV e-/e+/gamma cuts, 1 mm range cuts, one used gas couple index18 across 298 logical volumes |
 | independent_heed_stopping_check_v1 | Completed WSL independent desk check; reproduces corrected table to 1.6e-13, I-value decomposition, discrete-step upper bound |
 | g4_electron_box_v1 | Baseline completed but converted-cut log missing; preserved |
 | g4_electron_box_v2 | Completed 9216-event transport benchmark, exact baseline parity |
