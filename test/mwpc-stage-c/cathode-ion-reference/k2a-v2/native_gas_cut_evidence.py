@@ -25,9 +25,9 @@ def main():
             block="\n".join(lines[max(0,i-3):end])
             e=[]
             for k in range(i,end):
-                if re.search(r"Energy\s+cuts\s*:",lines[k],re.I):
+                if re.search(r"Energy\s+(?:cuts|thresholds)\s*:",lines[k],re.I):
                     tail="\n".join(lines[k:min(k+4,end)])
-                    e+=re.findall(r"\be-\s*[:=]\s*([0-9.eE+-]+)\s*(eV|keV|MeV|GeV)\b",tail)
+                    e+=re.findall(r"\be-\s*(?:[:=]\s*)?([0-9.eE+-]+)\s*(eV|keV|MeV|GeV)\b",tail)
             print(f"\n=== {f}:{i+1} SHA256 {hashlib.sha256(data).hexdigest()} ===\n{block}")
             if len(e)==1:
                 val=float(e[0][0])*units[e[0][1]]
