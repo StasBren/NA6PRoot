@@ -596,4 +596,21 @@ cd "$REPO"
 git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$V" "$P/heed_thin_layer.py"
 ```
-Output $R/heed_thin_layer_v1. G3/G4 ownership with reproduced 990eV threshold remains next major development priority. 
+Output $R/heed_thin_layer_v1. G3/G4 ownership with reproduced 990eV threshold remains next major development priority.
+
+## P2b thin-layer diagnostic COMPLETE; detector-level accuracy budget review requested (2026-12-09)
+
+WSL checkout07c2ef4, $R/heed_thin_layer_v1/summary.json produced, n512 new Heed NewTrack injections, all required clean-process/census/frozen LUT gates passed by completion. Actual local summary/raw digests not supplied. 100keV e- outward v2.9->3mm, nominal0.1mm, guard inset1um ->0.099mm; archive exact0.1mm. Results mean and pointwise bootstrap95%:
+| observable | mean | CI |
+|---|---:|---|
+| NewTrack no cluster |.525390625|[.482421875,.568359375]|
+| NewTrack no retained electron |.525390625|[.482421875,.568359375]|
+| NewTrack zero avalanche birth |.5734461054152838|[.5344059156210299,.6124535556706276]|
+| G4 zero birth |.5800371743898282|[.5453939615640191,.6145535411229195]|
+| Heed delta zero birth |.15025542276953124|[.1309691223354004,.17196965238408202]|
+| NewTrack mean retained N |1.232421875|[.982421875,1.505859375]|
+| G4 mean expected N |1.5782187137174062|[1.1637464255336492,2.17044517931882]|
+| Heed delta mean retained N |1.447265625|[1.388671875,1.50390625]|
+Zero-birth point difference NewTrack-G4 -0.6591 percentage points; vs Heed delta +42.3191pp. Strong support for Claude's thin-layer straggling hypothesis; comparing identical conditional zero-birth observable, not equating no cluster to zero birth. Overlapping individual CIs do not prove equivalence; different source conventions and 1um inset remain; no experimental truth. No model adoption or new physics implementation. 
+
+User requests independent Claude consultation and acceptable accuracy vs speed. Shift decision criterion from microscopic model matching to detector-level validation with conservative physics uncertainty. Read current readout contract: 2025 proposal targets100–200um across field, mean ~3 strips per view; actual VMM response, gain/noise/threshold and final geometry uncalibrated. P0c (original G4/Heed only) ~27–29% relative multiwire deficit but normalized pooled strip TV<=1.054%, mean absolute centroid differences up to45um; latter not reconstructed position bias/resolution and not thresholded efficiency. P2 Degrade differences could be larger; propagate representative model envelope through signed per-channel event-level signals, provisional shaping/threshold scans then real calibration, clustering and reconstruction. Use paired/common downstream random draws where justified with independent source ensembles; uncertainty intervals and predeclared equivalence bounds, not non-rejection; stratify by signal/background species, chamber, geometry, angle, charge near threshold, high occupancy, tails and escape/reentry. Report absolute and relative efficiency/loss changes, quantiles and per-event occupancy; avoid global averages hiding vulnerable subgroups. Proposed discussion targets (not official, not yet gates): mean N/charge5% rel, charge distribution width10% rel, reconstructed position bias10–20um, resolution5–10% rel, efficiency1 percentage point absolute, background occupancy5% rel, two-hit efficiency1–2pp absolute. No fixed microscopic RMS tolerance; errors propagated to observables. Rate/threshold efficiency budgets may need much tighter limits depending Sasha's scientific requirements. Exact accounting/identity/ownership correctness separate hard gates, stochastic transfer expectation closure with uncertainties, not exact per-event Heed/G4 equality. 24.75% uncomputed e± Edep is potential direct-daughter overlap, not established detector error. Do not optimize before physics model established (user preference), but use accuracy-cost Pareto criteria. Existing partial throughput3.80s/mixed collision, not final model. Plan next: Claude independent assessment of P0–P2, P2b interpretation and practical error budgets/stopping rules; prioritize G3/G4 restricted transfer validation at reproduced native Tc990eV and downstream source-model sensitivity, no full production or frozen changes. No new experiment authorized in this turn.
