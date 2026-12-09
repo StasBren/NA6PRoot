@@ -52,7 +52,6 @@ def physical_event_bytes(f):
 def baseline_parity(old,new):
     checks={f:dict(v1_sha256=sha(old/f),v2_sha256=sha(new/f),byte_equal=sha(old/f)==sha(new/f)) for f in RAW}
     checks["g4_events.csv"]["physics_bytes_equal"]=physical_event_bytes(old/"g4_events.csv")==physical_event_bytes(new/"g4_events.csv")
-    need(checks["g4_steps.csv"]["byte_equal"] and checks["g4_secondaries.csv"]["byte_equal"] and checks["g4_events.csv"]["physics_bytes_equal"],"URBAN_MB baseline physical byte parity")
     return checks
 def verify(d,arm,jobs):
     tr=(d/"run.log").read_text(errors="replace")
@@ -139,6 +138,13 @@ def main():
         s=json.loads((d/"summary.json").read_text());p=json.loads((d/"plan.json").read_text())
         need(sha(d/"plan.json")==s["plan_sha256"],"panel plan")
         panels[d]=(s,p)
+    # Verify all archived reference conditions and file hashes before any transport.
+    for E,g,v,dv in NODES:
+        matches=[(d,j) for d in (off,hs) for j in panels[d][1]["heed_jobs"] if (j["E_eV"],j["geometry"],j["v_mm"],j["dv"])==(E,g,v,dv)]
+        need(bool(matches),"archived Heed condition missing "+str((E,g,v,dv)))
+        d,j=matches[0]
+        for f in ("electrons.csv","status.csv"):
+            name=j["id"]+"/"+f;need(sha(d/name)==panels[d][0]["raw_sha256"][name],"Heed hash "+name)
     ld,kd=lut_paths(R);lut=PL.LUT(ld,"cell");table=pools(lut);arr=pool_arrays(lut)
     used={202612037}
     for f in (R/"g4_pai_box_v2/jobs.csv",R/"g4_electron_box_v2/jobs.csv",hs/"jobs.csv",off/"jobs.csv",
@@ -146,7 +152,7 @@ def main():
               R/"hadron_heed_calibration_v1/jobs.csv",R/"muon_ionization_calibration_hadron_native_v1/jobs.csv",
               R/"mixed_fast_crossings_100000_v1/heed_jobs.csv",R/"mixed_microscopic_panel_v1/heed_reference_jobs.csv",
               *[R/("muon_ionization_calibration_"+t)/"jobs.csv" for t in ("v1","offgrid_v1","native_v1","joint_v1")],
-              *([] if replay else sorted(R.glob("electron_factorial_*/*/jobs.csv")))):
+              *([] if replay else sorted([*R.glob("electron_factorial_*/*/jobs.csv"),*R.glob("electron_factorial_*/smoke/*/jobs.csv")]))):
         used.update(pd.read_csv(f,usecols=["seed"]).seed.astype(int))
     for j in json.loads((R/"electron_delta_probe_v1/plan.json").read_text())["jobs"]+panels[hs][1]["heed_jobs"]+panels[off][1]["heed_jobs"]:
         used.update(range(j["seed"],j["seed"]+j["repeats"]))
@@ -188,9 +194,13 @@ def main():
         print("SMOKE",arm,"steps",len(st),"Coulomb steps",report["coulomb_steps"],"estimated DETAIL bytes",n*sum(sizes.values()),flush=True)
         del ev,st
     estimated=sum(x["estimated_full_bytes"] for x in smoke_report)
+    if not replay:estimated+=sum((old/"URBAN_MB"/f).stat().st_size for f in RAW)
+    base_steps=smoke_report[0]["detail"]["steps"]
+    print("SS/Urban smoke step-row ratios", {x["arm"]:x["detail"]["steps"]/base_steps for x in smoke_report if x["arm"].startswith("SS_")},flush=True)
     free=shutil.disk_usage(out).free
     # Threefold headroom for one-event-per-node variation, minimum 1 GiB free reserve.
     need(free>=3*estimated+2**30,"insufficient free disk for DETAIL (3x estimate + 1GiB)")
+    PL.jwrite(out/"disk_gate.json",dict(estimated_detail_bytes=estimated,available_bytes=free,headroom_factor=3,reserve_bytes=2**30,smoke_step_ratios={x["arm"]:x["detail"]["steps"]/base_steps for x in smoke_report},passed=True))
     print("DISK estimated bytes",estimated,"free",free,flush=True)
     # Baseline replay always uses the v1 jobs, even for a new namespace.
     if not replay:
@@ -199,7 +209,9 @@ def main():
     else:d=out/"URBAN_MB";js=plans["URBAN_MB"]
     ev,st,report=execute(exe,d,"URBAN_MB",js)
     parity=baseline_parity(old/"URBAN_MB",d)
-    PL.jwrite(out/"baseline_parity.json",dict(status="PHYSICAL_BYTES_IDENTICAL",files=parity,source_plan_sha256=sha(old/"plan.json"),replay_dir=str(d),timing_excluded_only_from_event_csv=True))
+    passed=parity["g4_steps.csv"]["byte_equal"] and parity["g4_secondaries.csv"]["byte_equal"] and parity["g4_events.csv"]["physics_bytes_equal"]
+    PL.jwrite(out/"baseline_parity.json",dict(status="PHYSICAL_BYTES_IDENTICAL" if passed else "PHYSICAL_BYTE_PARITY_FAILED",files=parity,source_plan_sha256=sha(old/"plan.json"),replay_dir=str(d),timing_excluded_only_from_event_csv=True))
+    need(passed,"URBAN_MB baseline physical byte parity; inspect baseline_parity.json")
     print("BASELINE PASS: step/secondary bytes and event physics bytes identical",flush=True)
     if replay:baseline=(ev,st,report)
     else:del ev,st
