@@ -463,3 +463,13 @@ Next command (one isolated diagnostic collision):
   grep -q 'NATIVE_GAS_CUT_COMPLETE' "$C/run.log"
 )
 ```
+
+## Native direct gas cut — WSL COMPLETE (2026-12-09)
+
+Checkout6918031, $R/native_gas_cut_direct_v1/run.log: actual one-collision native diagnostic succeeded, completion marker NATIVE_GAS_CUT_COMPLETE logical_volumes=298 used_gas_couples=1. The run command gated on the five original source/executable/library hashes before launch, loaded the archived na6pLayout.ini, used the original generator and delegated hook in fresh output. G4Version geant4-11-04-patch-02 [MT] (native application configured single-thread). Direct G4ProductionCutsTable read:
+```
+NATIVE_GAS_COUPLE index=18 used=1 material=ArCO2_MuonSpec density_g_cm3=0.0017113385991111803 gamma_range_mm=1 electron_range_mm=1 positron_range_mm=1 gamma_cut_eV=990 electron_cut_eV=990 positron_cut_eV=990
+NATIVE_GAS_REGION index=18 region=DefaultRegionForTheWorld logical_volumes=298
+NATIVE_GAS_CUT_COMPLETE logical_volumes=298 used_gas_couples=1
+```
+Use T_c=990 eV as reproduced-native baseline for G3/G4 isolated muon transfer/birth diagnostics. No regional split required for these 298 logical volumes. Do not infer electron tracking threshold or step limit from the 1mm production range cut. The identical 990eV values could reflect the energy-conversion floor; floor itself not read here, so do not claim its cause. Future isolated tests must independently verify converted cuts and explicitly distinguish 990eV baseline from requested 1keV/3keV sensitivity; change range settings only with actual energy-cut verification. The original 147-event archive has no directly printed threshold; this is a high-confidence configuration reproduction with matching five hashes, not historical runtime-table evidence or complete dependency fingerprint. Local input/output hash files exist but their digest values were not supplied in terminal. No native production change, restricted source implementation/training or ownership validation. P1 v2 still unconfirmed; next execute the already prepared gated pilot, then target TrackDegrade where SS/Urban differ. G3/G4 design can proceed using measured threshold, not G5 yet. All previous runs and frozen models preserved.
