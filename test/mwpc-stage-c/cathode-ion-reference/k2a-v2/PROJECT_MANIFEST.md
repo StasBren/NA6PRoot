@@ -79,7 +79,7 @@ Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. 
 | heed_effective_stopping_v1 | Completed WSL corrected-mesh reconstruction (index122, anchor 2181eV); independently reproduced |
 | electron_factorial_pilot_v1 | P1 pilot: URBAN_MB PASS; URBAN_PEN SIGSEGV (null Penelope fluctuation model, see INDEPENDENT_P1_FACTORIAL_REVIEW); SS arms not run; preserve |
 | electron_factorial_pilot_v2 | Completed all smoke, disk, baseline physical-byte parity and main-arm gates; n64 exploratory factorial and I diagnostic, 896 pointwise contrasts |
-| electron_factorial_pilot_audit_v1 | Prepared read-only midpoint versus uniform segment spatial placement and original contrast review; not executed |
+| electron_factorial_pilot_audit_v1 | Completed midpoint/segment placement audit; small correction does not explain SS/Urban transverse spread; pilot contrasts exploratory |
 | native_gas_cut_init_v1 | Zero-event configuration reproduction, all five original hashes match, no converted cut table obtained |
 | native_gas_cut_direct_v1 | Completed one-collision native configuration reproduction; 990 eV e-/e+/gamma cuts, 1 mm range cuts, one used gas couple index18 across 298 logical volumes |
 | independent_heed_stopping_check_v1 | Completed WSL independent desk check; reproduces corrected table to 1.6e-13, I-value decomposition, discrete-step upper bound |
