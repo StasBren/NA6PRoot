@@ -577,3 +577,23 @@ source "$HOME/na6p/install/root/bin/thisroot.sh"
 export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
 "$V" "$P/track_degrade_reference.py"
 ```
+
+## P2 targeted TrackDegrade reference COMPLETE; P2b prepared (2026-12-09)
+
+WSL checkout e4352f4, all ten nodes n256=2560 injections, zero diagnostic lines, summary $R/track_degrade_reference_v1/summary.json completed (terminal text SHA256 8732084b700b9ed7cf2e71ea2ac2451aa656c10d4818ab853e1e764136e04b7a; actual summary/raw hashes not supplied remotely). Sealed pilot binary/library and archived input/frozen LUT checks, replay and endpoint census passed by completion. Penning disabled.
+| node | T2 retained N | T12 retained N | T2 above-thr N | T12 above-thr N | T2 RMSu mm | T12 RMSu mm | T2 CPU ms | T12 CPU ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|1 center normal|35.136719|35.242188|0|0|.006925131|.004766107|1.880051|.157047|
+|3 center normal|104.574219|105.378906|0|0|.022364273|.024092460|5.636|.347520|
+|8 center oblique|278.871094|280.566406|0|0|.120637708|.123024549|14.785|.858|
+|10 center parallel|348.535156|351.113281|0|0|.175608333|.181654071|18.531617|1.018816|
+|3 near exit|74.902344|76.335938|1.023438|.468750|.018881160|.019822750|4.079348|.251441|
+Central means N across all arms within ~1.35% (G4 constrained by W); near-exit Degrade T2 N74.90 vs Heed55.99 and Urban MB66.97, not a direct Edep/escape comparison. At1keV T2−Urban MB RMSu +.005882mm CI[.0055560,.0061980], SS_MB +.001152 CI[.00022373,.00202390], Heed +.001889 CI[.00156702,.00221342], T12 +.002159 CI[.00175157,.00255695]. At3keV center T2−Urban MB +.003222 CI[.00048081,.00601973], SS_MB −.004335 CI[−.00894423,−.00012241], Heed −.006380 CI[−.00852137,−.00423741]. 8keV center T2−Urban −.014493 CI[−.0341042,.0040121], SS_MB −.031223 CI[−.0506163,−.0121930], Heed −.049063 CI[−.0617325,−.0365452]. 10keV T2−Urban −.042211 CI[−.0692447,−.0160116], SS_MB −.051162 CI[−.0782671,−.0236814], Heed −.098369 CI[−.1153711,−.0817365]. All near-exit RMS contrasts include0. T2 vs T12 RMS only1keV interval excludes0; independent draws, not paired stopping histories. CPU T2/T12 ~12–18x, not production timing. 8keV multiwire T2/T12 .143787/.168373 vs Urban .199546, SS_MB .290711, Heed .376836; T2−Heed −.233048 CI[−.305676,−.158697], T2−Urban CI includes0. 10keV .441380/.385214 vs Urban .638845, SS_MB .611369, Heed .769816; T2−Heed −.328436 CI[−.404491,−.250305], T2−Urban −.197465 CI[−.326482,−.064046]. All T2 vs T12 multiwire contrasts include0; zero at other nodes not equivalence. Pointwise exploratory, not familywise tests. Geant4 Edep midpoint vs Degrade endpoints; no ion birth/escape ledger, no full thermal-energy handoff. No unique winner, no global u broadening or production setting change; retain model uncertainty, P0c strip sensitivity limited to original G4/Heed not Degrade. Need eventual downstream strip/electronics comparison of model spread. Prioritize ownership G3/G4 after P2b rather than indefinite arbitration.
+
+P2b new heed_thin_layer.py (6f88cfe): reuses original electron guard binary verified against isolated summary (54 clean nodes); 100keV e- p=sqrt(E(E+2me))=.334962MeV/c, u=.75mm,v2.9->3mm,w0, outward nominal .1mm chord, existing guard 1um inset means .099mm actual. Fresh n512 seeds against named archives incl P2; same full sensor box, postfilter full nominal box (guard did not explicitly enforce x/w); clean log, identity/cluster/primary census and frozen LUT checks. Distinguish P(no cluster), P(no retained electron), conditional expected P(zero avalanche birth); compare latter directly to sealed archived G4 BINOMIAL_F02 and Heed delta n512 per-event birth results at matching node. Pointwise bootstrap, no physical truth, no forced equivalence; archived Heed delta and G4 use exact .1mm no inset. No new Geant4, avalanche or native production, no frozen modifications. Prepared not executed. Next:
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/heed_thin_layer.py"
+```
+Output $R/heed_thin_layer_v1. G3/G4 ownership with reproduced 990eV threshold remains next major development priority. 
