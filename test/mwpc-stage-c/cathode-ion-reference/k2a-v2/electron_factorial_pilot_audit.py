@@ -7,7 +7,6 @@ import pandas as pd
 from electron_heed_domain_scan import PL,need,sha
 from electron_factorial_v2 import RUN_ARMS,NODES
 from edep_source_screen import placements,keep,measures,statistics
-from edep_wire_diagnostic import diff_ci
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
@@ -77,7 +76,7 @@ def main():
         input_summary_sha256=sha(src/"summary.json"),script_sha256=sha(Path(__file__).resolve()),
         placement_rows=len(data),contrast_rows=len(focus),seconds=time.perf_counter()-t0,
         output_sha256={f.name:sha(f) for f in out.iterdir() if f.is_file()},
-        scope="Identical archived G4 events, midpoint vs uniform straight-chord deposition quadrature 8/32, same gas/wire acceptance. No new transport or avalanche, no claim of physical within-step energy distribution. Paired event-level placement differences; RMS conditional on positive retained weight. No LUT occupancy recalculation (splitting source marks could change binomial count law). Original factorial CIs pointwise exploratory."))
+        scope="Identical archived G4 events, midpoint vs uniform straight-chord deposition quadrature 8/32, same gas/wire acceptance. No new transport or avalanche, no claim of physical within-step energy distribution. Paired event-level placement differences; RMS conditional on positive retained weight. No LUT occupancy recalculation in this audit; retain original event count law and avoid confounding position quadrature with response changes. Original factorial CIs pointwise exploratory."))
     print("MIDPOINT vs SEGMENT mean RMS u (mm)")
     print(m[m.metric=="rms_u_mm"].pivot(index=["E_eV","geometry","arm"],columns="quadrature",values="mean").to_string())
     print("\nPlacement differences and 8->32 convergence (u RMS)")
