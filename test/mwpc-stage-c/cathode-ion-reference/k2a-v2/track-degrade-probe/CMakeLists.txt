@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.12)
+project(NA6PTrackDegradeProbe LANGUAGES CXX)
+find_package(Garfield REQUIRED)
+add_executable(mwpc_track_degrade_probe_v1 track_degrade_probe.cc)
+target_link_libraries(mwpc_track_degrade_probe_v1 PRIVATE Garfield::Garfield)
+target_compile_features(mwpc_track_degrade_probe_v1 PRIVATE cxx_std_17)
