@@ -1440,3 +1440,25 @@ cd "$HOME/na6p/src/NA6PRoot-primary-lut-2100"
 git pull --ff-only origin dev/primary-lut-2100v-20261129
 "$HOME/na6p/venvs/mwpc-viz-isolated/bin/python" "$PWD/test/mwpc-stage-c/cathode-ion-reference/k2a-v2/e2_archive_audit.py"
 ```
+
+## E2 A0/G1a COMPLETE; G2 standalone ledger prepared (2026-12-09)
+
+User WSL checkout e114545, e2_archive_audit_v1/summary.json completed. Actual archived hashes, clean calibration status, cluster census, retained primary per-cluster count and exact native raw track joins passed. Local result digests not supplied in terminal. A0 results (all cohorts combined, not training-only fits):
+| archive | tracks | train | all clusters | restricted clusters | all retained N | restricted retained N | all transfer eV | restricted transfer eV | >10keV clusters |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|muon|17000|8500|486149|482851|1249948|914952|40541422.27010893|25491266.28197326|219|
+|hadron|60400|28000|2473481|2456896|6387681|4671211|205450448.47539112|130275623.53709583|1228|
+Zero transfer clusters0 in both; minima13.3669606193/13.3671527719eV, maxima192529.399405/198849.186809eV. Removing omega>=990 cuts ~.68/.67% clusters,26.80/26.87% retained N,37.12/36.59% sampled transfer. Large energy effect in rare marks; don't adopt restricted fit until closure conventions established. No need to regenerate full calibration libraries. Actual transfer maxima near200keV suggest support limit to verify, not proof of physical maximum; full closure must handle high tails consistently. Closest offgrid bg30=35.3553390593, not a matched reference. At bg3 across signs/cohorts only6 transfers >10keV; far too few for ±10% rate equivalence. Signed/cohort unrestricted energy/cm ranges1645.50–2912.24eV/cm, restricted1331.33–1466.02eV/cm; rare tails dominate uncertainty. Reduced G3/G4 needs targeted exposure/support analysis rather than forcing equality to noisy archive means. Existing raw pools can still be used for restricted training; no fit yet.
+
+G1a positive archive rows114945, raw184771616.15348193eV, hit184771616.06112164eV, residual+.09236029eV relative4.998619296259221e-10; all147 events pass1e-6. E61951 rows 60.2701% Edep, H_CANDIDATE_ENTRY49897 rows31.4346%, G_CANDIDATE_ENTRY3063 rows7.9482%, G_OTHER_CHARGED34 rows.3471%, unresolved species0. All52960 supported-species steps (72768164.21870168eV) lack verified pre-state;19454 repeated-visit positive rows. No neutral-positive category in this archive. Exact positive-step accounting, not validated pre-step partition, not detector charge shares. G1b remains NOT_TESTABLE_FROM_ARCHIVE. No E1 code changes.
+
+G2 new e2-energy-ledger/g4_e2_energy_ledger.cc (6955dd9), CMakeLists.txt (4d6dc79), e2_energy_ledger.py (ffacd4b). Derived from P1 v2 exporter, standard G4EmStandardPhysics defaults, 20x6x20mm ArCO2 gas world, no field, no imposed step limiter, 1mm range cut, no explicit SetEnergyRange or SetLowestElectronEnergy overrides; actual converted990eV required (all three gamma/e-/e+ in Python), logs default tracking floor, model/version. Standalone matched cut, NOT proof of full native VMC physics parity. Six nodes E=1/10/100keV x v=0/2.9mm outward normal,16 fresh seeds each,96 total; disjoint from named prior lists/blocks, fresh tag. Verify A0 outputs and native cut log, compile separate binary. Step/track/event residuals tolerance abs1e-6eV + rel1e-9 times initial KE, exact identity and secondary birth count/sum vs tracked first states by parent/species, consecutive steps/kinetic continuity, local Edep includes NIEL, terminal escape and independent event totals. Only e-/gamma supported; no positron/rest-mass-changing ledger; failure preserved, no arbitrary balancing terms. Outputs raw jobs, build/log/process time, g4_events/steps/secondaries.csv, step/track/event_ledger.csv and summary.json in $R/e2_energy_ledger_v1. Not compiled or run. After G2, review rare-tail common support and reduced G3/G4 sizing before restricted H_r fit. No frozen models modified, no E1 work.
+
+Run:
+```bash
+cd "$HOME/na6p/src/NA6PRoot-primary-lut-2100"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+source "$HOME/na6p/install/geant4/bin/geant4.sh"
+G4DIR="$(dirname "$(find "$HOME/na6p/install/geant4" -name Geant4Config.cmake -print -quit)")"
+"$HOME/na6p/venvs/mwpc-viz-isolated/bin/python" "$PWD/test/mwpc-stage-c/cathode-ion-reference/k2a-v2/e2_energy_ledger.py" --geant4-dir "$G4DIR"
+```
