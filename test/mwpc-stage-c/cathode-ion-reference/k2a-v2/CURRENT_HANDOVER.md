@@ -397,3 +397,31 @@ Run threshold evidence and factorial independently; threshold failure blocks own
 ## Archived native cut evidence attempt — WSL 2026-12-09
 
 Checkout222b443. native_gas_cut_evidence.py executed, raised "No unambiguous native ArCO2 electron energy-cut entry parsed" (line36), with no material blocks printed. Thus no line matching its Material: ... ArCO2 pattern was encountered in the canonical transport.log or .log/.out/.err files under transport; absence of a matching pattern does not establish absence of the table or an actual threshold. Historical T_c remains UNKNOWN. Next read-only raw log/file inventory, search broader patterns ArCO2, Ar CO2, material-cuts couple, energy thresholds/cuts, region, production cut and cut configuration, including worker text files with nonstandard names. No parser change or simulation until evidence; if table absent, separate new configuration-only dump cannot by itself establish historical value. P1 v2 independent of this blocker and may proceed with previously specified command and fresh pilot_v2 tag; no P1 v2 output supplied yet. All existing runs and frozen artifacts unchanged.
+
+## Native threshold archive search exhausted; zero-event initialization diagnostic proposed (2026-12-09)
+
+User's broader WSL search under mixed_crossings_100000_v1/transport returned only non-ROOT file na6pLayout.ini (13141 bytes) and no matching lines in transport.log or retained text files for ArCO2/couple/energy cuts/production/range cuts. Historical converted T_c remains UNKNOWN. Source inspection: NA6PMC::init (blob db94a50d70228493cce72cf208d0a537332b08cb) suppresses stdout around Init/BuildPhysics for verbosity<2; original campaign uses default0. NA6PSim.cxx has --verbosity, --nevents, --load-ini, --configKeyValues, --doDigitization; initializes before conditional ProcessRun, n=0 and no generator skips transport, canGenerateMaxEvents null-safe. ConfigurableParam::updateFromFile(...,true) only updates CODE provenance, so CLI output-dir override precedes archived INI and wins; geometry and hit output paths follow output dir. No new C++ or native production changes. Prepare a separate fresh native_gas_cut_init_v1 directory, activate same checkout install, hash archived INI and current executable/library and compare archive source_sha256.txt. Run existing na6psim --nevents 0 --verbosity 2 --load-ini archived INI --configKeyValues keyval.output_dir=fresh --doDigitization false, no generator/decay hook (irrelevant to material cut initialization; distinguish from exact campaign replay). Preserve output/log, inspect for actual material-cuts couple and printed e- threshold. No event transport, no rebuild. It is a present-day configuration reproduction, not a directly archived measurement; even matching binary hashes do not prove all runtime inputs identical. If Geant4 does not print the table before BeamOn or verbosity2 is insufficient, stop and prepare explicit post-BuildPhysics/RunInitialization couple dump in separate diagnostic, not infer threshold. P1 v2 remains independent and unconfirmed; no frozen changes.
+
+```bash
+(
+  set -euo pipefail
+  cd "$REPO"
+  D="$R/mixed_crossings_100000_v1"
+  C="$R/native_gas_cut_init_v1"
+  test -s "$D/transport/na6pLayout.ini"
+  test ! -e "$C"
+  source "$HOME/na6p/install/root/bin/thisroot.sh"
+  source "$HOME/na6p/install/geant4/bin/geant4.sh"
+  export NA6P_STAGEC_REQUIRE_ROOT_HADD=1
+  source "$REPO/test/mwpc-stage-c/activate_pi_stagec_env.sh"
+  mkdir "$C"
+  sha256sum "$D/transport/na6pLayout.ini" "$(command -v na6psim)" "$NA6P_STAGEC_INSTALL_PREFIX/lib/libsimLib.so" > "$C/input_sha256.txt"
+  sha256sum -c "$D/source_sha256.txt" > "$C/archive_hash_check.txt" 2>&1 || echo "Archive hash check mismatch; current configuration diagnostic only"
+  na6psim --nevents 0 --verbosity 2 --rnd-seed 202612038 \
+    --load-ini "$D/transport/na6pLayout.ini" \
+    --configKeyValues "keyval.output_dir=$C" --doDigitization false \
+    > "$C/init.log" 2>&1 || { tail -n 80 "$C/init.log"; exit 2; }
+  cat "$C/archive_hash_check.txt"
+  grep -inE -C 5 'ArCO2|Ar.CO2|couple|energy thresholds|energy cuts|production cut|range cut' "$C/init.log" | head -n 240 || true
+)
+```
