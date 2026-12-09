@@ -13,7 +13,7 @@ This review is read-only. I changed no frozen model, factorial source, run or ou
 - The sealed outputs `electron_stopping_table_v1` and `heed_effective_stopping_v1` (summary and comparison).
 - The chronology entries for P0a–P1 in `LARGE_MIXED_VALIDATION_20261203.md`.
 
-The Heed source facts (the mesh, the correction rule, interpolation, stepping) come from two places: my 2026-12-07 reading of the installed files and the source excerpts the user supplied (hash-checked by `heed_raw_stopping.py`). The WSL bridge dropped during this session, so I did not re-read the Heed files today.
+The Heed source facts (the mesh, the correction rule, interpolation, stepping) come from two places: my 2026-12-07 reading of the installed files and the source excerpts the user supplied (hash-checked by `heed_raw_stopping.py`). Both were re-confirmed against the installed files on 2026-12-09 (§8).
 
 New file: `independent_heed_stopping_check.py`. It is a numpy-only re-derivation of the corrected Heed table, written separately from the two prior scripts. Its results are below. It reads only hash-sealed outputs, and it has not yet been run on WSL.
 
@@ -234,7 +234,10 @@ T_c is the **actual** e⁻ production threshold of the gas couple in the native 
 
 ## 8. Not verified here
 
-- I did not re-read the Heed source today (the bridge disconnected). Everything else listed above was read in the installed sources or the local logs.
+- **Heed source re-read on 2026-12-09 (installed `HeedDeltaElectronCS.cpp`, `HeedDeltaElectron.cpp`).**
+  - The correction loop computes `d` over segment (ne−1, ne) and sets `n_deriv_min = ne−1` on a strictly smaller value, so it takes the first minimum. It replaces `ne < n_deriv_min−1` with anchor `n_deriv_min−1` and slope `deriv_min`. This is exactly the convention in `heed_effective_stopping.py` (index 122, anchor centre 121).
+  - `physics_mrange` takes `dedx` at the current energy and sets the step to min(max(0.1E, 50 eV)/dedx, the low-angle multiple-scattering length q·λ_low, a sampled high-angle free path). `physics_after_new_speed` subtracts `min(step × dedx(E_start), E)`. So §4.3-3 holds: the energy cap is one of three step limits, and the +3.3–3.7% figure is an upper bound reached only when the cap binds.
+  - Elastic scattering uses `ek_restr = max(E, 500 eV)`.
 - Not yet checked: the actual runtime Heed material dump, the actual ESTAR table, the actual native couple table, and the actual SS-arm behaviour (not run).
 - `independent_heed_stopping_check.py` was tested here against the numbers in the sealed `comparison.csv`, transcribed from the user's WSL output. It still needs a WSL run against the real hash-sealed files:
   ```bash
