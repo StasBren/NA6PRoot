@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(NA6PE2EnergyLedger LANGUAGES CXX)
+find_package(Geant4 REQUIRED)
+add_executable(mwpc_g4_e2_energy_ledger_v1 g4_e2_energy_ledger.cc)
+target_include_directories(mwpc_g4_e2_energy_ledger_v1 PRIVATE ${Geant4_INCLUDE_DIRS})
+target_link_libraries(mwpc_g4_e2_energy_ledger_v1 PRIVATE ${Geant4_LIBRARIES})
+target_compile_features(mwpc_g4_e2_energy_ledger_v1 PRIVATE cxx_std_17)
