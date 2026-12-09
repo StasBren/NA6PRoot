@@ -43,7 +43,7 @@ class Probe: public Garfield::TrackDegrade {
       std::cout<<"DEGRADE_PENNING "<<i<<" "<<m_rPenning[i]<<" "<<m_dPenning[i]<<"\n";
   }
 };
-bool finite(double x){return std::isfinite(x);}
+bool isFinite(double x){return std::isfinite(x);}
 }
 int main(int argc,char** argv) {
   try {
@@ -72,7 +72,7 @@ int main(int argc,char** argv) {
       auto i=Garfield::Degrade::getie(&en);
       if(i<1||i>20000)throw std::runtime_error("energy index out of range");
       double rate=Garfield::Degrade::gettcf(&i);
-      if(!finite(rate)||rate<=0)throw std::runtime_error("nonpositive collision rate");
+      if(!isFinite(rate)||rate<=0)throw std::runtime_error("nonpositive collision rate");
       std::cout<<"DEGRADE_GRID "<<en<<" "<<i<<" "<<rate<<"\n";
     }
     std::cout<<"DEGRADE_INIT_MS "<<1000.*(std::clock()-ic0)/CLOCKS_PER_SEC<<" "
@@ -86,7 +86,7 @@ int main(int argc,char** argv) {
       if(q.first.size()>2000000||q.second.size()>2000000)throw std::runtime_error("oversize");
       for(std::size_t j=0;j<q.first.size();++j){
         auto& e=q.first[j];
-        if(!(finite(e.x)&&finite(e.y)&&finite(e.z)&&finite(e.t)&&finite(e.energy)&&finite(e.dx)&&finite(e.dy)&&finite(e.dz)&&e.energy>=0&&e.t>=0&&e.energy<=E+1e-6))
+        if(!(isFinite(e.x)&&isFinite(e.y)&&isFinite(e.z)&&isFinite(e.t)&&isFinite(e.energy)&&isFinite(e.dx)&&isFinite(e.dy)&&isFinite(e.dz)&&e.energy>=0&&e.t>=0&&e.energy<=E+1e-6))
           throw std::runtime_error("invalid returned electron");
         bool l=e.energy<=thr+1e-9,retain=false;
         if(l){
@@ -99,7 +99,7 @@ int main(int argc,char** argv) {
       }
       for(std::size_t j=0;j<q.second.size();++j){
         auto& e=q.second[j];
-        if(!(finite(e.x)&&finite(e.y)&&finite(e.z)&&finite(e.t)&&finite(e.energy)&&e.energy>=0&&e.t>=0))
+        if(!(isFinite(e.x)&&isFinite(e.y)&&isFinite(e.z)&&isFinite(e.t)&&isFinite(e.energy)&&e.energy>=0&&e.t>=0))
           throw std::runtime_error("invalid excitation");
         ex<<rep<<","<<j<<","<<10*e.x<<","<<10*e.y<<","<<10*e.z<<","<<e.t<<","<<e.energy<<"\n";
       }
