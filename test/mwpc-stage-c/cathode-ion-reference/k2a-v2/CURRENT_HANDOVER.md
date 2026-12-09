@@ -551,3 +551,29 @@ source "$HOME/na6p/install/root/bin/thisroot.sh"
 export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
 "$V" "$P/track_degrade_pilot.py"
 ```
+
+## P2 Degrade API pilot completed; targeted reference prepared (2026-12-09)
+
+The rerun refused overwrite correctly; user provided existing track_degrade_pilot_v1/summary.json. Eight nodes,64 main injections and successful first-injection replay gate (completion of runner implies gate passed); all rc0, all returned endpoints retained, no above-threshold or zero-count events in this small central panel. Plan SHA256 6ce35082167300082dd275f7ae8c35ae3cae729d1602dc1dac1c20df72c54a4b; binary 5cb2fd2d257c1706e02ceaefab22fc324f79f92f77df86b12e96fb9144b13f8d; nodes a046d14522739fa5b5b6a7b8a03ee3fbcd61dc86f691942ff54276091fbf5845; replay f9f47ee252af4dcf0e8b012c4fe6ab3e6cc4cfaae1137372cbce832df9717154. Raw hashes in existing summary, not independently rehashed remotely. Sample grid at2/20/100/1000/10000eV maps indices4/40/199/1981/19802, rates .6892863/12.0088315/13.8699363/12.2553488/6.2643624 in native gettcf units; 12eV index24 rate10.3485019. This verifies queried indices/rates but not interpolation/support everywhere. Peak RSS ~501MB (reported KiB ~501k; ~490MiB). Source Penning off logs clean; all .57 arms warn "present gas table has no ionisation rates" despite passing explicit Penning array gate. Likely Magboltz gas-table warning but cause not confirmed, don't adopt or treat as clean. Baseline reference Penning off only.
+
+| E keV | threshold eV | Penning | mean retained N | mean u RMS mm | mean CPU ms | E/(Nmean-1) eV | var(N)/mean(N) |
+|---|---|---|---|---|---|---|---|
+|1|2|0|36.375|.0071222235|2.237875|28.268551|.133039|
+|10|2|0|343.5|.1872249676|19.97825|29.197080|.227074|
+|1|2|.57|38|.0058931659|2.15925|27.027027|.135338|
+|10|2|.57|370.625|.1707747410|19.5605|27.054447|.057769|
+|1|12|0|34.875|.0033123580|.2425|29.520295|.290323|
+|10|12|0|352.375|.1799559635|1.124625|28.459623|.179952|
+|1|12|.57|36.375|.0044535267|.221375|28.268551|.439372|
+|10|12|.57|373.875|.1760991323|1.155625|26.818639|.299900|
+At2eV off residual retained endpoint energies57.3246/532.0067eV per 1/10keV injection, at12eV off169.4248/1709.8842eV; not full energy ledger. Threshold speed ratios9.23/17.76 at1/10keV off (transport-only CPU, not init/I/O). N includes incident electron if retained; neither proxy is measured W/F, n8 insufficient. At1keV Degrade T2 7.12um vs Heed5.04, Urban midpoint1.04 and segment1.21, DPWA midpoint5.77 and segment5.80. At10keV Degrade187um vs Heed274, Urban218, DPWA227 (midpoint). Different stopping/endpoint definitions, cannot yet arbitrate model. Early threshold effects confounded with independent draws, don't infer paired trajectory effect.
+
+New track_degrade_reference.py (0bf8c6b) reuses exact pilot binary/library, no rebuild; source/header/archived plan/binary and pilot raw/output hashes gated, P1 events/placement outputs verified and LUT2 frozen path gate. Fresh n256/node default, selected P1 nodes indices6,7,3,5,0:1/3keV center normal,8keV center oblique,10keV parallel,3keV v2.9mm near exit. 2/12eV, Penning off,2560 fresh injections plus first-event replay. Keep original source and pilot immutable. Fail on new baseline warnings. Same spatial/energy/identity checks; calculate exact conditional LUT2 source moments and wire occupancy by existing P1 source helper, treating retained endpoints as input positions. T12 is position-only diagnostic, not thermalized handoff; LUT ignores remaining KE/direction; even T2 endpoint interpretation not independently validated. Compare against archived P1 G4/Heed at matching conditions, unequal sample sizes, original G4 midpoint, independent bootstrap4000 pointwise exploratory mean differences, no model adoption. Compare N, u/v/w RMS, birth_mean, zero_birth_prob, nearest/avalanche multiwire. No K2A or new avalanches, no native production, no physical energy/ion accounting, no claims of equivalence. Output $R/track_degrade_reference_v1, no overwrite. Code committed not executed. If baseline warnings, halt and preserve logs. P2b and G3/G4 after this assessment; optimization deferred by user.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+export GARFIELD_INSTALL="$HOME/na6p/install/garfieldpp"
+source "$HOME/na6p/install/root/bin/thisroot.sh"
+export LD_LIBRARY_PATH="$GARFIELD_INSTALL/lib:${LD_LIBRARY_PATH:-}"
+"$V" "$P/track_degrade_reference.py"
+```
