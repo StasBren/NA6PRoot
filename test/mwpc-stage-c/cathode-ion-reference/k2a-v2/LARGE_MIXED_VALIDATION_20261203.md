@@ -1264,3 +1264,34 @@ NATIVE_GAS_REGION index=18 region=DefaultRegionForTheWorld logical_volumes=298
 NATIVE_GAS_CUT_COMPLETE logical_volumes=298 used_gas_couples=1
 ```
 Use T_c=990 eV as reproduced-native baseline for G3/G4 isolated muon transfer/birth diagnostics. No regional split required for these 298 logical volumes. Do not infer electron tracking threshold or step limit from the 1mm production range cut. The identical 990eV values could reflect the energy-conversion floor; floor itself not read here, so do not claim its cause. Future isolated tests must independently verify converted cuts and explicitly distinguish 990eV baseline from requested 1keV/3keV sensitivity; change range settings only with actual energy-cut verification. The original 147-event archive has no directly printed threshold; this is a high-confidence configuration reproduction with matching five hashes, not historical runtime-table evidence or complete dependency fingerprint. Local input/output hash files exist but their digest values were not supplied in terminal. No native production change, restricted source implementation/training or ownership validation. P1 v2 still unconfirmed; next execute the already prepared gated pilot, then target TrackDegrade where SS/Urban differ. G3/G4 design can proceed using measured threshold, not G5 yet. All previous runs and frozen models preserved.
+
+## P1 v2 pilot — WSL COMPLETE, 2026-12-09; placement sensitivity and statistical review next
+
+Checkout ea571e6, $R/electron_factorial_pilot_v2/summary.json produced, POINTWISE CONTRASTS896. Original four jobs reconstructed with pilot_v1 namespace, all 40 smoke events (including fifth I control) passed, all 2560 main events passed inventory/model bounds/I/cuts and detailed energy/identity/secondary checks, URBAN_MB baseline full step/secondary bytes and physical event bytes identical to v1 (timing excluded only). Null fluctuation fix successful, no frozen changes. No model adoption. Actual logs/hashes sealed locally, full digest values and CIs not supplied in terminal.
+| arm | smoke steps | smoke Coulomb steps | main steps (512 events) | beam CPU s | CPU ms/event |
+|---|---:|---:|---:|---:|---:|
+| URBAN_MB |226|0|15809|.266664|.520828|
+| URBAN_PEN |215|0|13727|.327457|.639564|
+| SS_MB |1925|1866|125127|1.135406|2.217590|
+| SS_PEN |1840|1779|101721|1.023817|1.999643|
+| URBAN_MB_I1896 |276|0|17350|.279166|.545246|
+Smoke estimates 5911616/5599936/48497152/46222848/7216320 bytes, total113447872 bytes vs453231267840 free; disk gate passed. SS/Urban same-ionisation main step ratios 7.915 and7.411, CPU ratios4.258 and3.127. Relative to URBAN_MB all arms1/1.228/4.258/3.839/1.047. Detailed output includes I/O, not native cost. Single scattering cost manageable for pilot, full n512 memory/storage and actual cost still to confirm.
+Pilot means columns ordered HEED_ARCHIVE, URBAN_MB, URBAN_PEN, SS_MB, SS_PEN, URBAN_MB_I1896:
+| E/geometry | exact multiwire probability | mean within-event u RMS mm |
+|---|---|---|
+|1 center normal|0/0/0/0/0/0|.005036/.001043/.000514/.005774/.004371/.001681|
+|3 center normal|0/0/0/0/0/0|.028745/.019142/.016952/.026699/.024935/.018050|
+|3 near exit outward|0/0/0/0/0/0|.017399/.020093/.018968/.016792/.020877/.016737|
+|5 edge out|.000340/.001141/.003102/.000415/0/0|.051822/.052587/.050212/.047113/.046490/.045931|
+|8 center oblique|.376836/.199546/.308705/.290711/.314652/.316679|.169700/.135131/.151660/.151860/.152746/.144620|
+|8 edge out|.030697/.047994/.003233/.058280/.033362/.027019|.041495/.055193/.047100/.062282/.056283/.052803|
+|8 midgap oblique out|.401583/.258034/.255280/.307901/.304573/.352228|.163973/.124451/.126835/.135796/.142466/.137022|
+|10 center parallel|.769816/.638845/.552215/.611369/.572642/.659159|.273977/.217819/.197119/.226771/.237592/.222853|
+Boundary Edep means eV in arm order URBAN_MB/URBAN_PEN/SS_MB/SS_PEN/I control:3keV near exit1902.021954/1971.840654/1866.957903/1789.921941/1909.716548;5keV edge3955.875973/3942.522357/4115.688404/3999.050017/3451.337430;8keV edge2667.888075/2253.481909/2446.170387/2668.967791/2430.299273. Contained fractions respectively .4375/.484375/.5/.453125/.421875; .640625/.65625/.671875/.640625/.53125; .171875/.140625/.171875/.1875/.1875. Other nodes fully contained except SS_PEN 8midgap .984375, mean7953.854140eV. Heed escape/Edep unknown, so do not claim boundary agreement from Edep comparison alone.
+Interpretation exploratory: SS raises u RMS markedly at1/3keV center and moves 8keV interior multiwire means toward Heed; not universal (10parallel SS_MB multiwire decreases). I control increases 8keV multiwire at center/midgap and reduces Edep at5/8keV outward, consistent with longer paths but not isolated causal attribution or production proposal. Ionisation and scattering effects may interact, n64 independent arms too small to judge from means alone. 896 pointwise contrasts, no multiple-comparison correction. No claim of statistical significance from terminal means. Important potential confound: DPWA produces many short steps, Urban fewer long steps; fixed midpoint energy-to-pairs placement can suppress spatial spread even for the same piecewise linear path, particularly1keV. Separate placement effect from transport before interpreting u RMS or selecting TrackDegrade targets.
+New electron_factorial_pilot_audit.py (a876626,d63e886) read-only on sealed pilot, validates all summary raw/output hashes and parity, exact midpoint N/RMS event identity, compares uniform straight-segment quadrature8/32 with existing midpoint under same gas/wire acceptance, records chord lengths and retained weights, paired event bootstrap placement differences and quadrature convergence, prints original pointwise factorial CIs for RMS/multiwire and boundary Edep/containment. No transport, no new LUT evaluation or count-law changes, no claim of actual within-step deposition. Output $R/electron_factorial_pilot_audit_v1. Prepared not WSL-executed. Next inspect contrasts and placement sensitivity before independent n512 factorial or targeted TrackDegrade (preliminary 1/3keV center and8keV interior;10parallel contrasting control; no selection based solely on agreement with Heed). G3/G4 ownership remains separate, 990eV reproduced cut. No native production changes.
+```bash
+cd "$REPO"
+git pull --ff-only origin dev/primary-lut-2100v-20261129
+"$V" "$P/electron_factorial_pilot_audit.py"
+```
