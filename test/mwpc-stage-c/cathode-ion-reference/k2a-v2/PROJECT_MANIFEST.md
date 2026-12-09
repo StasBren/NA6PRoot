@@ -77,7 +77,7 @@ Use CURRENT_HANDOVER's shell environment. `R=$HOME/na6p/primary_lut_2100_runs`. 
 | heed_raw_stopping_v1 | Completed WSL raw stopping reproduction; matched-I control and local mesh evidence |
 | heed_effective_stopping_v1 | Completed WSL corrected-mesh reconstruction (index122, anchor 2181eV); independently reproduced |
 | electron_factorial_pilot_v1 | P1 pilot: URBAN_MB PASS; URBAN_PEN SIGSEGV (null Penelope fluctuation model, see INDEPENDENT_P1_FACTORIAL_REVIEW); SS arms not run; preserve |
-| independent_heed_stopping_check_v1 | Prepared independent desk check of corrected Heed table; not yet run |
+| independent_heed_stopping_check_v1 | Completed WSL independent desk check; reproduces corrected table to 1.6e-13, I-value decomposition, discrete-step upper bound |
 | g4_electron_box_v1 | Baseline completed but converted-cut log missing; preserved |
 | g4_electron_box_v2 | Completed 9216-event transport benchmark, exact baseline parity |
 | g4_electron_box_statistics_v1 | Read-only event bootstrap and spatial comparison; see handover |
