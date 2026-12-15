@@ -477,7 +477,10 @@ def pins(a, R):
     c33 = R / "pi_c33_build_v1/k2a_waveforms_central33"
     need(c33.is_file(), "missing " + str(c33))
     usage = subprocess.run([str(a.green_bin)], capture_output=True, text=True)
-    need("usage: p3_green_grid_paths" in usage.stdout + usage.stderr, "wrong transport executable or runtime")
+    said = (usage.stdout + usage.stderr).strip()
+    need("usage: p3_green_grid_paths" in said,
+         f"transport executable did not start normally (exit {usage.returncode}); it printed:\n{said[-1500:]}\n"
+         "Missing shared libraries usually mean ROOT or Garfield++ is not on LD_LIBRARY_PATH.")
     sys.path.insert(0, str(a.replay_dir))
     from p3_spectral_weighting_lut import P, A
     need(abs(P - PITCH) < 1e-10 and abs(A - TAN) < 1e-10, "wrong spectral LUT geometry")
