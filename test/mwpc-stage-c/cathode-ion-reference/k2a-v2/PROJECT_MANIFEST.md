@@ -133,3 +133,6 @@ The 6M-parent native signal bank and 977 archived microscopic muon inputs have o
 
 ## 6. Start a new chat
 Use [NEW_CHAT_PROMPT.md](NEW_CHAT_PROMPT.md). One short pointer to this manifest is enough once GitHub access is available. If GitHub access is unavailable, ask only for the essential missing documents or exact output, not a reconstruction of the entire conversation.
+
+### S0 storage maintenance (2026-12-15)
+- `s0_trajectory_cleanup.py` (622225a): two-phase strictly allowlisted completed-event trajectory cleanup; dry-run first, reviewed plan hash and explicit idle confirmation for apply. No local execution/deletion confirmed.
