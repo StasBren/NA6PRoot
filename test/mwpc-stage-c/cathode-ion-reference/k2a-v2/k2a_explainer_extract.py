@@ -252,9 +252,11 @@ def s0_cloud(inp, u, v, w_rel, q, tau_out, Ds):
         pts = td / "points.csv"
         np.savetxt(pts, np.column_stack((u, v, np.zeros(len(u)))), delimiter=",", header="u_mm,v_mm,t_ns",
                    comments="", fmt="%.17g")
-        with (td / "transport.log").open("w") as f:
-            subprocess.run([str(inp["green"]), str(inp["mobility"]), str(td / "paths"), "--points", str(pts)],
-                           stdout=f, stderr=subprocess.STDOUT, check=True)
+        r = subprocess.run([str(inp["green"]), str(inp["mobility"]), str(td / "paths"), "--points", str(pts)],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        need(r.returncode == 0, f"S0 transport failed (exit {r.returncode}); its output:\n{r.stdout[-3000:]}\n"
+             "(exit 127 = a shared library was not found: export LD_LIBRARY_PATH=$HOME/na6p/install/garfieldpp/lib:$LD_LIBRARY_PATH "
+             "and source $HOME/na6p/install/root/bin/thisroot.sh)")
         ex = td / "paths"
         seal = dict(l.split("=", 1) for l in (ex / "complete.txt").read_text().splitlines() if "=" in l)
         nv = int(seal["vertices"])
@@ -302,6 +304,9 @@ def main():
     node_cols = np.searchsorted(tau_out, tau[sub])
     th_g, sm, Bk = basis(len(ax["theta_deg"]))
     print(f"inputs pinned; {len(tau_out)} times, strips D = {np.round(Ds, 3).tolist()}", flush=True)
+    # start-up probe of the S0 transport (two ions), so a missing library fails now, not after the table
+    s0_cloud(inp, np.array([0.0, 0.0]), np.array([0.0175, -0.0175]), np.zeros(2), np.ones(2), tau_out[:3], Ds[:1])
+    print("S0 transport probe OK", flush=True)
 
     # 1. G
     G, PHI0, paths15 = compute_G(inp, tau_out, Ds)
