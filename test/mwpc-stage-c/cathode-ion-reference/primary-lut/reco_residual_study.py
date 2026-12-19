@@ -11,6 +11,7 @@ all-strip centroid per plane.  Conventions (identical to the earlier runs):
   python3 reco_residual_study.py extract-tilt [--tag v1]    re-analysis of the existing strip_consistency_poisson_v2
                                                             theta_w sample (no new simulation): true distance to the
                                                             wire, avalanche charge per anode, centroid variants
+  python3 reco_residual_study.py finish [--tag v1]          centroids and per_event.csv from an existing run directory
   python3 reco_residual_study.py run [--tag v1]             NEW simulation, two sets:
       mirror  theta_u = 0, per pair index k one draw (D, phi, n) and one random seed shared by
               A  theta_w = +45, (D, phi)
@@ -316,23 +317,44 @@ def cmd_run(a, R):
                     "--kernel-id", S.KID, "--manifest", str(OUT / "k2a_jobs.csv"), "--out", str(OUT / "run")],
                    check=True, stdout=open(OUT / "waveforms.log", "w"), stderr=subprocess.STDOUT)
     print("central33 done", round(time.time() - t0), "s", flush=True)
+    finish(OUT, ev, dict(plan=pl, generated=len(ev), failures=len(fails), self_test=rep, seconds_generate_and_c33=round(time.time() - t0)))
+
+
+def finish(OUT, ev, extra):
+    """Centroids from the central33 waveforms of OUT/run; writes per_event.csv, its parts and meta.json (never overwrites)."""
+    if (OUT / "per_event.csv").exists() or (OUT / "meta.json").exists():
+        raise SystemExit(f"refusing to overwrite per_event.csv / meta.json in {OUT}")
+    t0 = time.time()
     W = Waves(OUT / "run")
+    keep = [c for c in ev.columns if c not in ("umid", "wmid", "center_mm")]
     per = []
-    for r in ev.itertuples(index=False):
-        if not W.usable(r.id):
+    for r in ev.to_dict("records"):          # dict rows: column names such as 'q-2' are kept as they are
+        if not W.usable(r["id"]):
             continue
-        cur, lab = W.get(r.id)
-        d = {c: getattr(r, c) for c in ev.columns if c not in ("umid", "wmid", "center_mm")}
-        d.update(centroids(cur, lab, {"U": r.trackU, "V": r.trackV}))
+        cur, lab = W.get(r["id"])
+        d = {c: r[c] for c in keep}
+        d.update(centroids(cur, lab, {"U": r["trackU"], "V": r["trackV"]}))
         per.append(d)
+        if len(per) % 10000 == 0:
+            print("centroids", len(per), round(time.time() - t0), "s", flush=True)
     P = pd.DataFrame(per)
     nparts = save_parts(P, OUT, "per_event")
-    meta = dict(script="reco_residual_study.py run", git_rev=git_rev(), kernel_id=S.KID, lut="lut_20261130T190842Z",
-                salt=SALT, rng0_seed=20261219, plan=pl, generated=len(ev), usable=len(P), failures=len(fails),
-                parts=nparts, self_test=rep, seconds=round(time.time() - t0), conventions=__doc__.split("\n")[3:6])
+    meta = dict(script="reco_residual_study.py", git_rev=git_rev(), kernel_id=S.KID, lut="lut_20261130T190842Z",
+                salt=SALT, rng0_seed=20261219, usable=len(P), parts=nparts, seconds_centroids=round(time.time() - t0),
+                conventions="U=(w-0.1u)/1.7, V=(w+0.1u)/1.7 strips; dU=centroid_U-track_U at v=0; w_rec-w=0.85(dU+dV) mm; u_rec-u=8.5(dV-dU) mm", **extra)
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1, default=str) + "\n")
     print(json.dumps(meta, indent=1, default=str))
     print("PASS written", OUT, flush=True)
+
+
+def cmd_finish(a, R):
+    OUT = R / ("reco_residual_scan_" + a.tag)
+    for f in ("gun_events.csv", "run/events.csv", "run/waveforms.f32"):
+        if not (OUT / f).exists():
+            raise SystemExit(f"missing {OUT / f}: nothing to finish")
+    _, rep = self_test(R, verbose=False)
+    ev = pd.read_csv(OUT / "gun_events.csv")
+    finish(OUT, ev, dict(generated=len(ev), self_test=rep, note="finished from existing gun_events.csv and central33 waveforms"))
 
 
 # ------------------------------------------------------------------------------------------------ extract-tilt
@@ -381,7 +403,7 @@ def cmd_extract(a, R):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("mode", choices=("check", "extract-tilt", "run"))
+    ap.add_argument("mode", choices=("check", "extract-tilt", "run", "finish"))
     ap.add_argument("--tag", default="v1")
     ap.add_argument("--pairs", type=int, default=4000)
     ap.add_argument("--grid-per-point", type=int, default=1000)
@@ -395,6 +417,8 @@ def main():
         print("CHECK OK" if rep["generator_copy_identical"] and rep["rotated_primaries_exact"] else "CHECK FAILED")
     elif a.mode == "extract-tilt":
         cmd_extract(a, R)
+    elif a.mode == "finish":
+        cmd_finish(a, R)
     else:
         cmd_run(a, R)
 
