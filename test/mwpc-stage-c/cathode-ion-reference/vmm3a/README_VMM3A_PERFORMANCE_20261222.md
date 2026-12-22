@@ -113,3 +113,129 @@ Logic:
 - **Amplitudes, not avalanche statistics.** Scaling multiplies all amplitudes, so the relative event-to-event and strip-to-strip fluctuations stay those of the native avalanches. A real gain change alters avalanche statistics (Polya shape, fraction of zero-ion primaries), the spatial extent of the ion cloud (r_eff and the angular moments) and the prompt-electron share.
 - **Missing effects.** Space charge, saturation and any Penning-transfer or field dependence are not included. The Garfield++ gas parameters, Penning transfer and K2A kernel are unchanged.
 - **Noise.** Without electronic noise, higher gas gain or electronics gain only helps. Real thresholds are set relative to noise, so the high-gain points are upper bounds.
+
+---
+
+# Results (WSL run, 22 Dec 2026, commit 300937a)
+
+Output: `~/na6p/primary_lut_2100_runs/vmm3a_performance_v1/` (`micro977/`, `firstpeak_micro977/`,
+`occupancy_147collisions/` (first version, superseded), `occupancy_147collisions_v2/`).
+Sample: the 977 central33 muons, linear VMM3a, Tp = 200 ns, 1 ns mesh, no noise, double-sided 3+3 mm geometry.
+
+## Validation
+
+All 12 gates pass. These include the following:
+- unique keys and complete joins;
+- one U and one V record per event;
+- lead strip = the largest channel, exactly;
+- truth = `pi_questions` strips to 5.7e-14 strips;
+- nominal counts reproduced exactly: 299/302/319/282, 131/126/140/117, 72/66/74/64;
+- monotonic in threshold;
+- effective-threshold path = explicit amplitude scaling: 0 differing decisions over 12 groups with equal Q_cut;
+- neighbour recording changes no detection decision.
+
+`n_primaries` is empty for all 977 rows of the archive's `events.csv`. The cross-check of primary counts against
+`events.csv` therefore compared 0 events, and the charge-based gain estimate is not available. The native gain
+comes from the event extract alone.
+
+First peak against global maximum, at Q_cut = 1–26.7 fC (11,775 to 339 channels):
+- The first qualifying peak is never > 0.1 % lower than the global maximum, nor > 5 ns earlier.
+- Threshold-crossing time, 1 ns against 0.25 ns mesh: median 0.0005 ns, max 0.083 ns.
+- So the global-maximum amplitude is exact for detection here, and the 1 ns mesh is sufficient.
+
+## Native gas gain
+
+G_native = Σ ion births / Σ Heed primaries = **35,959**. The mean of per-muon ratios is 35,921, and 16.8 % of
+primaries produce no ions (included in the sum). The scale factors are 1.390 (50k) and 2.225 (80k).
+
+## Stage B — both-plane detection (U and V lead strip ≥ threshold), 977 muons
+
+| electronics gain | native 40/60/80 mV | 50k 40/60/80 mV | 80k 40/60/80 mV |
+|---|---|---|---|
+| 3 mV/fC  | 28.9 / 12.0 / 6.6 % | 48.6 / 25.0 / 12.8 % | 79.3 / 53.6 / 34.7 % |
+| 6 mV/fC  | 73.8 / 46.3 / 28.9 % | 87.5 / 68.8 / 48.6 % | 98.4 / 90.4 / 79.3 % |
+| 9 mV/fC  | 90.6 / 73.8 / 54.2 % | 98.2 / 87.5 / 75.8 % | 99.7 / 98.4 / 93.2 % |
+| 12 mV/fC | 97.7 / 86.6 / 73.8 % | 99.3 / 95.9 / 87.5 % | 99.9 / 99.6 / 98.4 % |
+| 16 mV/fC | 99.1 / 95.1 / 86.6 % | 99.8 / 98.7 / 95.9 % | 100 / 99.8 / 99.6 % |
+
+Everything depends only on the effective lead-strip threshold Q_cut, expressed as native-gain charge. The
+targets need these values (68 % bootstrap intervals in brackets):
+
+| target | Q_cut needed |
+|---|---|
+| 90 % | ≤ 4.51 fC (4.36–4.60) |
+| 95 % | ≤ 3.76 fC (3.65–3.90) |
+| 98 % | ≤ 3.26 fC (2.99–3.40) |
+| 99 % | ≤ 2.56 fC (2.31–2.69) |
+
+Minimum electronics gain for 95 % / 99 %, with the nearest VMM setting:
+
+| gas gain | 40 mV | 60 mV | 80 mV |
+|---|---|---|---|
+| native | 10.6 / 15.6 → 12 / 16 | 16.0 / 23.5 → 16 / none | 21.3 / 31.3 → none / none |
+| 50k | 7.7 / 11.3 → 9 / 12 | 11.5 / 16.9 → 12 / none | 15.3 / 22.5 → 16 / none |
+| 80k | 4.8 / 7.0 → 6 / 9 | 7.2 / 10.6 → 9 / 12 | 9.6 / 14.1 → 12 / 16 |
+
+The nominal configuration (3 mV/fC, 40–80 mV, native gain) is a factor 3.5–7 above the threshold needed for 95 %.
+
+## Stages C and D — residuals (truth at mid-gap; σ68 in mm), independent strips → + immediate neighbours
+
+- Unthresholded reference (all 977): σ68(u) = 0.68, σ68(w) = 0.073.
+- At a 99 % operating point (native, 40 mV, 16 mV/fC, Q_cut 2.5 fC):
+  - u: 1.07 → **0.75**;
+  - w: 0.129 → **0.091**.
+- At a 95 % operating point (native, 60 mV, 16 mV/fC, Q_cut 3.75 fC):
+  - u: 1.27 → 0.86;
+  - w: 0.162 → 0.105.
+- At the nominal 40 mV, 3 mV/fC point (282 accepted):
+  - u: 1.92 → 1.19;
+  - w: 0.218 → 0.148.
+- Recording immediate neighbours improves σ68 by ≈ 30 % in both coordinates at every point, and brings u to
+  within ≈ 10 % of the unthresholded value for Q_cut ≲ 2.5 fC.
+- Common-subset comparison: the events that survive high thresholds are the large-charge ones (δ-electron
+  events). On the 64 events that pass 80 mV, 3 mV/fC:
+  - w σ68 is 0.23 mm even unthresholded (0.073 mm for all events);
+  - thresholded: 0.38 mm (0.29 mm with neighbours).
+  - Part of the apparent loss at high threshold is therefore event selection, not centroid degradation.
+
+## Stage E — parallax
+
+- v_eff (slope of residual against inclination, through the origin) from the unthresholded VMM peaks:
+  - U: 0.29 ± 0.03 mm;
+  - V: 0.16 ± 0.03 mm.
+- For comparison, integrated charge gives U 0.24, V 0.15 mm at 100 ns, and U 0.32, V 0.13 mm at 500 ns.
+- It is stable for Q_cut ≤ 10 fC (U 0.29–0.46 mm). Above that it becomes negative with large errors (n ≤ 213):
+  not measurable.
+- The 2-fold cross-validated correction changes u σ68 by only 1–2 % (0.676 → 0.665 unthresholded). Parallax is
+  not a significant term at these inclinations.
+- The U/V difference and any threshold dependence need the 35.8k native sample.
+
+## Occupancy — 147 parametric Pb–Pb collisions at 40 AGeV, 35,814 muon crossings
+
+The test is another crossing within k strips in both planes, at mid-gap, from the same collision only.
+
+| | ≤ 1 strip | ≤ 3 strips | ≤ 10 strips |
+|---|---|---|---|
+| independent particle, all stations | 0.19 % | 1.39 % | 11.1 % |
+| independent particle, station 0 | 0.45 % | 3.44 % | 24.9 % |
+| muon's own Geant4 secondaries (already in the Heed signal) | 8.5 % | 9.6 % | 10.4 % |
+
+The first version's 10.9 % within 3 strips was dominated by the muon's own δ-electrons (3,452 of 3,628 nearby e⁻).
+
+Independent neighbours within 3 strips, by PDG:
+
+| e⁻ | μ± | e⁺ | p | π± | K⁺ |
+|---|---|---|---|---|---|
+| 194 | 186 | 47 | 32 | 34 | 4 |
+
+No signal is simulated, and there is no pile-up from other collisions inside the ion-tail window. Rates are not
+calibrated, and the generator is the parametric cocktail (not FLUKA).
+
+## Assumptions still open
+
+1. Thresholds of 40/60/80 mV above baseline, 3 mV/fC and Tp 200 ns: provisional, pending the electronics colleague.
+2. Linear gas-gain scaling: there is no space charge, avalanche saturation or change of the ion-cloud shape.
+3. No noise, baseline, ADC, dead time or multiplexing. The ≈ 2.5–3.8 fC thresholds needed for ≥ 95 % must be
+   compared with the real VMM3a noise at the strip capacitance, which is the next decisive input.
+4. Only 977 events: parallax and the cluster-size/inclination dependences are statistics-limited.
+5. Occupancy is geometric and from single collisions only.
