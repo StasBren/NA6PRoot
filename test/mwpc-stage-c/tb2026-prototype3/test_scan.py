@@ -1,0 +1,83 @@
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree
+import scan
+
+
+class Checks(unittest.TestCase):
+    def test_matched_scan(self):
+        self.assertEqual(scan.GRID, [1600,1650,1700,1750,1800,1825,1850,1875,1900,1925,1950])
+        self.assertEqual(scan.ratio_error([(1,0),(3,12)])[0], 3)
+        with self.assertRaises(ValueError):
+            scan.ratio_error([(0,0)])
+
+    def test_log(self):
+        rows = [['run','HV [V]','VMMthr - baseline [mV]','gain [mV/fC]','Beam state','note','MPV','Gain'],
+                ['Silver chamber (chamber0)'], [1,1800,35,3,'On','','Masks'],
+                [2,1800,35,3,'On','',100,6656], ['New chamber (chamber1)'],
+                [3,1800,70,6,'On','tripped',200,None]]
+        a,b = scan.extract(rows)
+        self.assertEqual((a['chamber'],b['chamber']), (0,1))
+        self.assertEqual(a['cut_fC'], b['cut_fC'])
+        self.assertAlmostEqual(a['inferred_gain'], b['inferred_gain'])
+        self.assertEqual(b['flags'], 'trip')
+        rows[3][-1] = 333
+        with self.assertRaises(ValueError):
+            scan.extract(rows)
+
+    @staticmethod
+    def generate(cmd, cwd, **kwargs):
+        key = int(cmd[1])
+        n = 0 if key == 11 else 2
+        scan.write(cwd/'track.csv',[dict(seed=key,x0_cm=0,clusters=n,primaries=n,outside=0,in_wire=0)])
+        scan.write(cwd/'primaries.csv',[dict(i=i,x_cm=0,y_cm=.1,z_cm=0,t_ns=0)
+                   for i in range(n)], ['i','x_cm','y_cm','z_cm','t_ns'])
+        fields = 'hv i rng births ni ne endpoints collected attached other plus minus'.split()+scan.ANGLES
+        rows = []
+        for h in cmd[2:]:
+            for i in range(n):
+                r = dict.fromkeys(fields,0)
+                k = int(h)//100*i
+                r.update(i=i,hv=h,births=k,ni=k,endpoints=k+1,collected=k,
+                         attached=1,plus=k,a27=k)
+                rows.append(r)
+        scan.write(cwd/'avalanches.csv',rows,fields)
+
+    def test_driver(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)/'run'
+            args = (Path(__file__),root,2,[1600,1800],10)
+            with patch('scan.subprocess.run',side_effect=self.generate) as call:
+                scan.execute(*args)
+                scan.execute(*args)
+                self.assertEqual(call.call_count,2)
+            a,b = scan.read(root/'results'/'summary.csv')
+            self.assertEqual(float(a['ion_gain']),8.)
+            self.assertEqual(float(b['ion_gain']),9.)
+            self.assertEqual(float(a['primaries_mean']),1.)
+            self.assertEqual(float(a['zero_birth_fraction']),.5)
+            self.assertEqual(len(scan.read(root/'results'/'events.csv')),4)
+            ElementTree.parse(root/'results'/'gain.svg')
+            with self.assertRaises(ValueError):
+                scan.execute(Path(__file__),root,1,[1600],10)
+            f = root/'track_10'/'avalanches.csv'
+            f.write_text(f.read_text().splitlines()[0]+'\n')
+            with self.assertRaises(ValueError):
+                scan.validate(f.parent,10,[1600,1800])
+            with self.assertRaises(ValueError):
+                scan.execute(*args)
+
+    def test_failure_never_publishes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)/'run'
+            with patch('scan.subprocess.run',side_effect=RuntimeError('failed event')):
+                with self.assertRaises(RuntimeError):
+                    scan.execute(Path(__file__),root,1,[1600],10)
+            self.assertFalse((root/'results').exists())
+            self.assertFalse((root/'track_10').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

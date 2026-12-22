@@ -4,6 +4,13 @@
 
 NA6P framework for detector geometry definition, VMC-based simulation (and simulated data export for external packages) and reconstruction.
 
+## MWPC beam-test study
+
+[August 2026 Prototype 3 gain scan](test/mwpc-stage-c/tb2026-prototype3/README.md)
+and [Claude handoff](test/mwpc-stage-c/tb2026-prototype3/CLAUDE.md).
+This standalone Garfield++ benchmark uses the asymmetric 2+4 mm gap and
+4 mm wire pitch. The 3+3 mm, 3 mm-pitch design simulation remains separate.
+
 ## Installation (to be completed)
 
 Currently, it is assumed that the needed third-party packages (see `find_package` directives in the top level [CMakeLists.txt](CMakeLists.txt) for the list of these packages)
