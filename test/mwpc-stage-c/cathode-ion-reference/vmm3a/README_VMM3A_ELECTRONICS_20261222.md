@@ -247,3 +247,130 @@ binning / summary on a synthetic sample, refusal to overwrite.
    deferred as requested.
 9. Statistics: 977 independent muons. Near 99 % the 68 % Wilson interval is about ±0.4 %. Ten noise realisations do
    not add independent muons.
+
+---
+
+# Results (WSL run, 22 Dec 2026, commit 592bd34)
+
+Output: `~/na6p/primary_lut_2100_runs/vmm3a_electronics_v1/`. Every gate passed in every scan. The noiseless counts
+reproduce 299/302/319/282, 131/126/140/117 and 72/66/74/64 exactly. Noise-only checks pass: unit rms, the analytic
+autocorrelation to ≤ 0.009, and Rice crossing rates at 3σ within 1–7 % (statistics-limited). PI figures come from
+`electronics_pi_figures.py <root> <out>`.
+
+## Acceptance is set by the physical threshold; realistic noise barely moves it
+
+Both-plane acceptance at Tp = 200 ns depends almost only on the physical input threshold. Between ENC 0 and
+4000 e it changes by < 1 % at fixed θ.
+
+| gas gain | largest θ with 68 % lower bound ≥ 99 % | ≥ 95 % |
+|---|---|---|
+| native 3.6·10⁴ | 2.25 fC | 3.5 fC |
+| 5·10⁴ | 3.0 fC | 5.0 fC |
+| 6·10⁴ | 3.75 fC | 6.0 fC |
+| 7·10⁴ | 4.4 fC | 6.7 fC |
+| 8·10⁴ | 5.0 fC | 7.5 fC |
+
+The beam-test settings (13.3 / 20 / 26.7 fC) give 29 / 12 / 7 % at the native gain and 79 / 54 / 35 % at 8·10⁴.
+
+At 5σ thresholds, acceptance ≥ 99.9 % for ENC ≤ 2000 e at every gas gain. At native gain, ENC 3000 e gives
+99.45 % and ENC 4000 e gives 98.4 % (θ = 3.2 fC).
+
+## Noise occupancy is negligible at ≥ 4σ
+
+Rice rate per channel (Tp 200 ns, series fraction 0.8):
+
+| threshold | rate per channel | per 300-strip plane in the 427 ns window |
+|---|---|---|
+| 4σ | 0.8 kHz | ≈ 1·10⁻⁴ |
+| 5σ | 9 Hz | |
+| 3σ | 26 kHz | ≈ 3 hits |
+
+So thresholds should stay at ≥ 4–5σ. The scan's "hits > 2 strips from the lead" counter (0.03–0.3 per channel)
+comes mostly from real signal (wide induction, δ electrons). It is already 0.03 at ENC 0 (native, 2 fC), so it is
+not a noise rate.
+
+## Resolution: noise matters for u, neighbours recover most of it
+
+σ68 with immediate neighbours (`nb_gated`) at 5σ:
+
+| ENC | native: u / w | 8·10⁴: u / w |
+|---|---|---|
+| 1000 e | 0.85 mm / 103 µm | 0.72 mm / 85 µm |
+| 2000 e | 1.11 mm / 134 µm | 0.83 mm / 101 µm |
+| 4000 e | 1.57 mm / 182 µm | 1.05 mm / 129 µm |
+
+- Noiseless reference (1 fC): native 0.69 mm / 81 µm; 8·10⁴ 0.67 mm / 74 µm. The unthresholded value is
+  0.68 mm / 73 µm.
+- Neighbours improve u by 5–30 % relative to triggered strips alone; the gain grows with threshold.
+- No inter-chip neighbour link (`nb_chip`) costs 1–4 %.
+- Forced-neighbour amplitude, ±Tp/2 gate against the whole-window maximum: they agree to ≤ 2 % at ≥ 4σ on identical
+  subsets. No optimistic bias is visible. Below 4σ the comparison is dominated by noise clusters (multi-cluster
+  fraction 11 % at native, ENC 2000, 1 fC).
+- Best-resolution thresholds that keep the 68 % lower bound ≥ 99 % at ≥ 5σ (`nb_gated`):
+
+| gas gain | ENC | θ | u / w |
+|---|---|---|---|
+| native | 1000 e | 1.5 fC | 0.82 mm / 101 µm |
+| native | 2000 e | 2.0 fC | 1.05 mm / 131 µm |
+| 5·10⁴ | 1000 e | 2.0 fC | 0.77 mm / 93 µm |
+| 5·10⁴ | 2000 e | 2.5 fC | 0.92 mm / 115 µm |
+| 8·10⁴ | 1000 e | 2.0 fC | 0.71 mm / 84 µm |
+| 8·10⁴ | 2000 e | 3.5 fC | 0.79 mm / 99 µm |
+
+  Native gain at ENC 4000 e has no such point.
+
+## Saturation is small (V_sat = 1040 mV above baseline)
+
+- Lead-strip P99 (physical): 86 fC native, 120 fC at 5·10⁴, 192 fC at 8·10⁴.
+- Muons with a clipped lead strip, at 3 / 9 / 12 / 16 mV/fC:
+  - native: 0 / 0.6 / 1.1 / 1.6 %;
+  - 8·10⁴: 0.2 / 2.5 / 3.9 / 6.8 %.
+- Effect of clipping (2 fC, `nb_gated`, ENC 0 and 2000):
+  - σ68(u) and σ68(w) change by ≤ 0.003 mm;
+  - mean centroid shift ≤ 0.0015 mm; RMS shift ≤ 0.06 mm (u) and ≤ 0.005 mm (w);
+  - cluster charge ≥ 98.7 % of unclipped.
+- Clipping matters for charge (dE/dx), not for position.
+
+## Peaking time: 200 ns is best for both acceptance and resolution
+
+ENC from the capacitance model, 5σ threshold, with neighbours:
+
+| C | gas gain | 25 ns | 50 ns | 100 ns | 200 ns |
+|---|---|---|---|---|---|
+| 100 pF | native: acceptance | 92.5 % | 99.5 % | 99.9 % | 100 % |
+| 100 pF | native: σ68(u) | 1.91 mm | 1.39 mm | 1.07 mm | 0.90 mm |
+| 100 pF | 8·10⁴: σ68(u) | 1.30 mm | 0.97 mm | 0.83 mm | 0.74 mm |
+| 150 pF | native: acceptance | 80 % | | | |
+
+- The noiseless 99 % threshold shrinks with shorter shaping: 1.1 / 1.5 / 2.0 / 2.5 fC at 25 / 50 / 100 / 200 ns.
+  The charge collected in the peak drops faster than the noise does.
+- Input binning: placing each 10 ns bin's charge at a random time inside the bin changes the lead amplitude by
+  4.8 % RMS at 25 ns (p99 8 %), 1.8 % at 50 ns, 0.6 % at 100 ns and 0.2 % at 200 ns. Between piecewise-constant and
+  piecewise-linear current the difference is ≤ 0.9 %. The 25 ns results therefore carry a ~5 % amplitude
+  systematic; 200 ns is unaffected.
+
+## Noise-model sensitivity (native and 8·10⁴, ENC 1000/2000, Tp 200)
+
+| variant | effect on σ68(u) at 4–5σ |
+|---|---|
+| parallel-only noise | ±3 % |
+| common mode ρ = 0.3 | 2–8 % *better* (correlated noise partly cancels in the centroid) |
+| baseline dispersion 0.2 fC | 10–40 % worse at native gain, largest at 4σ |
+
+Acceptance is unchanged in all three. Threshold uniformity (trim) is therefore the most important electronics
+parameter after ENC.
+
+## v_eff sign closure: resolved
+
+The difference mode is −0.065 ± 0.009 mm against track slope (robust −0.057 to −0.065). It is mostly induction
+(−0.098 ± 0.010 mm), partly offset by avalanche positions (+0.033 ± 0.013 mm). This is the expected opposite-sign
+parallax.
+
+The common mode, +0.230 ± 0.030 mm, comes entirely from where the avalanches are (+0.231 ± 0.030); induction
+contributes −0.0004 ± 0.0007. Per event, the common residual follows dw/dv · ⟨v⟩_q (the charge-weighted v of the
+ionisation) with slope 0.88 ± 0.03. The 77 large-residual muons have ⟨v⟩_q = +0.16 mm, against 0.003 mm for the
+others, and 2.6× the charge. With them removed, the avalanche common part is 0.001 ± 0.018 mm.
+
+**Conclusion:** both per-plane slopes are positive because charge from δ electrons, concentrated downstream along
+the track, is added to the genuine opposite-sign parallax. It is a tail effect of Landau fluctuations, not a
+detector-response bias. Robust fits should be used for v_eff.
