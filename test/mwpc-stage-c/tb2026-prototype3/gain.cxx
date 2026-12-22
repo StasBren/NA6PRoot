@@ -296,14 +296,16 @@ int main(int argc, char** argv) try {
     const auto first = std::stoul(args[1]), count = std::stoul(args[2]);
     check(first > 0 && count > 0 && count <= 1000000 && first + count <= 2000000001UL, "invalid range");
     auto out = output("heed_primaries.csv");
-    out << "seed,clusters,electrons,outside,in_wire,deposit_eV\n";
+    out << "seed,clusters,electrons,outside,in_wire,deposit_eV,electrons_readout_gap,electrons_back_gap\n";
     HeedSource source(gas);
     for (unsigned long key = first; key < first + count; ++key) {
       int clusters = 0, outside = 0, metal = 0;
       double deposit = 0.;
       const auto p = track(source, key, false, clusters, outside, metal, deposit);
+      std::size_t top = 0;
+      for (const auto& q : p) top += q.y > 0.;
       out << key << ',' << clusters << ',' << p.size() << ',' << outside << ','
-          << metal << ',' << deposit << '\n';
+          << metal << ',' << deposit << ',' << top << ',' << p.size() - top << '\n';
     }
     out.close();
     return 0;

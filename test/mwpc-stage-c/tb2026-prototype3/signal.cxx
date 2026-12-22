@@ -39,6 +39,8 @@ constexpr int half = 10;
 constexpr double eFc = 1.602176634e-4;
 constexpr double dtNs = 1.;
 constexpr std::size_t nBins = 4000;  // 0-4 us: covers the VMM3a peak for Tp <= 200 ns
+// Per-avalanche readout current (electrons + ions), 2 ns bins over 0-1.5 us.
+constexpr std::size_t avBin = 2, avBins = 750;
 constexpr int statusTooManySteps = -2, statusAbandoned = -3, statusAttached = -7;
 const std::array<std::string, 3> labels{"readout", "back", "anode"};
 double pressureTorr = 760., temperatureK = 293.15;
@@ -194,7 +196,12 @@ int main(int argc, char** argv) try {
   per << "seed,hv,i,births,sampled,electron_status_attached,"
          "qe_readout,qe_back,qe_anode,qi_window_readout,qi_window_back,qi_window_anode,"
          "qi_ramo_readout,qi_ramo_back,qi_ramo_anode,ions_to_readout,ions_to_back,ions_other,"
-         "ion_failures\n";
+         "ion_failures,y0_cm,t0_ns\n";
+  auto avCur = output("avalanche_readout.csv");
+  avCur << "seed,hv,i";
+  for (std::size_t b = 0; b < avBins; ++b) avCur << ",c" << b;
+  avCur << '\n';
+  std::vector<double> readoutNow(nBins, 0.);
   std::uint64_t totalBirths = 0;
   for (std::size_t i = 0; i < primaries.size(); ++i) {
     const auto& p = primaries[i];
@@ -225,6 +232,7 @@ int main(int argc, char** argv) try {
         const double s = sensor.GetElectronSignal(labels[k], b);
         eSum[k][b] += s;
         qe[k] += s * dtNs;
+        if (k == 0) readoutNow[b] = s;
       }
     // Uniform sample of the ion births (all of them if there are few).
     std::vector<Point> sample;
@@ -259,16 +267,26 @@ int main(int argc, char** argv) try {
         const double s = scale * sensor.GetIonSignal(labels[k], b);
         iSum[k][b] += s;
         qiw[k] += s * dtNs;
+        if (k == 0) readoutNow[b] += s;
       }
+    avCur << key << ',' << hv << ',' << i;
+    for (std::size_t b = 0; b < avBins; ++b) {
+      double c = 0.;
+      for (std::size_t j = 0; j < avBin; ++j) c += readoutNow[b * avBin + j];
+      avCur << ',' << c / avBin;
+    }
+    avCur << '\n';
     totalBirths += births.size();
     per << key << ',' << hv << ',' << i << ',' << births.size() << ',' << sample.size() << ','
         << attached;
     for (auto q : qe) per << ',' << q;
     for (auto q : qiw) per << ',' << q;
     for (auto q : qir) per << ',' << q;
-    per << ',' << toReadout << ',' << toBack << ',' << other << ',' << failures << '\n';
+    per << ',' << toReadout << ',' << toBack << ',' << other << ',' << failures << ','
+        << p.y << ',' << p.t << '\n';
   }
   per.close();
+  avCur.close();
   auto wave = output("signal.csv");
   wave << "t_ns";
   for (const auto& l : labels) wave << ",electron_" << l << ",ion_" << l;

@@ -141,11 +141,14 @@ surrogate of the earlier design-cell work; CO2+ in CO2 brackets it. `tb26_signal
 verifies the weighting potentials (sum to 1, readout = 1 on its plane, 0 on the wires).
 
 `stage_b.py analyze` gives f_peak(Tp), the VMM3a peak on the readout plane over the avalanche
-charge, for Tp = 25-200 ns, with the checks: final readout charge = fraction of ions reaching
-it (expected near 2/3), readout + back + anode final charges sum to zero.
+charge, for Tp = 25-200 ns, per track and per avalanche grouped by the gap the primary started
+in (`b1_by_gap.csv`). Avalanches stay on the side of the wire the electron came from and their
+ions return to that side's cathode, so the final readout charge follows where the track ionised
+(about the 2 mm gap's share of the charge on average, not 2/3). Check: readout + back + anode
+final charges sum to zero.
 `stage_b.py observable` predicts the most probable U+V cluster charge (whole readout plane,
-no pixel thresholds: an upper bound) from the Heed primary counts, the Stage A per-electron
-gains and the B1 f_peak, and compares it run by run with the logged MPV in ADC counts and
+no pixel thresholds: an upper bound) from the Heed primary counts per gap (`tb26_gain
+--primaries`), the Stage A per-electron gains per gap and the B1 f_peak per gap, and compares it run by run with the logged MPV in ADC counts and
 fC-equivalent, with no factor 2 and no assumed primary count. It also reports what the
 run-log formula returns for the simulated spectrum compared with the true simulated gain.
 `python3 stage_b.py selftest` checks the shaper (unit peak, linearity, peaking time) and the

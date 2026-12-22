@@ -8,9 +8,11 @@
 
 B1 (analyze): the fraction of the avalanche charge that the VMM3a peak shows on the
 2 mm readout cathode, f_peak(Tp) = peak of the shaped readout signal / (ion births x e),
-from Garfield currents (prompt electrons + RKF-drifted ion sample). Checks: the final
-readout charge equals the fraction of ions reaching the readout plane; readout + back +
-anode final charges sum to zero.
+from Garfield currents (prompt electrons + RKF-drifted ion sample), per track and per
+avalanche, the latter grouped by the gap the primary electron started in. Avalanches stay
+on the side of the wire the electron came from and their ions return to that side's
+cathode, so the final readout charge follows where the track ionised (it is not 2/3).
+Check: readout + back + anode final charges sum to zero.
 B2 (observable): the U+V cluster-charge spectrum a MIP would give if the whole readout-plane
 charge were summed (no pixel threshold losses, an upper bound), built from the Heed primary
 counts, the Stage A per-electron gain distribution at each HV and the B1 per-track f_peak.
@@ -124,6 +126,9 @@ def validate(d, key, hv):
     with open(d/'signal.csv') as f:
         rows = sum(1 for _ in f) - 1
     scan.require(rows == 4000, 'signal.csv must have 4000 bins')
+    with open(d/'avalanche_readout.csv') as f:
+        rows = sum(1 for _ in f) - 1
+    scan.require(rows == len(a), 'avalanche_readout.csv must have one row per avalanche')
 
 
 # ----------------------------------------------------------------------------- analyze
@@ -140,7 +145,7 @@ def analyze(root, out, tps):
     import matplotlib.pyplot as plt
     out.mkdir(parents=True, exist_ok=False)
     man = json.loads((root/'manifest.json').read_text())
-    per_track, summary = [], []
+    per_track, summary, sides = [], [], []
     curves = {}
     for hv in man['grid']:
         tracks = sorted((root/('hv_%d' % hv)).glob('track_*'))
@@ -171,6 +176,21 @@ def analyze(root, out, tps):
                 row['f_peak_%d' % tp] = float(amp.max()) / q
                 row['t_peak_%d' % tp] = float((np.argmax(amp) + .5) * dt)
                 row['f_peak_electron_only_%d' % tp] = float(ampe.max()) / q
+            # Per-avalanche shaped peaks (2 ns bins, 0-1.5 us), grouped by the gap the
+            # primary electron started in: y > 0 is the 2 mm readout gap.
+            av = np.genfromtxt(d/'avalanche_readout.csv', delimiter=',', skip_header=1)
+            av = av.reshape(-1, av.shape[-1]) if av.size else av
+            for r_, c_ in zip(a, av):
+                qa = int(r_['births']) * E_FC
+                rec = dict(hv=hv, seed=int(t['seed']), i=int(r_['i']), births=int(r_['births']),
+                           gap='readout' if float(r_['y0_cm']) > 0 else 'back',
+                           final_readout=float(r_['qe_readout']) + float(r_['qi_ramo_readout']))
+                for tp in tps:
+                    rec['peak_%d' % tp] = float(shaped(sign * c_[3:], 2., tp).max()) if qa > 0 else 0.
+                sides.append(rec)
+            mine = [x for x in sides if x['hv'] == hv and x['seed'] == int(t['seed'])]
+            for tp in tps:
+                row['f_peak_sum_of_avalanche_peaks_%d' % tp] = sum(x['peak_%d' % tp] for x in mine) / q
             rows.append(row)
             norm = sign * cur / q
             mean_cur = norm if mean_cur is None else mean_cur + norm
@@ -191,6 +211,24 @@ def analyze(root, out, tps):
         summary.append(res)
     scan.write(out/'b1_per_track.csv', per_track)
     scan.write(out/'b1_summary.csv', summary)
+    scan.write(out/'b1_avalanches.csv', sides)
+    by_gap = []
+    for hv in man['grid']:
+        for gap in ('readout', 'back'):
+            sel = [x for x in sides if x['hv'] == hv and x['gap'] == gap]
+            q = sum(x['births'] for x in sel) * E_FC
+            if not sel or q <= 0:
+                continue
+            res = dict(hv=hv, gap=gap, avalanches=len(sel), mean_births=q / E_FC / len(sel),
+                       final_readout_over_Q=sum(x['final_readout'] for x in sel) / q)
+            for tp in tps:
+                res['f_peak_%d' % tp] = sum(x['peak_%d' % tp] for x in sel) / q
+            by_gap.append(res)
+    scan.write(out/'b1_by_gap.csv', by_gap)
+    for r in by_gap:
+        print('HV %d %-7s gap: %4d avalanches, mean gain %.0f, final readout %.3f, ' %
+              (r['hv'], r['gap'], r['avalanches'], r['mean_births'], r['final_readout_over_Q']) +
+              ', '.join('f_peak(%d) %.3f' % (tp, r['f_peak_%d' % tp]) for tp in tps))
 
     plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 12,
                          'axes.spines.top': False, 'axes.spines.right': False})
@@ -246,13 +284,15 @@ def mode(values, bins=400):
 
 
 def stage_a_seeds(roots):
-    """Per-electron ion births by HV from Stage A track folders."""
+    """Per-electron ion births by HV and by start gap (y > 0: readout gap) from Stage A tracks."""
     by = {}
     for root in roots:
         for d in sorted(Path(root).glob('track_*')):
+            y = {int(p['i']): float(p['y_cm']) for p in scan.read(d/'primaries.csv')}
             for r in scan.read(d/'avalanches.csv'):
-                by.setdefault(int(r['hv']), []).append(int(r['births']))
-    return {h: np.array(v, float) for h, v in by.items()}
+                gap = 'readout' if y[int(r['i'])] > 0 else 'back'
+                by.setdefault((int(r['hv']), gap), []).append(int(r['births']))
+    return {k: np.array(v, float) for k, v in by.items()}
 
 
 def observable(results, heed, out, roots, workbook, tp, n_mc=200000, seed=20261222):
@@ -261,32 +301,44 @@ def observable(results, heed, out, roots, workbook, tp, n_mc=200000, seed=202612
     import matplotlib.pyplot as plt
     out.mkdir(parents=True, exist_ok=False)
     rng = np.random.default_rng(seed)
-    b1 = scan.read(Path(results)/'b1_summary.csv')
-    pt = scan.read(Path(results)/'b1_per_track.csv')
-    hv_b1 = np.array([float(r['hv']) for r in b1])
-    f_b1 = np.array([float(r['f_peak_%d' % tp]) for r in b1])
-    rel = np.array([float(r['f_peak_%d' % tp]) for r in pt])
-    rel = rel / np.mean(rel)       # per-track spread of f_peak, relative
-    n_prim = np.array([int(r['electrons']) for r in scan.read(Path(heed))])
+    gaps = scan.read(Path(results)/'b1_by_gap.csv')
+    heed_rows = scan.read(Path(heed))
+    scan.require('electrons_readout_gap' in heed_rows[0],
+                 'heed_primaries.csv lacks per-gap counts: regenerate it with this tb26_gain --primaries')
+    n_top = np.array([int(r['electrons_readout_gap']) for r in heed_rows])
+    n_bot = np.array([int(r['electrons_back_gap']) for r in heed_rows])
     seeds = stage_a_seeds(roots)
+
+    def f_at(gap, hv):
+        pts = sorted((float(r['hv']), float(r['f_peak_%d' % tp])) for r in gaps if r['gap'] == gap)
+        xs, ys = np.array([p[0] for p in pts]), np.array([p[1] for p in pts])
+        if len(xs) == 1 or xs.min() <= hv <= xs.max():
+            return float(np.interp(hv, xs, ys))
+        return float(np.polyval(np.polyfit(xs, ys, 1), hv))
+
+    def total(counts, pool):
+        tot = np.zeros(len(counts))
+        idx = np.repeat(np.arange(len(counts)), counts)
+        np.add.at(tot, idx, rng.choice(pool, idx.size))
+        return tot
+
     rows = []
-    for hv in sorted(seeds):
-        g = seeds[hv]
-        if len(hv_b1) == 1 or hv_b1.min() <= hv <= hv_b1.max():
-            f = float(np.interp(hv, hv_b1, f_b1))
-        else:  # linear extrapolation beyond the B1 voltages
-            f = float(np.polyval(np.polyfit(hv_b1, f_b1, 1), hv))
-        n = rng.choice(n_prim, n_mc)
-        tot = np.zeros(n_mc)
-        idx = np.repeat(np.arange(n_mc), n)
-        np.add.at(tot, idx, rng.choice(g, idx.size))
-        q_true = tot * E_FC
-        q_eq = q_true * f * rng.choice(rel, n_mc)
+    for hv in sorted({k[0] for k in seeds}):
+        g_top, g_bot = seeds[(hv, 'readout')], seeds[(hv, 'back')]
+        f_top, f_bot = f_at('readout', hv), f_at('back', hv)
+        pick = rng.integers(0, len(n_top), n_mc)
+        s_top, s_bot = total(n_top[pick], g_top), total(n_bot[pick], g_bot)
+        q_true = (s_top + s_bot) * E_FC
+        q_eq = (f_top * s_top + f_bot * s_bot) * E_FC
         mpv = mode(q_eq)
-        g_true = float(g.mean())
-        rows.append(dict(hv=hv, stage_a_seeds=len(g), gain_true=g_true, f_peak=f, mpv_fC_eq=mpv,
-                         median_fC_eq=float(np.median(q_eq)), mean_fC_eq=float(q_eq.mean()),
-                         primaries_mean=float(n_prim.mean()),
+        g_true = float(np.concatenate([g_top, g_bot]).mean())
+        rows.append(dict(hv=hv, stage_a_seeds=len(g_top) + len(g_bot), gain_true=g_true,
+                         gain_readout_gap=float(g_top.mean()), gain_back_gap=float(g_bot.mean()),
+                         f_peak_readout_gap=f_top, f_peak_back_gap=f_bot,
+                         f_peak_effective=float(np.sum(q_eq) / np.sum(q_true)),
+                         mpv_fC_eq=mpv, median_fC_eq=float(np.median(q_eq)), mean_fC_eq=float(q_eq.mean()),
+                         mpv_true_fC=mode(q_true), primaries_mean=float((n_top + n_bot).mean()),
+                         readout_gap_primary_fraction=float(n_top.sum() / (n_top + n_bot).sum()),
                          # What the run-log formula would return for this simulated spectrum.
                          gain_logformula=mpv * 6240. * 2 / 50, logformula_over_true=mpv * 6240. * 2 / 50 / g_true,
                          mpv_over_gain_e_fC=mpv / (g_true * E_FC)))
@@ -343,8 +395,9 @@ def observable(results, heed, out, roots, workbook, tp, n_mc=200000, seed=202612
         workbook_sha256=scan.digest(Path(workbook)) if workbook else None, tp=tp, n_mc=n_mc, seed=seed,
         analysis_sha256=scan.digest(Path(__file__))), indent=2))
     for r in rows:
-        print('HV %d: true gain %.0f, f_peak %.3f, MPV %.2f fC-eq, log formula/true %.3f' %
-              (r['hv'], r['gain_true'], r['f_peak'], r['mpv_fC_eq'], r['logformula_over_true']))
+        print('HV %d: true gain %.0f, f_peak readout/back gap %.3f/%.3f (effective %.3f), MPV %.2f fC-eq, '
+              'log formula/true %.3f' % (r['hv'], r['gain_true'], r['f_peak_readout_gap'], r['f_peak_back_gap'],
+                                          r['f_peak_effective'], r['mpv_fC_eq'], r['logformula_over_true']))
 
 
 # ----------------------------------------------------------------------------- selftest

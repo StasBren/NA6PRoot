@@ -95,8 +95,13 @@ V4 = 0.8 mV/ADC count, V5 = 6240 e/fC. The factor 2 is explicit. Its possible me
 and what each implies:
 
 * *Cathode share.* With a symmetric chamber each cathode receives half the ion charge,
-  so ×2 restores the total. In Prototype 3 the 2 mm readout cathode receives
-  d_far/(d₁+d₂) = **2/3** of it at full collection, so the equivalent factor is 1.5.
+  so ×2 restores the total. **Corrected after the Stage B1 pilot:** the share is not the
+  field-line fraction d_far/(d₁+d₂) = 2/3 that I first wrote. Each avalanche stays on the
+  side of the wire its electron came from and its ions return to that side's cathode, so the
+  2 mm readout cathode finally receives the charge of avalanches from the 2 mm gap (about 1/3
+  on average, 0.83 in the pilot track). Within the VMM3a shaping time both cathodes see
+  similar early signals, so the shaped fraction depends much less on the side. Stage B1/B2
+  quantifies both.
 * *Mean vs most probable ionisation.* 50 is close to the **mean** number of electrons a
   MIP leaves in 6 mm of Ar/CO₂ (design sample: mean 52.8, median 38). The MPV of the
   charge spectrum belongs with the most probable ionisation, which is much lower. If
@@ -107,8 +112,9 @@ and what each implies:
   below threshold is missing from the cluster), the ADC scale (0.8 mV/count is
   unconfirmed) and the unknown pixel-area fraction of each coordinate family.
 
-So the logged gain ≈ true gain × 2 × f_cathode × f_shaping × f_cluster × (N_mp/50) × c_ADC.
-Only f_cathode (2/3) is known now. The run-log numbers are therefore an index of
+So the logged gain ≈ true gain × 2 × f_peak × f_cluster × (N_mp/50) × c_ADC, where f_peak is
+the shaped readout fraction (cathode share and ballistic deficit together, Stage B1).
+Heed gives N_mp = 36 (mean 56, median 45) for 20 GeV/c muons in the 6 mm gap. The run-log numbers are therefore an index of
 relative gain, not an absolute gas gain.
 
 **12. Gas density, a leading systematic.** In the avalanche region the gain depends on
