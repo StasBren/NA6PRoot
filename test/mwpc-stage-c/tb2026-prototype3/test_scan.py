@@ -29,14 +29,17 @@ class Checks(unittest.TestCase):
 
     @staticmethod
     def generate(cmd, cwd, **kwargs):
-        key = int(cmd[1])
+        args = list(cmd[1:])
+        while args and args[0].startswith('--'):
+            args = args[2:]
+        key = int(args[0])
         n = 0 if key == 11 else 2
         scan.write(cwd/'track.csv',[dict(seed=key,x0_cm=0,clusters=n,primaries=n,outside=0,in_wire=0)])
         scan.write(cwd/'primaries.csv',[dict(i=i,x_cm=0,y_cm=.1,z_cm=0,t_ns=0)
                    for i in range(n)], ['i','x_cm','y_cm','z_cm','t_ns'])
-        fields = 'hv i rng births ni ne endpoints collected attached other plus minus'.split()+scan.ANGLES
+        fields = 'hv i rng births ni ne endpoints collected attached other plus minus'.split()+scan.ANGLES+['plane']
         rows = []
-        for h in cmd[2:]:
+        for h in args[1:]:
             for i in range(n):
                 r = dict.fromkeys(fields,0)
                 k = int(h)//100*i
@@ -44,6 +47,17 @@ class Checks(unittest.TestCase):
                          attached=1,plus=k,a27=k)
                 rows.append(r)
         scan.write(cwd/'avalanches.csv',rows,fields)
+
+    def test_log_as_excel_floats(self):
+        # openpyxl returns numeric cells as floats in the real workbook
+        rows = [['run','HV [V]','VMMthr - baseline [mV]','Ch0 Current [nA]','gain [mV/fC]','Beam state',
+                 'note','MPV','Gain'],
+                [None,'Silver chamber (chamber0)'], [88.0,1700.0,40.0,300.0,3.0,'On ','',363.0,24161.28],
+                [None,'New chamber (chamber1)'], [114.0,1700.0,35.0,0.0,3.0,'On ','',330.0,21964.8]]
+        a,b = scan.extract(rows)
+        self.assertEqual((a['run'],a['chamber'],a['hv'],b['run'],b['chamber']), (88,0,1700,114,1))
+        self.assertEqual(a['chamber_current_logged'], '300.0')
+        self.assertEqual(a['flags'], '')
 
     def test_driver(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -58,6 +72,10 @@ class Checks(unittest.TestCase):
             self.assertEqual(float(b['ion_gain']),9.)
             self.assertEqual(float(a['primaries_mean']),1.)
             self.assertEqual(float(a['zero_birth_fraction']),.5)
+            self.assertEqual(int(a['plane']),0)
+            self.assertEqual(int(a['seed_births_max']),16)
+            call_args = call.call_args_list[0][0][0]
+            self.assertEqual(call_args[1:5], ['--pressure','760.0','--temperature','293.15'])
             self.assertEqual(len(scan.read(root/'results'/'events.csv')),4)
             ElementTree.parse(root/'results'/'gain.svg')
             with self.assertRaises(ValueError):
@@ -68,6 +86,16 @@ class Checks(unittest.TestCase):
                 scan.validate(f.parent,10,[1600,1800])
             with self.assertRaises(ValueError):
                 scan.execute(*args)
+
+    def test_parallel_matches_serial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = []
+            for jobs in (1, 3):
+                root = Path(temp)/('run%d' % jobs)
+                with patch('scan.subprocess.run', side_effect=self.generate):
+                    scan.execute(Path(__file__), root, 4, [1600, 1800], 10, jobs=jobs)
+                out.append((root/'results'/'summary.csv').read_text())
+            self.assertEqual(out[0], out[1])
 
     def test_failure_never_publishes(self):
         with tempfile.TemporaryDirectory() as temp:

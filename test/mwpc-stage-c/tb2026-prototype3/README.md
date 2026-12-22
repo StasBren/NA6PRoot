@@ -1,8 +1,10 @@
 # August 2026 MWPC Prototype 3 | Stage A
 
-**Status** — independent development target. Python reduction tested with synthetic tracks.
-Real Garfield++ build, field check, sample statistics and physics validation are pending.
-See [Claude handoff](CLAUDE.md). The existing 2100 V simulation and VMM analysis remain independent.
+**Status** — independent development target, reviewed (see [the review](REVIEW_CLAUDE_20261222.md)).
+Python reduction tested with synthetic tracks and the real workbook. The C++ compiles against
+stub headers with the installed Garfield++ signatures; the real build, field check, pilot and
+scan are pending in WSL. See [Claude handoff](CLAUDE.md). The existing 2100 V simulation and
+VMM analysis remain independent.
 
 ## Two geometry definitions
 
@@ -28,28 +30,32 @@ d=test/mwpc-stage-c/tb2026-prototype3
 bash "$d/pilot.sh"
 ```
 
-The helper uses the existing `~/na6p/install/garfieldpp` environment. Override with
-`TB26_GARFIELD` or configure the intended Garfield environment first. It builds only this
-target, runs CTest including a field-direction and angular-convention check, and launches
-one matched track at 1600 and 1800 V. This is a smoke test. Review the logs, counters
-and exit status before proceeding. Uncapped avalanches can be costly.
+The helper uses the existing `~/na6p/install/garfieldpp` environment (override with
+`TB26_GARFIELD`) and writes into `~/na6p/tb2026-prototype3` (override with `TB26_WORK`)
+under the tag `review1` (override with `TB26_TAG`). It records the environment, runs the
+Python tests, builds into `build-review1`, runs CTest, prints the field check, runs 2000
+Heed-only tracks for primary statistics and one matched track at 1600 and 1800 V.
+Every output folder must be new: a second run needs a new `TB26_TAG`.
 
-For a first 20-track exploratory scan, in a shell with the same Garfield setup loaded:
+The exploratory campaign, 20 tracks at all 11 voltages, in a shell with the same set-up:
 
 ```bash
 d=test/mwpc-stage-c/tb2026-prototype3
 base="${TB26_WORK:-$HOME/na6p/tb2026-prototype3}"
 source "${TB26_GARFIELD:-$HOME/na6p/install/garfieldpp}/share/Garfield/setupGarfield.sh"
-python3 "$d/scan.py" run "$base/build/tb26_gain" "$base/scan20" --muons 20 --first-seed 260900
+export TB26_GARFIELD_REV="$(git -C ~/na6p/src/garfieldpp rev-parse HEAD)"
+python3 "$d/scan.py" run "$base/build-review1/tb26_gain" "$base/scan20-760Torr" \
+  --muons 20 --first-seed 260900 --jobs "$(nproc)"
 ```
 
 Default grid in V: 1600, 1650, 1700, 1750, 1800, 1825, 1850, 1875, 1900, 1925, 1950.
-Use `--hv 1700 1800 1900` for a subset. The seed, grid, count, source and binary
-hashes are frozen in each run's manifest. Resume with the identical command and
-unchanged environment. A changed configuration requires a fresh directory. Use a
-single writer per output directory. A failure leaves a pending folder with the log.
-Completed event CSV checksums are verified before reuse. Never skip a failed event.
-Keep the local Garfield version, environment and git revision with the results.
+`--pressure` (Torr) and `--temperature` (K) set the gas conditions (default 760, 293.15);
+use the measured beam-test values when known, in a separate output folder.
+The seed, grid, count, gas conditions, source and binary hashes are frozen in each run's
+manifest. Resume with the identical command and unchanged environment (`--jobs` may change).
+A changed configuration requires a fresh directory. Use a single writer per output directory.
+A failure leaves a pending folder with the log. Completed event CSV checksums are verified
+before reuse. Never skip a failed event.
 
 ## What is generated
 
@@ -71,7 +77,8 @@ The test includes neither the Pb target nor the reconstructed tracks from a run.
   planes. Use 0.1 eV isotropic starts and uncapped AvalancheMicroscopic. Fail on an
   invalid avalanche or lateral escape. No space charge, streamer or discharge prediction.
 * Each track has `track.csv`, `primaries.csv`, `avalanches.csv`, `checksums.json` and
-  `run.log`. Per-seed counts include ionisation callbacks and Garfield's separate ion
+  `run.log`. End points are classified as attached, collected (within 1.5 radii of an
+  anode), on a cathode plane, or other. Per-seed counts include ionisation callbacks and Garfield's separate ion
   counter. Review any disagreement before interpreting the response. Attached endpoints
   (status −7) are counted separately. The collection proxy is a nonattached endpoint
   within 1.5 radii of an anode. Inspect other endpoints and test this choice.
@@ -85,34 +92,39 @@ The test includes neither the Pb target nor the reconstructed tracks from a run.
   −180° to 180° measured from +x toward +y. `results/gain.svg` shows simulated gain.
   Increase statistics and check convergence before quoting estimates.
 
-## Compare a private run log
+## Compare with the run log
 
-Optional dependency: openpyxl. Supply an existing local workbook as the first argument.
-Keep the workbook, extracted values, plots, presentations and all private sources outside git.
+Optional dependencies: openpyxl, matplotlib. Keep the workbook, extracted values, plots,
+presentations and all private sources outside git.
 
 ```bash
 d=test/mwpc-stage-c/tb2026-prototype3
 base="${TB26_WORK:-$HOME/na6p/tb2026-prototype3}"
-python3 "$d/scan.py" compare "$HOME/MWPC NA60+ RunLog.xlsx" "$base/comparison" \
-  --summary "$base/scan20/results/summary.csv"
+python3 "$d/compare_gain.py" gain "$HOME/MWPC NA60+ RunLog.xlsx" "$base/comparison-scan20" \
+  --summary "760 Torr, 293 K=$base/scan20-760Torr/results/summary.csv"
 ```
 
-Omit `--summary` to draw only the beam points. Use a new comparison folder each time.
-The importer reads the August workbook's `log` tab, follows chamber switches, keeps
-individual runs with numerical MPVs, and flags selected cautionary comments without
-silently cutting them. A fresh Excel calculation may be required for formula caches.
-The SVG marks flagged runs with open symbols. Review the flags and run selections in
-`inferred.csv`. The scan deliberately avoids fitting the gas parameters to those points.
+`gain_vs_hv.png/pdf` shows chambers 0 and 1 in separate panels, the run-log estimates by
+electronics gain (open markers: flagged runs), the Prototype 3 simulation, and the earlier
+design-geometry simulation with its HV scaled to equal wire charge (an independent
+prediction, see the review). `comparison_table.csv` lists every run with the simulated gain
+at the same HV. `scan.py compare` still writes the plain SVG and `inferred.csv`.
 
-The threshold column records the excess above baseline. Nominal charge cut = mV / (mV/fC).
-The provisional spreadsheet convention inferred from populated rows is
-`2 × MPV_ADC × 0.8 × 6240 / (50 × electronics_gain_mV_per_fC)`.
-The factor 2, ADC scale, primary count and total charge observable require confirmation.
-Missing cached gains are labelled reconstructed. Disagreement over 1% with the cached
-value stops the import. These are spectrum-derived estimates from selected clusters.
-The simulation ratio is direct ion production per primary. The overlay is a diagnostic
-of scale and trend. It cannot establish absolute gain calibration or track efficiency.
+The importer reads the `log` tab, follows the chamber markers, keeps individual runs with
+numerical MPVs, and flags cautionary comments without cutting them. The spreadsheet formula is
+`Gain = MPV × 0.8 × 6240 / 50 × 2 / G_el` (cells V3, V4, V5). The factor 2, ADC scale,
+primary count and charge observable are unconfirmed; see the review, item 11. These are
+spectrum-derived estimates from selected clusters. The simulation ratio is ion production per
+primary electron. The overlay shows scale and trend; it cannot establish absolute calibration
+or efficiency.
 
-Run the Python-only tests with `python3 test_scan.py` in this directory. The tests cover
-the ratio, empty events, angle totals, simulated subprocess failure, resumption, damaged
-files and synthetic run-log rows. No actual beam data is bundled.
+Primary statistics from the Heed-only mode:
+
+```bash
+python3 "$d/compare_gain.py" primaries "$base/primaries-review1/heed_primaries.csv" "$base/primaries-stats-2"
+```
+
+Run the Python-only tests with `python3 test_scan.py` in this directory. They cover the ratio,
+empty events, angle totals, simulated subprocess failure, resumption, parallel execution,
+damaged files and synthetic run-log rows in both plain and Excel-float form.
+No beam data is bundled.

@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import statistics as stats
 import subprocess
@@ -54,7 +55,7 @@ def validate(folder, key, grid):
         r = {k: int(v) for k, v in raw.items()}
         require(min(r.values()) >= 0 and r['plus'] + r['minus'] <= r['births'] and
                 sum(r[k] for k in ANGLES) == r['births'], 'invalid birth census')
-        require(r['endpoints'] == r['collected'] + r['attached'] + r['other'],
+        require(r['endpoints'] == r['collected'] + r['attached'] + r['other'] + r['plane'],
                 'endpoint mismatch')
         groups[r['hv']].append(r)
     return track, groups
@@ -84,6 +85,8 @@ def reduce_events(all_events, grid, folder):
                                collected=sum(r['collected'] for r in rows)))
         gain, se = ratio_error(samples)
         n = len(aval)
+        seed_births = sorted(r['births'] for r in aval)
+        per_muon = [b/m for m, b in samples if m]
         def total(k):
             return sum(r[k] for r in aval)
         sigma = stats.pstdev(r['births'] for r in aval)
@@ -97,7 +100,14 @@ def reduce_events(all_events, grid, folder):
             zero_birth_fraction=sum(r['births']==0 for r in aval)/n,
             births=total('births'), garfield_ions=total('ni'),
             counter_disagreements=sum(r['ni']!=r['births'] for r in aval),
-            attached=total('attached'), other=total('other'), plus=plus, minus=minus,
+            attached=total('attached'), plane=total('plane'), other=total('other'),
+            seed_births_max=seed_births[-1] if seed_births else '',
+            seed_births_p99=seed_births[int(.99*(n-1))] if seed_births else '',
+            seeds_over_10x_gain_fraction=sum(b > 10*gain for b in seed_births)/n if n else '',
+            muon_gain_median=stats.median(per_muon) if per_muon else '',
+            muon_gain_cv=(stats.pstdev(per_muon)/stats.mean(per_muon)) if len(per_muon) > 1 and stats.mean(per_muon) else '',
+            muon_primaries_median=stats.median(t[0] for t in samples),
+            plus=plus, minus=minus,
             on_plane=total('births')-plus-minus,
             asymmetry=(plus-minus)/(plus+minus) if plus+minus else ''))
         angular.extend(dict(hv=h, low_deg=j*10-180, high_deg=j*10-170, births=total(a))
@@ -108,7 +118,7 @@ def reduce_events(all_events, grid, folder):
     return summaries
 
 
-def execute(binary, root, count, grid, start):
+def execute(binary, root, count, grid, start, pressure=760., temperature=293.15, jobs=1):
     binary = binary.resolve(strict=True)
     require(0 < count and 0 < start <= 2000000001-count, 'invalid seed range')
     require(grid and grid == sorted(set(grid)) and min(grid)>=1600 and max(grid)<=1950,
@@ -117,7 +127,8 @@ def execute(binary, root, count, grid, start):
     manifest = dict(schema=1, voltages=grid, first_seed=start, count=count,
                     binary_sha256=digest(binary), source_sha256=digest(HERE/'gain.cxx'),
                     driver_sha256=digest(Path(__file__)), particle='mu-', momentum_GeV_c=20,
-                    penning=.57, temperature_K=293.15, pressure_Torr=760, magnetic_T=0,
+                    penning=.57, temperature_K=temperature, pressure_Torr=pressure, magnetic_T=0,
+                    garfield_revision=os.environ.get('TB26_GARFIELD_REV', 'unrecorded'),
                     pitch_mm=4, back_mm=-4, readout_mm=2, wire_diameter_um=30)
     spec = root/'manifest.json'
     if spec.exists():
@@ -126,19 +137,31 @@ def execute(binary, root, count, grid, start):
         require(not any(root.iterdir()), 'refusing a nonempty directory without a manifest')
         with spec.open('x') as f:
             json.dump(manifest, f, indent=2)
+    def one(key):
+        # Each track runs in its own pending folder and is renamed only after validation.
+        event = root/('track_%d' % key)
+        tmp = Path(tempfile.mkdtemp(dir=root, prefix='pending_%d_' % key))
+        print('Running', key, grid, 'log in', tmp, flush=True)
+        with (tmp/'run.log').open('x') as log:
+            subprocess.run([str(binary), '--pressure', repr(pressure), '--temperature',
+                            repr(temperature), str(key), *map(str, grid)], cwd=tmp,
+                           stdout=log, stderr=subprocess.STDOUT, check=True)
+        validate(tmp, key, grid)
+        hashes = {p.name: digest(p) for p in tmp.glob('*.csv')}
+        (tmp/'checksums.json').write_text(json.dumps(hashes, sort_keys=True))
+        tmp.rename(event)
+    todo = [k for k in range(start, start+count) if not (root/('track_%d' % k)).exists()]
+    if jobs > 1 and len(todo) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            for future in [pool.submit(one, k) for k in todo]:
+                future.result()
+    else:
+        for k in todo:
+            one(k)
     inputs = []
     for key in range(start, start+count):
         event = root/('track_%d' % key)
-        if not event.exists():
-            tmp = Path(tempfile.mkdtemp(dir=root, prefix='pending_%d_' % key))
-            print('Running', key, grid, 'log in', tmp, flush=True)
-            with (tmp/'run.log').open('x') as log:
-                subprocess.run([str(binary), str(key), *map(str, grid)], cwd=tmp,
-                               stdout=log, stderr=subprocess.STDOUT, check=True)
-            validate(tmp, key, grid)
-            hashes = {p.name: digest(p) for p in tmp.glob('*.csv')}
-            (tmp/'checksums.json').write_text(json.dumps(hashes, sort_keys=True))
-            tmp.rename(event)
         hashes = json.loads((event/'checksums.json').read_text())
         require(hashes == {p.name:digest(p) for p in event.glob('*.csv')}, 'corrupt event')
         inputs.append(validate(event, key, grid))
@@ -148,6 +171,20 @@ def execute(binary, root, count, grid, start):
         plot(tmp/'gain.svg', rows, [])
         tmp.rename(root/'results')
     print((root/'results'/'summary.csv').resolve())
+
+
+def number(text):
+    try:
+        return math.isfinite(float(text)) and float(text) == int(float(text)) and float(text) > 0
+    except ValueError:
+        return False
+
+
+def excel_text(text):
+    # Excel turns typed ranges such as '5-25' into dates; restore the typed text.
+    if len(text) >= 10 and text[4] == '-' and text[7] == '-' and text[:4].isdigit():
+        return '%d-%d (stored by Excel as a date)' % (int(text[5:7]), int(text[8:10]))
+    return text
 
 
 def extract(rows):
@@ -160,12 +197,14 @@ def extract(rows):
         if 'VMMthr - baseline [mV]' in cells:
             header = {k: cells.index(k) for k in
                       ['run','HV [V]','VMMthr - baseline [mV]','gain [mV/fC]','MPV','Gain','Beam state']}
+            if 'Ch0 Current [nA]' in cells:
+                header['current'] = cells.index('Ch0 Current [nA]')
             continue
         if not header:
             continue
         def get(k):
             return cells[header[k]] if header[k] < len(cells) else ''
-        if not get('run').isdigit():
+        if not number(get('run')):
             if 'silverchamber(chamber0)' in compact:
                 chamber = 0
             if 'newchamber(chamber1)' in compact:
@@ -175,7 +214,7 @@ def extract(rows):
             require(not get('Gain'), 'missing MPV for a populated gain')
             continue
         require(chamber is not None, 'unknown chamber')
-        run = int(get('run'))
+        run = int(float(get('run')))
         g, t, mpv = (float(get(k)) for k in ('gain [mV/fC]','VMMthr - baseline [mV]','MPV'))
         require(min(g,t,mpv)>0, 'invalid run settings')
         calc = 2*mpv*.8*6240/(50*g)
@@ -187,8 +226,9 @@ def extract(rows):
             flags.append('beam')
         if 'bad' in [s.lower() for s in cells]:
             flags.append('bad')
-        runs.append(dict(run=run, chamber=chamber, hv=int(get('HV [V]')), gain_mV_fC=g,
+        runs.append(dict(run=run, chamber=chamber, hv=int(float(get('HV [V]'))), gain_mV_fC=g,
                          threshold_mV=t, cut_fC=t/g, mpv_adc=mpv, inferred_gain=cached or calc,
+                         chamber_current_logged=excel_text(get('current')) if 'current' in header else '',
                          source='cached' if cached else 'reconstructed', flags='|'.join(flags)))
     require(runs and len(set(r['run'] for r in runs)) == len(runs),
             'missing or duplicate MPVs: check log sheet and Excel cached values')
@@ -277,12 +317,15 @@ if __name__ == '__main__':
     run.add_argument('--muons', type=int, default=1)
     run.add_argument('--first-seed', type=int, default=260822)
     run.add_argument('--hv', type=int, nargs='+', default=GRID)
+    run.add_argument('--pressure', type=float, default=760., help='gas pressure [Torr]')
+    run.add_argument('--temperature', type=float, default=293.15, help='gas temperature [K]')
+    run.add_argument('--jobs', type=int, default=1, help='tracks run in parallel (one process each)')
     cmp = sub.add_parser('compare')
     cmp.add_argument('xlsx', type=Path)
     cmp.add_argument('out', type=Path)
     cmp.add_argument('--summary', type=Path)
     a = cli.parse_args()
     if a.action == 'run':
-        execute(a.binary, a.out, a.muons, sorted(a.hv), a.first_seed)
+        execute(a.binary, a.out, a.muons, sorted(a.hv), a.first_seed, a.pressure, a.temperature, a.jobs)
     else:
         compare(a.xlsx, a.out, a.summary)
