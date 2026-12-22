@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Stage B1/B2 for the August 2026 Prototype 3 hypothesis (continuous cathodes, no pixels).
 
-  signal.py run BINARY OUT --mobility FILE [--hv ...] [--first-seed S] [--tracks N] [--jobs J]
-  signal.py analyze OUT RESULTS [--tp 25 50 100 200]
-  signal.py observable RESULTS HEED_CSV OUT --stage-a ROOT [ROOT ...] [--workbook XLSX] [--tp 200]
-  signal.py selftest
+  stage_b.py run BINARY OUT --mobility FILE [--hv ...] [--first-seed S] [--tracks N] [--jobs J]
+  stage_b.py analyze OUT RESULTS [--tp 25 50 100 200]
+  stage_b.py observable RESULTS HEED_CSV OUT --stage-a ROOT [ROOT ...] [--workbook XLSX] [--tp 200]
+  stage_b.py selftest
 
 B1 (analyze): the fraction of the avalanche charge that the VMM3a peak shows on the
 2 mm readout cathode, f_peak(Tp) = peak of the shaped readout signal / (ion births x e),

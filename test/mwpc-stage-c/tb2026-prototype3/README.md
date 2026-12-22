@@ -140,13 +140,13 @@ weighting potentials at the ion start and end points. Ion mobility: Ar+ in Ar, t
 surrogate of the earlier design-cell work; CO2+ in CO2 brackets it. `tb26_signal --check`
 verifies the weighting potentials (sum to 1, readout = 1 on its plane, 0 on the wires).
 
-`signal.py analyze` gives f_peak(Tp), the VMM3a peak on the readout plane over the avalanche
+`stage_b.py analyze` gives f_peak(Tp), the VMM3a peak on the readout plane over the avalanche
 charge, for Tp = 25-200 ns, with the checks: final readout charge = fraction of ions reaching
 it (expected near 2/3), readout + back + anode final charges sum to zero.
-`signal.py observable` predicts the most probable U+V cluster charge (whole readout plane,
+`stage_b.py observable` predicts the most probable U+V cluster charge (whole readout plane,
 no pixel thresholds: an upper bound) from the Heed primary counts, the Stage A per-electron
 gains and the B1 f_peak, and compares it run by run with the logged MPV in ADC counts and
 fC-equivalent, with no factor 2 and no assumed primary count. It also reports what the
 run-log formula returns for the simulated spectrum compared with the true simulated gain.
-`python3 signal.py selftest` checks the shaper (unit peak, linearity, peaking time) and the
+`python3 stage_b.py selftest` checks the shaper (unit peak, linearity, peaking time) and the
 mode estimator. Pixel weighting fields are not part of this stage.
