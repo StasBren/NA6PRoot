@@ -318,8 +318,9 @@ def cmd_analyze(a):
         die("input gates failed: " + ", ".join(fails), 1)
     T = pd.DataFrame([dict(event=e, **truths[e]) for e in events]).set_index("event")
     evi = ev.set_index("id")
-    T["charge_fC"] = evi.loc[events, "charge_fC"].astype(float).to_numpy()
-    T["n_primaries"] = evi.loc[events, "n_primaries"].astype(float).to_numpy()
+    import pandas as _pd
+    T["charge_fC"] = _pd.to_numeric(evi.loc[events, "charge_fC"], errors="coerce").to_numpy()
+    T["n_primaries"] = _pd.to_numeric(evi.loc[events, "n_primaries"], errors="coerce").to_numpy()   # may be empty in events.csv
     if a.strips_ref:
         ref = pd.read_csv(Path(a.strips_ref).expanduser()).set_index("event")
         com = [e for e in events if e in ref.index]
@@ -329,12 +330,15 @@ def cmd_analyze(a):
     # ---------------- native gas gain
     births = T.ion_births_exact.to_numpy(float)
     npe = T.n_primaries_extract.to_numpy(float)
-    gq = float(T.charge_fC.sum() / (E_FC * T.n_primaries.sum()))
+    have = np.isfinite(T.n_primaries.to_numpy()) & np.isfinite(T.charge_fC.to_numpy())
+    gq = float(T.charge_fC[have].sum() / (E_FC * T.n_primaries[have].sum())) if have.any() else float("nan")
     if (births >= 0).all() and (npe > 0).all():
         g_native = float(births.sum() / npe.sum())
         g_src = "sum(ion_births_exact) / sum(n_primaries) over the extract, zero-ion primaries included"
-        gate("primary counts extract = events.csv", bool(np.all(npe == T.n_primaries.to_numpy())),
-             "n_primaries identical in event.json and events.csv")
+        both_ = np.isfinite(T.n_primaries.to_numpy())
+        gate("primary counts extract = events.csv (where events.csv has them)",
+             bool(np.all(npe[both_] == T.n_primaries.to_numpy()[both_])),
+             f"{int(both_.sum())} events compared, {int((~both_).sum())} with an empty n_primaries in events.csv")
     else:
         g_native = gq
         g_src = "sum(charge_fC) / (e sum(n_primaries)) from events.csv (no exact births in this extract)"
@@ -1006,12 +1010,27 @@ def cmd_occupancy(a):
     import pandas as pd
     out = fresh(a.out)
     bank = Path(a.bank).expanduser()
-    cols = ["event", "track_id", "det_id", "station", "u_in_mm", "u_out_mm", "w_in_mm", "w_out_mm", "pdg", "edep_eV"]
+    cols = ["event", "track_id", "det_id", "station", "u_in_mm", "u_out_mm", "w_in_mm", "w_out_mm", "pdg", "edep_eV",
+            "mother_track_id"]
     X = pd.read_csv(bank, usecols=cols)
     X = X[X.edep_eV > 0].copy()
     tan, pitch = 0.1, 1.7
     um, wm = 0.5 * (X.u_in_mm + X.u_out_mm), 0.5 * (X.w_in_mm + X.w_out_mm)
     X["xU"], X["xV"] = (wm - tan * um) / pitch, (wm + tan * um) / pitch
+    # ancestry within each collision from every gas-crossing track (tracks that never reach gas are not in the bank,
+    # so a chain broken by such a track is treated as independent: conservative for "own secondaries")
+    mother = {(e, t): m for e, t, m in zip(X.event, X.track_id, X.mother_track_id)}
+
+    def descends(e, t, anc, depth=50):
+        while depth > 0:
+            m = mother.get((e, t))
+            if m is None or m < 0:
+                return False
+            if m == anc:
+                return True
+            t, depth = m, depth - 1
+        return False
+
     rows = []
     for (ev, det), g in X.groupby(["event", "det_id"]):
         mu = g[g.pdg.abs() == 13]
@@ -1019,30 +1038,44 @@ def cmd_occupancy(a):
             continue
         for r in mu.itertuples(index=False):
             o = g[g.track_id != r.track_id]
-            if o.empty:
-                rows.append(dict(event=ev, det_id=det, station=r.station, pdg=r.pdg, n_other=0, dU=np.inf, dV=np.inf,
-                                 dmax=np.inf, nearest_pdg=0))
-                continue
-            dU, dV = np.abs(o.xU.to_numpy() - r.xU), np.abs(o.xV.to_numpy() - r.xV)
-            dm = np.maximum(dU, dV)
-            j = int(np.argmin(dm))
-            rows.append(dict(event=ev, det_id=det, station=r.station, pdg=r.pdg, n_other=len(o), dU=float(dU[j]), dV=float(dV[j]),
-                             dmax=float(dm[j]), nearest_pdg=int(o.pdg.iloc[j])))
+            own = np.array([descends(ev, t, r.track_id) for t in o.track_id], bool) if len(o) else np.zeros(0, bool)
+            rec = dict(event=ev, det_id=det, station=r.station, pdg=r.pdg, n_other=len(o), n_own_secondaries=int(own.sum()),
+                       n_independent=int((~own).sum()))
+            for nm, m in (("any", np.ones(len(o), bool)), ("indep", ~own), ("own", own)):
+                if m.any():
+                    oo = o[m]
+                    dU, dV = np.abs(oo.xU.to_numpy() - r.xU), np.abs(oo.xV.to_numpy() - r.xV)
+                    dm = np.maximum(dU, dV)
+                    j = int(np.argmin(dm))
+                    rec.update({f"dmax_{nm}": float(dm[j]), f"nearest_pdg_{nm}": int(oo.pdg.iloc[j])})
+                else:
+                    rec.update({f"dmax_{nm}": np.inf, f"nearest_pdg_{nm}": 0})
+            rows.append(rec)
     D = pd.DataFrame(rows)
+    D["dmax"], D["nearest_pdg"] = D.dmax_any, D.nearest_pdg_any
     D.to_csv(out / "muon_neighbours.csv", index=False)
     summ = []
     for st, g in [("all", D)] + [(str(s), d) for s, d in D.groupby("station")]:
-        row = dict(station=st, muon_crossings=len(g), with_other_particle_in_chamber=float((g.n_other > 0).mean()))
+        row = dict(station=st, muon_crossings=len(g), with_other_particle_in_chamber=float((g.n_other > 0).mean()),
+                   with_independent_particle_in_chamber=float((g.n_independent > 0).mean()),
+                   with_own_secondary_in_chamber=float((g.n_own_secondaries > 0).mean()))
         for k in (1, 2, 3, 5, 10):
-            row[f"other_within_{k}_strips_both_planes"] = float((g.dmax <= k).mean())
+            row[f"other_within_{k}_strips_both_planes"] = float((g.dmax_any <= k).mean())
+            row[f"independent_within_{k}_strips_both_planes"] = float((g.dmax_indep <= k).mean())
+            row[f"own_secondary_within_{k}_strips_both_planes"] = float((g.dmax_own <= k).mean())
         summ.append(row)
     S = pd.DataFrame(summ)
     S.to_csv(out / "occupancy_summary.csv", index=False)
-    near = D[D.dmax <= 3].nearest_pdg.value_counts().head(8).to_dict()
+    near = {"any": D[D.dmax_any <= 3].nearest_pdg_any.value_counts().head(8).to_dict(),
+            "independent": D[D.dmax_indep <= 3].nearest_pdg_indep.value_counts().head(8).to_dict(),
+            "own_secondaries": D[D.dmax_own <= 3].nearest_pdg_own.value_counts().head(8).to_dict()}
     (out / "occupancy.json").write_text(json.dumps(dict(
         bank=str(bank), bank_sha256=sha256(bank), note="147 complete parametric Pb-Pb collisions at 40 AGeV (pi, K, p cocktail"
         " + forced J/psi, FTFP_BERT transport); one collision per event, no pile-up from other collisions in the shaping "
-        "window, not rate calibrated; geometric proximity at mid-gap only, no signal simulated", nearest_pdg_within_3_strips=near,
+        "window, not rate calibrated; geometric proximity at mid-gap only, no signal simulated. 'own secondaries' = tracks "
+        "descending from the muon itself among gas-crossing tracks (e.g. Geant4 delta electrons above the production cut); "
+        "Heed already generates the muon's delta electrons in the gas, so these overlap with the muon's own simulated signal",
+        nearest_pdg_within_3_strips=near,
         summary=summ), indent=1, default=float))
     print(S.to_string(index=False), file=sys.stderr)
 
@@ -1145,13 +1178,17 @@ def cmd_selftest(a):
         check(len(F) == 7 and F.channels_above.iloc[0] > 0, "first-peak diagnostic ran")
         # occupancy on a tiny synthetic bank
         bank = td / "crossings.csv"
-        pd.DataFrame(dict(event=[0, 0, 0, 1], track_id=[1, 2, 3, 4], det_id=[5, 5, 6, 5], station=[0, 0, 0, 0],
-                          u_in_mm=[0, 0.5, 0, 0], u_out_mm=[0, 0.5, 0, 0], w_in_mm=[10, 11, 10, 50], w_out_mm=[10, 11, 10, 50],
-                          pdg=[13, 211, -13, -13], edep_eV=[1, 1, 1, 1])).to_csv(bank, index=False)
+        pd.DataFrame(dict(event=[0, 0, 0, 1, 2, 2], track_id=[1, 2, 3, 4, 10, 11], det_id=[5, 5, 6, 5, 7, 7], station=[0] * 6,
+                          u_in_mm=[0, 0.5, 0, 0, 0, 0], u_out_mm=[0, 0.5, 0, 0, 0, 0], w_in_mm=[10, 11, 10, 50, 20, 20.5],
+                          w_out_mm=[10, 11, 10, 50, 20, 20.5], pdg=[13, 211, -13, -13, 13, 11], edep_eV=[1] * 6,
+                          mother_track_id=[-1, -1, -1, -1, -1, 10])).to_csv(bank, index=False)
         o3 = td / "occ"
         cmd_occupancy(argparse.Namespace(bank=str(bank), out=str(o3)))
         D = pd.read_csv(o3 / "muon_neighbours.csv")
-        check(len(D) == 3 and int(D.n_other.iloc[0]) == 1 and abs(D.dmax.iloc[0] - max(abs(1 / 1.7 - .05 / 1.7), abs(1 / 1.7 + .05 / 1.7))) < 1e-9,
+        e2 = D[D.event == 2].iloc[0]
+        check(int(e2.n_own_secondaries) == 1 and int(e2.n_independent) == 0 and abs(e2.dmax_own - 0.5 / 1.7) < 1e-9,
+              "occupancy: a delta electron of the muon itself is an own secondary, not an independent particle")
+        check(len(D) == 4 and int(D.n_other.iloc[0]) == 1 and abs(D.dmax.iloc[0] - max(abs(1 / 1.7 - .05 / 1.7), abs(1 / 1.7 + .05 / 1.7))) < 1e-9,
               "occupancy: nearest other particle in the same collision and chamber, in strip units")
         try:
             cmd_analyze(argparse.Namespace(replay=str(rep), run=str(run), extract=str(ext), out=str(o), strips_ref="",
