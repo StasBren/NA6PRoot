@@ -1,6 +1,6 @@
 # Linear VMM3a replay of the central33 977-muon waveforms — 2026-12-22
 
-Status: **code and synthetic tests only. Nothing below is a result until the WSL commands are run.**
+Status: **run on WSL 2026-12-22 (commit f08be13); results at the end, read from the user's run folders.**
 Branch: `dev/claude-vmm3a-replay-20261222`, based on `a1b1c41`. Not merged.
 
 ## Purpose
@@ -93,3 +93,63 @@ All of these need the run's configuration export and calibration data. Nothing h
 |---|---|
 | `vmm_replay_c33.py` | `selftest`, `replay`, `verify`, `mesh`, `summary`, `example`, `thresholds` |
 | `kit/vmm_reference.py`, `kit/central33_replay.py`, `kit/NA60_VMM3a_handoff_v3.md`, `kit/mip_events.csv` | supplied kit, **unchanged** (SHA-256 recorded in every replay manifest); the CSV is the older 929-usable regression file, kept separate |
+
+## Results — WSL run 2026-12-22 (read from `~/na6p/primary_lut_2100_runs/vmm3a_replay_v1/`)
+
+Inputs: `waveforms.f32` with SHA-256 fe55f02f…, `events.csv` 6daa5fdb…, kernel 44ffdfa7…. All 977 muons are STRICT, with 22,608 channels per filter and Tp. Python 3.12.3, NumPy 1.26.4.
+
+**Checks.**
+- selftest: PASS.
+- Kit tests and `central33_replay.py --check`: PASS. The frozen regression reproduces [256, 259, 277, 238], [105, 102, 116, 91] and [53, 51, 58, 46].
+- `verify`: PASS.
+  - The repository reader and the kit decoder agree exactly on 1,954 planes (max |difference| 0).
+  - CR-RC³ lead and sum peaks match the archived `analysis/mip_events.csv` (SHA-256 3f43ebc7…) in 15,632 values, max relative difference 2.2 × 10⁻¹⁶.
+  - VMM matches the kit on 504 plane × Tp cases: 1.4 × 10⁻¹⁴ against its FFT path, 6.6 × 10⁻¹⁵ against its direct integration.
+
+**Mesh.** Changing the output mesh from 1 ns to 0.25 ns changes channel peaks by at most:
+
+| Tp | max change (fraction of the plane's lead peak) |
+|---:|---:|
+| 25 ns | 2.1 × 10⁻⁴ |
+| 50 ns | 7.0 × 10⁻⁵ |
+| 100 ns | 2.0 × 10⁻⁵ |
+| 200 ns | 6.1 × 10⁻⁶ |
+
+No peak time moves by more than 1 ns. The 1 ns mesh is therefore sufficient, and the results below use it. No plane-sum peak falls in the last Tp of the 7 µs window.
+
+**Unthresholded peaks.** Means over 977 muons, U plane; V agrees within 0.5%. Peaks are divided by the avalanche ion (birth) charge.
+
+| Tp | CR-RC³ plane sum | VMM plane sum | VMM/CR-RC³ − 1 (sum, both planes) | CR-RC³ lead channel | VMM lead channel | VMM/CR-RC³ − 1 (lead) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 25 ns | 6.238% | 6.645% | +6.52% | 1.896% | 2.019% | +6.52% |
+| 50 ns | 8.900% | 9.333% | +4.86% | 2.704% | 2.835% | +4.85% |
+| 100 ns | 11.597% | 12.034% | +3.77% | 3.523% | 3.656% | +3.77% |
+| 200 ns | 14.313% | 14.753% | +3.06% | 4.350% | 4.484% | +3.07% |
+
+The CR-RC³ column reproduces the archived central33 values (6.24, 8.90, 11.60 and 14.31%).
+
+The direct replay supersedes the interpolation estimates of the handoff brief, which were:
+
+| Tp | brief, coarse inputs | brief, withheld-peak fits | direct replay |
+|---:|---:|---:|---:|
+| 25 ns | +5.73% | +7.50 / +7.81% | +6.52% |
+| 50 ns | +5.46% | +4.83 / +4.90% | +4.86% |
+| 100 ns | +3.65% | +3.74 / +3.75% | +3.77% |
+| 200 ns | +2.88% | +2.89 / +3.04% | +3.06% |
+
+At 200 ns the lead-channel peak is 9.93 fC-equivalent (VMM, U, median) and 86.2 fC-equivalent (99th percentile).
+
+**Provisional thresholds.** Tp = 200 ns, 3 mV/fC, threshold = excursion above baseline, one channel per strip, no noise, timing or neighbour logic. Counts of U / V / either / both:
+
+| Threshold | VMM, 977 muons | CR-RC³, 977 muons | CR-RC³, frozen 929 | Plane sum used instead (wrong; VMM, 977) |
+|---|---|---|---|---|
+| 40 mV (13.33 fC) | 299 / 302 / 319 / 282 (28.9%) | 279 / 283 / 301 / 261 (26.7%) | 256 / 259 / 277 / 238 | both 916 |
+| 60 mV (20.00 fC) | 131 / 126 / 140 / 117 (12.0%) | 122 / 119 / 133 / 108 (11.1%) | 105 / 102 / 116 / 91 | both 773 |
+| 80 mV (26.67 fC) | 72 / 66 / 74 / 64 (6.6%) | 65 / 62 / 70 / 57 (5.8%) | 53 / 51 / 58 / 46 | both 601 |
+
+- On the frozen 929, CR-RC³ with central33 reproduces the legacy regression exactly.
+- The 48 muons that the frozen kernel had refused (a high-ionisation tail) add 23, 17 and 12 "both" events with VMM.
+- The VMM shape raises "both" by 7–12% relative to CR-RC³. This is the +3% amplitude acting on the steep part of the lead-channel distribution near threshold.
+- muon_0587, with the archived numbers for CR-RC³: lead-channel U/V peaks are 27.0 / 28.1 mV, below all three thresholds. The plane sums are about 92 / 96 mV, which would pass all three.
+
+Every number here is a simulation of the nominal linear front end at the simulated gas gain (mean 35.9 × 10³ ions per Heed electron). None is a measured efficiency. In this model the 200 ns VMM lead-channel median is about 30 mV at 3 mV/fC. The threshold outcome therefore depends directly on the absolute gas gain and electronics gain. Both are uncalibrated and were not tuned here.
