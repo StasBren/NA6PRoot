@@ -47,7 +47,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 PRIMARY = HERE.parent / "primary-lut"
 KIT = HERE / "kit"
-VERSION = "vmm-replay-c33 v1"
+VERSION = "vmm-replay-c33 v2"
 KERNEL_ID = "44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97"
 NBINS, DT, WINDOW = 700, 10.0, 7000.0
 
@@ -227,10 +227,17 @@ def cmd_replay(a):
         acc = acc[acc.id.isin(want)]
         if set(acc.id) != want:
             die(f"events not found among accepted: {sorted(want - set(acc.id))}")
-    elif len(acc) != 977 or set(R.ev["class"]) != {"STRICT"}:
-        die(f"expected 977 STRICT accepted muons, found {len(acc)} with classes {sorted(set(R.ev['class']))}")
+    else:
+        classes = set(acc["class"])
+        if a.expect_events and len(acc) != a.expect_events:
+            die(f"expected {a.expect_events} accepted muons, found {len(acc)} (use --expect-events 0 for another run)")
+        if not classes <= ({"STRICT", "BOUNDED"} if a.allow_bounded else {"STRICT"}):
+            die(f"accepted classes {sorted(classes)}; BOUNDED events need --allow-bounded")
     out = fresh(a.out)
     tps = [float(x) for x in a.tp.split(",")]
+    kinds = tuple(a.filters.split(","))
+    if not set(kinds) <= {"cr3", "vmm"}:
+        die("filters must be vmm and/or cr3")
     nch = 0
     with open(out / "channel_peaks.csv", "w", newline="") as fc, open(out / "plane_peaks.csv", "w", newline="") as fp:
         wc, wp = csv.writer(fc, lineterminator="\n"), csv.writer(fp, lineterminator="\n")
@@ -240,14 +247,15 @@ def cmd_replay(a):
             w = R.waves(row)
             for p in "UV":
                 labels, I, E = w[p]
-                ch, sm = plane_records(row.id, p, labels, I + E, PL, tps, a.step)
+                ch, sm = plane_records(row.id, p, labels, I + E, PL, tps, a.step, kinds)
                 wc.writerows(ch)
                 wp.writerows(sm)
                 nch += len(labels)
     man = {"version": VERSION, "kind": "unthresholded linear analog replay (simulation)", "run_dir": str(run),
            "inputs": files, "kernel_id": meta["kernel_id"], "git_commit": git_commit(),
            "kit_sha256": {f.name: sha256(f) for f in sorted(KIT.glob("*")) if f.is_file()},
-           "config": {"tp_ns": tps, "step_ns": a.step, "filters": ["cr3", "vmm"], "window_ns": [0, WINDOW],
+           "config": {"tp_ns": tps, "step_ns": a.step, "filters": list(kinds), "window_ns": [0, WINDOW],
+                      "classes": sorted(set(acc["class"])),
                       "input": "ion + prompt-electron current, fC/ns, 700 x 10 ns, read with mip_chain_c33.Run.waves",
                       "calibration": "unit peak for a delta charge (fC-equivalent); no gain, baseline, noise, threshold,"
                                      " timing gate, neighbour logic, multiplexing or digitisation",
@@ -362,6 +370,8 @@ def cmd_verify(a):
     rep["pass"] = all(rep[k]["pass"] for k in ("readers", "cr3_vs_archive", "vmm_vs_kit"))
     (out / "verify.json").write_text(json.dumps(rep, indent=2))
     print(("PASS" if rep["pass"] else "FAIL") + f" verify ({rep['wall_s']} s) -> {out}", file=sys.stderr)
+    if not rep["pass"]:
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------- thresholds (provisional)
@@ -474,6 +484,10 @@ def cmd_summary(a):
                          "lead_peak_p50_p99_fC_eq": "%.3f %.3f" % tuple(np.percentile(h.lead_peak_fC_eq, [50, 99])),
                          "sum_peaks_near_window_end": int(h.sum_peak_near_window_end.sum())})
     S = pd.DataFrame(rows)
+    S.to_csv(out / "summary_by_tp.csv", index=False)
+    if set(pp["filter"]) != {"cr3", "vmm"}:
+        print(S.to_string(index=False), file=sys.stderr)
+        return
     piv = S.pivot_table(index=["tp_ns", "plane"], columns="filter",
                         values=["mean_sum_peak_over_Qbirth_pct", "mean_lead_peak_over_Qbirth_pct"])
     rel = pd.DataFrame({"sum_peak_vmm_over_cr3_minus_1_pct": 100 * (piv[("mean_sum_peak_over_Qbirth_pct", "vmm")] /
@@ -505,7 +519,7 @@ def cmd_example(a):
     for p in "UV":
         labels, I, E = w[p]
         x = I + E
-        for kind in ("cr3", "vmm"):
+        for kind in a.filters.split(","):
             t, y = shape_binned(x, response_step(kind, PL), kind, tp, a.step)
             L = int(np.argmax(y.max(1)))
             cols += [f"{p}_{kind}_sum", f"{p}_{kind}_lead_strip_{int(labels[L])}"]
@@ -518,10 +532,11 @@ def cmd_example(a):
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(1, 2, figsize=(12, 4.2))
         for k, p in enumerate("UV"):
-            for j, kind in enumerate(("cr3", "vmm")):
+            nk = len(a.filters.split(","))
+            for j, kind in enumerate(a.filters.split(",")):
                 ls = "--" if kind == "cr3" else "-"
-                ax[k].plot(t, data[4 * k + 2 * j], ls, color="C0", label=f"plane sum, {kind}")
-                ax[k].plot(t, data[4 * k + 2 * j + 1], ls, color="C3", label=f"lead strip, {kind}")
+                ax[k].plot(t, data[2 * nk * k + 2 * j], ls, color="k", label=f"plane sum, {kind}")
+                ax[k].plot(t, data[2 * nk * k + 2 * j + 1], ls, color="C3", label=f"lead strip, {kind}")
             ax[k].set_xlim(0, min(WINDOW, 8 * tp + 400))
             ax[k].set_xlabel("time since the muon (ns)")
             ax[k].set_ylabel("output (fC-equivalent, unit peak)")
@@ -673,7 +688,8 @@ def cmd_selftest(a):
               "replay CR-RC3 lead and sum peaks = mip_chain_c33.shaped on the synthetic archive")
         # end to end through the command functions (short Tp list)
         o1, o2 = Path(td) / "rep", Path(td) / "thr"
-        ns = argparse.Namespace(run=str(d), out=str(o1), tp="200", step=1.0, events=",".join(ids))
+        ns = argparse.Namespace(run=str(d), out=str(o1), tp="200", step=1.0, events=",".join(ids), filters="cr3,vmm",
+                                expect_events=0, allow_bounded=False)
         cmd_replay(ns)
         cp = list(csv.DictReader(open(o1 / "channel_peaks.csv")))
         pp = list(csv.DictReader(open(o1 / "plane_peaks.csv")))
@@ -699,7 +715,8 @@ def cmd_selftest(a):
         vj = json.loads((Path(td) / "ver" / "verify.json").read_text())
         check(vj["pass"], "verify plumbing on the synthetic archive (readers, CR-RC3 vs analysis file, VMM vs kit)")
         try:
-            cmd_replay(argparse.Namespace(run=str(d), out=str(o1), tp="200", step=1.0, events=ids[0]))
+            cmd_replay(argparse.Namespace(run=str(d), out=str(o1), tp="200", step=1.0, events=ids[0], filters="vmm",
+                                          expect_events=0, allow_bounded=False))
             check(False, "refuses to overwrite")
         except SystemExit:
             check(True, "refuses to overwrite an existing output directory")
@@ -714,9 +731,12 @@ def main():
     r = sp.add_parser("replay")
     r.add_argument("run")
     r.add_argument("out")
-    r.add_argument("--tp", default="25,50,100,200")
+    r.add_argument("--tp", default="200", help="default 200 ns (confirmed); 25,50,100 only as controls")
     r.add_argument("--step", type=float, default=1.0, choices=(1.0, 0.25))
     r.add_argument("--events", default="")
+    r.add_argument("--filters", default="vmm", help="default vmm; cr3 is retired and kept only to reproduce history")
+    r.add_argument("--expect-events", type=int, default=977, help="0 = no count check (other runs)")
+    r.add_argument("--allow-bounded", action="store_true", help="accept BOUNDED events (e.g. the native sample)")
     v = sp.add_parser("verify")
     v.add_argument("run")
     v.add_argument("out")
@@ -728,7 +748,7 @@ def main():
     t.add_argument("--gain-mV-per-fC", type=float, default=3.0)
     t.add_argument("--thresholds-mV", default="40,60,80")
     t.add_argument("--tp", default="200")
-    t.add_argument("--filter", default="vmm,cr3")
+    t.add_argument("--filter", default="vmm")
     t.add_argument("--threshold-meaning", default="excursion-above-baseline",
                    choices=("excursion-above-baseline",),
                    help="only the provisional meaning is implemented; an absolute voltage or DAC code needs the "
@@ -748,6 +768,7 @@ def main():
     e.add_argument("--event", default="muon_0587")
     e.add_argument("--tp", type=float, default=200.0)
     e.add_argument("--step", type=float, default=0.25, choices=(1.0, 0.25))
+    e.add_argument("--filters", default="vmm")
     a = ap.parse_args()
     {"selftest": cmd_selftest, "replay": cmd_replay, "verify": cmd_verify, "thresholds": cmd_thresholds,
      "mesh": cmd_mesh, "summary": cmd_summary, "example": cmd_example}[a.cmd](a)
