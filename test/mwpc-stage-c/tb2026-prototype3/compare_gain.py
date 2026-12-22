@@ -106,7 +106,7 @@ def gain(book, out, summaries):
             ax.plot([], [], MARKERS[g_el], color=COLOURS[g_el], ms=8,
                     label='run log, %g mV/fC, %s mV' % (g_el, '/'.join('%g' % t for t in thr)))
         ax.set_yscale('log')
-        ax.set_ylim(5e3, 2.5e5)
+        ax.set_ylim(2.5e3, 2.5e5)
         ax.set_xlim(1590, 1960)
         ax.set_xlabel('anode HV [V]')
         ax.grid(axis='y', which='both', color='#E3E7ED', lw=.8)
