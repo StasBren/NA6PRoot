@@ -91,7 +91,7 @@ def axes(ax, xl, yl):
 def panel_a(ax):
     o = np.array(d.off)[1:-1]
     ax.plot(o, np.array(d.prof[100])[1:-1], "o", color="k", label="0–100 ns")
-    ax.plot(o, np.array(d.prof[7000])[1:-1], "s", mfc="none", mec=RED, ms=5.5, label="0–7000 ns (full ion drift)")
+    ax.plot(o, np.array(d.prof[7000])[1:-1], "s", mfc="none", mec=RED, ms=5.5, label="0–7000 ns (end of K2A window)")
     ax.plot(o, np.array(d.prof[100])[1:-1], "-", color="k", lw=0.6)
     ax.set_yscale("log"); ax.set_ylim(1e-3, 30); ax.set_xlim(-5.7, 5.7)
     ax.xaxis.set_minor_locator(AutoMinorLocator(2))

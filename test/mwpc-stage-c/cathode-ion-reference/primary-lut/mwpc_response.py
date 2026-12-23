@@ -822,6 +822,309 @@ def cmd_study2(a):
     print(D[D.time_ns == 100][["d_mm", "delta_mm", "n", "w_median", "w_median_err", "w_bias", "w_s68", "u_median", "u_s68"]].to_string(index=False))
 
 
+
+# =========================================================================================================== study 7
+def t_eff(T):
+    """integration end actually used: floor(T / 10 ns) bins of 10 ns (25 ns -> 0-20 ns)."""
+    return int(math.floor(T / 10.0 + 1e-9)) * 10
+
+
+def cmd_study7(a):
+    """spatial charge distribution versus integration time (native sample, existing charges at 7 times)."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    s = Sample(a.extract, "native")
+    E = s.E
+    out = fresh(a.out)
+    edges = np.arange(-6.5, 6.51, 1.0)
+    cen = 0.5 * (edges[1:] + edges[:-1])
+    prof, rows = [], []
+    final = s.times[-1]
+    for sel in ("normal", "tw5_20", "tw20_45", "all"):
+        m = selection(E, sel)
+        for T in s.times:
+            st = {p: plane_stats(*s.q(p, T), E[f"x_{p}"].to_numpy()) for p in "UV"}
+            dw = 0.85 * (st["U"]["res"] + st["V"]["res"])
+            du = 8.5 * (st["V"]["res"] - st["U"]["res"])
+            row = dict(selection=sel, time_ns=T, t_eff_ns=t_eff(T), n=int(m.sum()),
+                       w_median=np.median(dw[m]), w_s68=s68(dw[m]), w_s68_err=boot(s68, dw[m], n=100),
+                       u_median=np.median(du[m]), u_s68=s68(du[m]), u_s68_err=boot(s68, du[m], n=100))
+            for p in "UV":
+                L, q = s.q(p, T)
+                _, qf = s.q(p, final)
+                tot, totf = np.nansum(q, 1), np.nansum(qf, 1)
+                valid = np.isfinite(q)
+                lead = np.nanargmax(np.where(valid, q, -np.inf), 1)
+                k = np.arange(L.shape[1])[None, :]
+                for n in (0, 1, 2):
+                    cont = np.where(valid & (np.abs(k - lead[:, None]) <= n), q, 0).sum(1) / tot
+                    row[f"{p}_contain_{2 * n + 1}"] = np.mean(cont[m])
+                row[f"{p}_width_median"] = np.median(st[p]["width"][m])
+                row[f"{p}_plane_over_final"] = np.mean((tot / totf)[m])
+                if sel in ("normal", "tw20_45"):
+                    off = (L - E[f"x_{p}"].to_numpy()[:, None])[m]
+                    for norm, den in (("final", totf), ("self", tot)):
+                        f = (q / den[:, None])[m]
+                        ok = np.isfinite(f)
+                        h, _ = np.histogram(off[ok], edges, weights=f[ok])
+                        for c, v in zip(cen, h / m.sum()):
+                            prof.append(dict(selection=sel, plane=p, time_ns=T, t_eff_ns=t_eff(T), norm=norm,
+                                             offset_strips=c, mean_fraction=v))
+            rows.append(row)
+    D, P = pd.DataFrame(rows), pd.DataFrame(prof)
+    D.to_csv(out / "study7_vs_time.csv", index=False, float_format="%.6g")
+    P.to_csv(out / "study7_profiles.csv", index=False, float_format="%.6g")
+    cmap = plt.get_cmap("viridis")
+    tc = {T: cmap(i / (len(s.times) - 1)) for i, T in enumerate(s.times)}
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    for (sel, norm), a_ in zip((("normal", "final"), ("normal", "self"), ("tw20_45", "final"), ("tw20_45", "self")), ax.ravel()):
+        for T in s.times:
+            g = P[(P.selection == sel) & (P.norm == norm) & (P.time_ns == T)].groupby("offset_strips").mean_fraction.mean()
+            g = g[g > 0]
+            a_.plot(g.index, g.values, "o-", color=tc[T], ms=3.5, lw=1.0, label=f"0–{t_eff(T)} ns")
+        a_.set_yscale("log")
+        a_.set_ylim(1e-4, 30)
+        a_.set_xlim(-6.6, 6.6)
+        S.axes(a_, "Strip offset from the track [strips]",
+               "⟨Q$_k$(t)⟩ / Q$_{plane}$(7 μs)" if norm == "final" else "⟨Q$_k$(t) / Σ$_j$Q$_j$(t)⟩")
+        S.label(a_, 0.04, 0.95, [f"Geant4 μ, {SEL_TEXT[sel]}, {int(selection(E, sel).sum()):,} crossings", "U and V averaged"])
+        a_.legend(loc="upper right", fontsize=S.FS * 0.7, ncol=2)
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study7_profiles_vs_time")
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    cs = {"normal": "k", "tw5_20": S.COL["U"], "tw20_45": S.COL["V"]}
+    for sel, col in cs.items():
+        g = D[D.selection == sel]
+        t = g.t_eff_ns
+        lab = SEL_TEXT[sel]
+        for n, mk in ((1, "o"), (3, "s"), (5, "^")):
+            ax[0, 0].plot(t, 0.5 * (g[f"U_contain_{n}"] + g[f"V_contain_{n}"]), mk + "-", color=col, ms=4, lw=0.9,
+                          label=f"{n} strip{'s' if n > 1 else ''}" if sel == "normal" else None)
+        ax[0, 1].plot(t, 0.5 * (g.U_width_median + g.V_width_median), "o-", color=col, label=lab)
+        ax[1, 0].errorbar(t, 1e3 * g.w_s68, yerr=1e3 * g.w_s68_err, fmt="o-", color=col, label=lab)
+        ax[1, 1].errorbar(t, g.u_s68, yerr=g.u_s68_err, fmt="o-", color=col, label=lab)
+    for a_ in ax.ravel():
+        a_.set_xscale("log")
+    ax[0, 0].set_ylim(0, 1.35)
+    S.axes(ax[0, 0], "Integration time [ns]", "Mean fraction of plane charge kept")
+    S.axes(ax[0, 1], "Integration time [ns]", "Median RMS width [strips]")
+    S.axes(ax[1, 0], "Integration time [ns]", "σ$_{68}$(w$_{reco}$ − w$_{true}$) [μm]")
+    S.axes(ax[1, 1], "Integration time [ns]", "σ$_{68}$(u$_{reco}$ − u$_{true}$) [mm]")
+    for a_ in ax.ravel()[1:]:
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(lo, hi + 0.6 * (hi - lo))
+        a_.legend(loc="upper right", fontsize=S.FS * 0.75)
+    ax[0, 0].legend(loc="upper right", fontsize=S.FS * 0.75, title="lead ± n (black: |θ$_w$|,|θ$_u$|<5°)", title_fontsize=S.FS * 0.7)
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.label(a_, 0.04, 0.95, ["Geant4 μ; 25 ns point = 0–20 ns"])
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study7_observables_vs_time")
+    print(D[["selection", "t_eff_ns", "U_plane_over_final", "U_contain_1", "U_contain_5", "U_width_median", "w_s68", "u_s68",
+             "w_median", "u_median"]].to_string(index=False))
+
+
+# =========================================================================================================== study 5
+def cmd_study5(a):
+    """electron and ion currents per strip from the run waveforms (native sample)."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    import mip_chain_c33 as MC
+    S.style(11)
+    R = Path(a.root).expanduser().resolve()
+    run = MC.Run(R / a.run_dir / "native" / "run")
+    E = pd.read_csv(Path(a.extract) / "native" / "events.csv")
+    acc = run.accepted().set_index("id")
+    out = fresh(a.out)
+    nb, dt = 700, 10.0
+    tcen = (np.arange(nb) + 0.5) * dt
+    groups = ("lead", "n1", "n2", "plane")
+    res, rows = {}, []
+    for sel in ("normal", "tw20_45"):
+        ids = E.id[selection(E, sel)].tolist()[: a.max_events]
+        acc_cur = {(g, c): np.zeros(nb) for g in groups for c in ("ion", "ele")}
+        neg = {g: 0 for g in groups}
+        neg_frac = {g: [] for g in groups}
+        per = []
+        npl = 0
+        for eid in ids:
+            w = run.waves(acc.loc[eid].rename(None).to_frame().T.assign(id=eid).iloc[0])
+            for p in "UV":
+                lab, ion, ele = w[p]
+                tot = ion + ele
+                Qf = tot.sum() * dt
+                if not Qf > 0:
+                    continue
+                q100 = tot[:, :10].sum(1)
+                ld = int(np.argmax(q100))
+                sel_rows = {"lead": [ld], "n1": [i for i in (ld - 1, ld + 1) if 0 <= i < len(lab)],
+                            "n2": [i for i in (ld - 2, ld + 2) if 0 <= i < len(lab)], "plane": list(range(len(lab)))}
+                for g, ii in sel_rows.items():
+                    I_i = ion[ii].sum(0) / len(ii) if g != "plane" else ion.sum(0)
+                    I_e = ele[ii].sum(0) / len(ii) if g != "plane" else ele.sum(0)
+                    acc_cur[(g, "ion")] += I_i / Qf
+                    acc_cur[(g, "ele")] += I_e / Qf
+                    It = I_i + I_e
+                    if (It < -1e-9 * np.abs(It).max()).any():
+                        neg[g] += 1
+                    neg_frac[g].append(-np.clip(It, None, 0).sum() / max(np.clip(It, 0, None).sum(), 1e-30))
+                Ip = tot.sum(0)
+                Q = np.cumsum(Ip) * dt
+                tq = {f: float(tcen[np.searchsorted(Q, f * Q[-1])]) for f in (0.1, 0.5, 0.9)}
+                per.append(dict(sel=sel, id=eid, plane=p, t_max_ns=float(tcen[np.argmax(Ip)]),
+                                e_frac_final=float(ele.sum() / tot.sum()),
+                                **{f"e_frac_t{t_eff(T)}": float(ele[:, :t_eff(T) // 10].sum() / tot[:, :t_eff(T) // 10].sum())
+                                   for T in (25, 50, 100, 200, 500)},
+                                **{f"Q_t{t_eff(T)}_over_7us": float(Q[t_eff(T) // 10 - 1] / Q[-1]) for T in (25, 50, 100, 200, 500, 1000)},
+                                t10_ns=tq[0.1], t50_ns=tq[0.5], t90_ns=tq[0.9]))
+                npl += 1
+        for k in acc_cur:
+            acc_cur[k] /= max(npl, 1)
+        res[sel] = (acc_cur, npl)
+        Pe = pd.DataFrame(per)
+        rows.append(Pe)
+        summ = {c: dict(median=float(Pe[c].median()), p16=float(Pe[c].quantile(.16)), p84=float(Pe[c].quantile(.84)))
+                for c in Pe.columns if c not in ("sel", "id", "plane")}
+        summ["planes"] = npl
+        summ["fraction_with_negative_current_bin"] = {g: neg[g] / npl for g in groups}
+        summ["negative_over_positive_current_integral_median"] = {g: float(np.median(neg_frac[g])) for g in groups}
+        jdump(out / f"summary_{sel}.json", summ)
+        mc = pd.DataFrame({"t_ns": tcen, **{f"{g}_{c}": v for (g, c), v in acc_cur.items()}})
+        mc.to_csv(out / f"study5_mean_currents_{sel}.csv", index=False, float_format="%.6g")
+    pd.concat(rows).to_csv(out / "study5_per_plane.csv.gz", index=False, float_format="%.6g")
+    names = {"lead": "Lead strip", "n1": "First neighbour (mean of ±1)", "n2": "Second neighbour (mean of ±2)", "plane": "Plane sum"}
+    for sel in res:
+        cur, npl = res[sel]
+        fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+        for g, a_ in zip(groups, ax.ravel()):
+            Ii, Ie = cur[(g, "ion")], cur[(g, "ele")]
+            a_.step(tcen, 1e3 * (Ii + Ie), where="mid", color="k", lw=1.4, label="Total")
+            a_.step(tcen, 1e3 * Ii, where="mid", color=S.COL["V"], lw=1.1, label="Ions")
+            a_.step(tcen, 1e3 * Ie, where="mid", color=S.COL["U"], lw=1.1, label="Electrons (step in one bin)")
+            a_.axhline(0, color="0.6", lw=0.7, ls=":")
+            for T in (25, 50, 100, 200, 500):
+                a_.axvline(T, color="0.75", lw=0.6, ls="--")
+            a_.set_xlim(0, 520)
+            lo, hi = a_.get_ylim()
+            a_.set_ylim(lo, hi + 0.7 * (hi - lo))
+            S.axes(a_, "Time [ns]", "Mean current / Q$_{plane}$(7 μs) [10$^{-3}$ ns$^{-1}$]")
+            S.label(a_, 0.04, 0.95, [names[g], f"Geant4 μ, {SEL_TEXT[sel]}, {npl:,} planes", "10 ns bins"])
+            a_.legend(loc="upper right", fontsize=S.FS * 0.75)
+        for a_, t in zip(ax.ravel(), "abcd"):
+            S.tag(a_, f"({t})")
+        fig.tight_layout()
+        S.save(fig, out / f"study5_currents_{sel}")
+        fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+        for g, a_ in zip(groups, ax.ravel()):
+            Ii, Ie = cur[(g, "ion")], cur[(g, "ele")]
+            for y, col, lab in ((Ii + Ie, "k", "Total"), (Ii, S.COL["V"], "Ions"), (Ie, S.COL["U"], "Electrons")):
+                a_.plot(tcen + 5, np.cumsum(y) * dt, color=col, lw=1.3, label=lab)
+            for T in (25, 50, 100, 200, 500):
+                a_.axvline(t_eff(T), color="0.75", lw=0.6, ls="--")
+            a_.axhline(0, color="0.6", lw=0.7, ls=":")
+            a_.set_xscale("log")
+            a_.set_xlim(10, 7000)
+            lo, hi = a_.get_ylim()
+            a_.set_ylim(min(lo, 0), hi + 0.7 * (hi - lo))
+            S.axes(a_, "Integration time [ns]", "Mean Q(t) / Q$_{plane}$(7 μs)")
+            S.label(a_, 0.04, 0.95, [names[g], f"Geant4 μ, {SEL_TEXT[sel]}, {npl:,} planes",
+                                     "7 μs = end of the K2A window, not the end of the ion drift"])
+            a_.legend(loc="lower right", fontsize=S.FS * 0.75)
+        for a_, t in zip(ax.ravel(), "abcd"):
+            S.tag(a_, f"({t})")
+        fig.tight_layout()
+        S.save(fig, out / f"study5_cumulative_{sel}")
+    print(json.dumps(json.loads((out / "summary_normal.json").read_text()), indent=1)[:3000])
+
+
+# ========================================================================================================== timing
+def cmd_timing(a):
+    """avalanche times from the moments files; test whether the 100 ns U/V fraction correlation comes from timing."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LogNorm
+    S.style(11)
+    R = Path(a.root).expanduser().resolve()
+    sd = R / a.run_dir / "native"
+    s = Sample(a.extract, "native")
+    E = s.E
+    out = fresh(a.out)
+
+    def one(eid):
+        m = pd.read_csv(sd / "moments" / f"{eid}.moments.csv", usecols=["t_ns", "N_fC"])
+        t, N = m.t_ns.to_numpy(float), m.N_fC.to_numpy(float)
+        o = np.argsort(t)
+        c = np.cumsum(N[o]) / N.sum()
+        return dict(t_mean_ns=float((t * N).sum() / N.sum()), t_first_ns=float(t.min()), t_last_ns=float(t.max()),
+                    t_rms_ns=float(np.sqrt(((t - (t * N).sum() / N.sum()) ** 2 * N).sum() / N.sum())),
+                    t50_charge_ns=float(t[o][np.searchsorted(c, 0.5)]))
+    with ThreadPoolExecutor(a.workers) as ex:
+        T_ = pd.DataFrame(list(ex.map(one, E.id, chunksize=64)))
+    T_.insert(0, "id", E.id)
+    T_.to_csv(out / "avalanche_times.csv", index=False, float_format="%.6g")
+    m = selection(E, "all")
+    Qa = E.Q_aval_fC.to_numpy()
+    res, tab = {}, []
+    tm = T_.t_mean_ns.to_numpy()
+    edges = qedges(tm[m], 10)
+    for T in (100, 500):
+        fU = np.nansum(s.q("U", T)[1], 1) / Qa
+        fV = np.nansum(s.q("V", T)[1], 1) / Qa
+        S_ = fU + fV
+        res[T] = dict(r_fU_fV=corr(fU[m], fV[m]), r_sum_vs_tmean=corr(S_[m], tm[m]),
+                      r_sum_vs_tfirst=corr(S_[m], T_.t_first_ns.to_numpy()[m]))
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            b = m & (tm >= lo) & (tm < hi)
+            tab.append(dict(time_ns=T, t_lo=lo, t_hi=hi, n=int(b.sum()), t_mean=float(tm[b].mean()),
+                            r_fU_fV=corr(fU[b], fV[b])["pearson"], sum_mean=float(S_[b].mean())))
+    B = pd.DataFrame(tab)
+    B.to_csv(out / "timing_binned.csv", index=False, float_format="%.6g")
+    jdump(out / "summary.json", dict(version=VERSION, selection=SEL_TEXT["all"], results=res,
+                                     note="hypothesis: at 100 ns the two plane fractions share how much of the ion "
+                                          "drift has happened, which depends on when the avalanches formed"))
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    fU = np.nansum(s.q("U", 100)[1], 1) / Qa
+    fV = np.nansum(s.q("V", 100)[1], 1) / Qa
+    hi_t = np.percentile(tm[m], 99.5)
+    S100 = (fU + fV)[m]
+    h = ax[0, 0].hist2d(tm[m], S100, bins=80, range=[[0, hi_t], np.percentile(S100, [0.2, 99.8])], cmap="viridis",
+                        norm=LogNorm(), cmin=1)
+    fig.colorbar(h[3], ax=ax[0, 0], pad=0.01).set_label("Crossings", loc="top")
+    lo, hi = ax[0, 0].get_ylim()
+    ax[0, 0].set_ylim(lo, hi + 0.5 * (hi - lo))
+    S.axes(ax[0, 0], "Charge-weighted mean avalanche time [ns]", "(Q$_U$ + Q$_V$)(100 ns) / Q$_{aval}$")
+    S.label(ax[0, 0], 0.04, 0.95, [f"r = {res[100]['r_sum_vs_tmean']['pearson']:+.3f}", f"{int(m.sum()):,} crossings"])
+    ax[0, 1].hist(tm[m], bins=80, range=(0, hi_t), histtype="step", color="k", lw=1.2,
+                  label=f"Mean {tm[m].mean():.1f} ns\nRMS {tm[m].std():.1f} ns")
+    S.axes(ax[0, 1], "Charge-weighted mean avalanche time [ns]", "Crossings")
+    lo, hi = ax[0, 1].get_ylim()
+    ax[0, 1].set_ylim(0, hi * 1.5)
+    S.label(ax[0, 1], 0.04, 0.95, [f"{int(m.sum()):,} crossings"])
+    ax[0, 1].legend(loc="upper right", handlelength=0)
+    for T, mk in ((100, "o"), (500, "s")):
+        g = B[B.time_ns == T]
+        ax[1, 0].plot(g.t_mean, g.r_fU_fV, mk + "-", color="k", mfc="k" if T == 100 else "white", label=f"0–{T} ns")
+        ax[1, 1].plot(g.t_mean, g.sum_mean, mk + "-", color="k", mfc="k" if T == 100 else "white", label=f"0–{T} ns")
+    ax[1, 0].axhline(0, color="0.6", lw=0.7, ls=":")
+    ax[1, 0].set_ylim(-1.1, 1.3)
+    S.axes(ax[1, 0], "Mean avalanche time (deciles) [ns]", "r(Q$_U$/Q$_{aval}$, Q$_V$/Q$_{aval}$) in the bin")
+    S.axes(ax[1, 1], "Mean avalanche time (deciles) [ns]", "Mean (Q$_U$ + Q$_V$)/Q$_{aval}$")
+    lo, hi = ax[1, 1].get_ylim()
+    ax[1, 1].set_ylim(lo, hi + 0.5 * (hi - lo))
+    for a_ in (ax[1, 0], ax[1, 1]):
+        S.label(a_, 0.04, 0.95, ["≈ 3,500 crossings per point"])
+        a_.legend(loc="upper right")
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "timing_uv_fraction_test")
+    print(json.dumps(res, indent=1, default=float))
+    print(B.to_string(index=False))
+
+
 # =========================================================================================================== study 1
 CASES = [("vertical, cell centre", "scan", lambda E: (E.theta_w_deg.abs() < 1) & (E.theta_u_deg.abs() < 1) & (E.d_anode_mm.abs() < 0.3)),
          ("vertical, cell boundary", "scan", lambda E: (E.theta_w_deg.abs() < 1) & (E.theta_u_deg.abs() < 1) & (E.d_anode_mm.abs() > 1.2)),
@@ -962,7 +1265,7 @@ def make_mock(root, n=400, seed=3, pitch=False):
             (sd / "extract" / f"{eid}.frame.json").write_text(json.dumps(fr))
             nc = int(rng.integers(5, 40))
             N = rng.exponential(5, nc)
-            m = pd.DataFrame(dict(primary=np.arange(nc), wire=rng.integers(-1, 2, nc), t_ns=1.0, t_rms_ns=1.0, N_fC=N,
+            m = pd.DataFrame(dict(primary=np.arange(nc), wire=rng.integers(-1, 2, nc), t_ns=rng.uniform(0, 60, nc), t_rms_ns=1.0, N_fC=N,
                                   r_eff_um=50.0, D_U_mm=0.0, D_V_mm=0.0, C1=0.0, S1=0.0, C2=0.0, S2=0.0,
                                   A=rng.uniform(-1, 1, nc)))
             m.to_csv(sd / "moments" / f"{eid}.moments.csv", index=False)
@@ -1032,6 +1335,9 @@ def cmd_selftest(a):
     make_mock(tmp, n=45 * 20, pitch=True)
     cmd_extract(ns(root=str(tmp), out=str(tmp / "exp"), workers=4, run_dir="strip_incidence_pitch", samples="scan"))
     cmd_study2(ns(extract=str(tmp / "exp"), out=str(tmp / "study2")))
+    cmd_study7(ns(extract=str(tmp / "ex"), out=str(tmp / "study7")))
+    for c, f in (("study5", cmd_study5), ("timing", cmd_timing)):
+        f(ns(extract=str(tmp / "ex"), root=str(tmp), run_dir="strip_incidence_v2", out=str(tmp / c), workers=4, max_events=100000))
     print("selftest passed", tmp)
 
 
@@ -1044,13 +1350,22 @@ def main():
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--run-dir", default="strip_incidence_v2", help="run directory under --root")
     p.add_argument("--samples", default="native,scan")
-    for c in ("study1", "study2", "study3", "study4", "study6"):
+    for c in ("study1", "study2", "study3", "study4", "study6", "study7"):
         p = sp.add_parser(c)
         p.add_argument("extract")
         p.add_argument("--out", required=True)
+    for c in ("study5", "timing"):
+        p = sp.add_parser(c)
+        p.add_argument("extract")
+        p.add_argument("--root", required=True)
+        p.add_argument("--run-dir", default="strip_incidence_v2")
+        p.add_argument("--out", required=True)
+        p.add_argument("--workers", type=int, default=4)
+        p.add_argument("--max-events", type=int, default=100000)
     sp.add_parser("selftest")
     a = ap.parse_args()
-    {"extract": cmd_extract, "study1": cmd_study1, "study2": cmd_study2, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
+    {"extract": cmd_extract, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
+     "timing": cmd_timing, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
      "selftest": cmd_selftest}[a.cmd](a)
 
 
