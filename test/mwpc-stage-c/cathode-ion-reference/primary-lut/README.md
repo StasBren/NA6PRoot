@@ -399,3 +399,9 @@ Plan, data inventory, feasibility and costs: `RESPONSE_STUDY_PLAN_20261223.md`.
 `study1` (individual muons), `study3` (strips needed, paired lead ± n), `study4` (U/V correlation and asymmetry),
 `study6` (cluster width drivers); `selftest` runs everything on a mock run in the real file layouts. Existing data
 only; every output directory is new.
+Later additions on the same branch: `strip_pitch_scan.py` (study 2 input, 90,000 vertical muons across one strip pitch,
+then the unchanged `strip_incidence_scan.py` stages), `study2`, `study2sep` (bias split: window truncation vs discrete
+sampling), `study5` (electron/ion currents), `study7` (profile vs integration time), `timing` (avalanche times; test of
+the 100 ns U/V correlation), `study8` / `study8cmp` (idealised thresholds; comparison with the VMM3a replay on the
+both-plane efficiency axis). A failed step keeps its partial output as `<out>.failed-<time>`.
+**Results and corrections: `RESPONSE_STUDY_RESULTS_20261223.md`.**
