@@ -887,6 +887,229 @@ def cmd_study2sep(a):
     S.save(fig, out / "study2_bias_separation")
     print(json.dumps(summ, indent=1))
 
+
+# =========================================================================================================== study 8
+QTH = np.round(np.geomspace(0.1, 20.0, 31), 5)       # integrated-charge strip thresholds, fC (idealised; NOT amplitude)
+
+
+def threshold_clusters(L, q, qth, neighbours):
+    """VMM-study cluster rules on integrated strip charges: hits = q >= qth; with neighbours, the immediate +-1 strips of
+    hits are also recorded (non-recursive, never establish detection); clusters = runs of contiguous recorded strips
+    with q > 0 (a gap in the strip labels breaks a run); selected cluster = largest summed charge.
+    Returns detected, n_hits, cluster size, cluster centroid (NaN if not detected)."""
+    N, n = q.shape
+    qz = np.nan_to_num(q, nan=-np.inf)
+    hit = qz >= qth
+    rec = hit.copy()
+    if neighbours:
+        rec[:, 1:] |= hit[:, :-1]
+        rec[:, :-1] |= hit[:, 1:]
+    rec &= qz > 0
+    Lz = np.nan_to_num(L, nan=-10 ** 6)
+    cont = np.zeros_like(rec)
+    cont[:, 1:] = rec[:, 1:] & rec[:, :-1] & (Lz[:, 1:] - Lz[:, :-1] == 1)
+    start = rec & ~cont
+    run = np.cumsum(start, 1) * rec                    # run id per strip (0 = not recorded)
+    nrun = int(run.max()) + 1
+    qq = np.where(rec, qz, 0.0)
+    rows = np.repeat(np.arange(N), n)
+    S = np.zeros((N, nrun))
+    np.add.at(S, (rows, run.ravel()), qq.ravel())
+    S[:, 0] = -1
+    best = np.argmax(S, 1)
+    det = hit.any(1)
+    sel = (run == best[:, None]) & rec & det[:, None]
+    size = sel.sum(1)
+    qs = np.where(sel, qz, 0.0)
+    cen = np.where(det, (qs * Lz).sum(1) / np.where(det, qs.sum(1), 1), np.nan)
+    return det, hit.sum(1), size, cen
+
+
+def cmd_study8(a):
+    """idealised integrated-charge threshold study (native sample), five cluster-size definitions."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    s = Sample(a.extract, "native")
+    E = s.E
+    m = selection(E, "all")
+    out = fresh(a.out)
+    rows, hists = [], []
+    for T in (100, 500):
+        for nb in (False, True):
+            for qth in QTH:
+                R = {}
+                for p in "UV":
+                    L, q = s.q(p, T)
+                    R[p] = threshold_clusters(L[m], q[m], qth, nb)
+                dU, dV = R["U"][0], R["V"][0]
+                both = dU & dV
+                rU = R["U"][3] - E.x_U.to_numpy()[m]
+                rV = R["V"][3] - E.x_V.to_numpy()[m]
+                dw, du = (0.85 * (rU + rV))[both], (8.5 * (rV - rU))[both]
+                row = dict(time_ns=T, neighbours=nb, qth_fC=qth, n=int(m.sum()), U=dU.mean(), V=dV.mean(), both=both.mean(),
+                           both_err=math.sqrt(both.mean() * (1 - both.mean()) / m.sum()),
+                           mean_hits_firing=float(np.mean(np.r_[R["U"][1][dU], R["V"][1][dV]])) if both.any() else np.nan,
+                           mean_cluster_size=float(np.mean(np.r_[R["U"][2][dU], R["V"][2][dV]])) if both.any() else np.nan,
+                           single_strip_frac=float(np.mean(np.r_[R["U"][2][dU], R["V"][2][dV]] == 1)) if both.any() else np.nan,
+                           n_both=int(both.sum()))
+                if both.sum() >= 50:
+                    row |= dict(w_median=np.median(dw), w_s68=s68(dw), w_s68_err=boot(s68, dw, n=60),
+                                u_median=np.median(du), u_s68=s68(du), u_s68_err=boot(s68, du, n=60),
+                                w_out_frac=float((np.abs(dw) > 0.5).mean()), u_out_frac=float((np.abs(du) > 1.0).mean()))
+                rows.append(row)
+                if T == 100 and np.any(np.isclose(qth, a.hist_thresholds, rtol=0.03)):
+                    for p in "UV":
+                        det, nh, sz, _ = R[p]
+                        for kind, v in (("hits", nh[det]), ("cluster", sz[det])):
+                            h = np.bincount(v, minlength=16)[:16]
+                            hists.append(dict(qth_fC=qth, neighbours=nb, plane=p, kind=kind,
+                                              **{f"n{i}": int(c) for i, c in enumerate(h)}))
+    D = pd.DataFrame(rows)
+    D.to_csv(out / "study8_vs_threshold.csv", index=False, float_format="%.6g")
+    H = pd.DataFrame(hists)
+    H.to_csv(out / "study8_size_histograms.csv", index=False)
+    # the five definitions of cluster size, 0-100 ns, no threshold unless stated
+    defs = {}
+    for p in "UV":
+        L, q = s.q(p, 100)
+        q, L = q[m], L[m]
+        tot = np.nansum(q, 1)
+        fz = np.nan_to_num(q) / tot[:, None]
+        defs.setdefault("footprint_1pct", []).append((fz >= 0.01).sum(1))
+        srt = -np.sort(-fz, 1)
+        defs.setdefault("n90", []).append((np.cumsum(srt, 1) < 0.9).sum(1) + 1)
+        st = plane_stats(L, q, E[f"x_{p}"].to_numpy()[m])
+        defs.setdefault("rms_width", []).append(st["width"])
+    defs = {k: np.concatenate(v) for k, v in defs.items()}
+    summ = dict(version=VERSION, sample="native", selection=SEL_TEXT["all"], n=int(m.sum()),
+                footprint_1pct=dict(mean=float(defs["footprint_1pct"].mean()), median=float(np.median(defs["footprint_1pct"]))),
+                n90=dict(mean=float(defs["n90"].mean()), median=float(np.median(defs["n90"]))),
+                rms_width=dict(median=float(np.median(defs["rms_width"]))),
+                note="idealised: integrated induced charge per strip, no shaping, noise, baseline or dead time; "
+                     "a charge threshold is not a shaped-amplitude threshold")
+    for T in (100, 500):
+        g = D[(D.time_ns == T) & (~D.neighbours)]
+        for tgt in (0.99, 0.95, 0.90):
+            ok = g[g.both >= tgt]
+            summ[f"max_qth_both_{int(tgt * 100)}_t{T}"] = float(ok.qth_fC.max()) if len(ok) else None
+    jdump(out / "summary.json", summ)
+
+    def curve(a_, col, ylab, log=False, err=None):
+        for T in (100, 500):
+            for nb, ls in ((False, "-"), (True, "--")):
+                g = D[(D.time_ns == T) & (D.neighbours == nb)]
+                a_.errorbar(g.qth_fC, g[col], yerr=g[err] if err else None, color="k" if T == 100 else S.COL["V"],
+                            marker="o" if not nb else "s", mfc="white" if nb else None, ms=3.5, ls=ls, lw=1.0,
+                            label=f"0–{T} ns" + (", + neighbours" if nb else ""))
+        a_.set_xscale("log")
+        if log:
+            a_.set_yscale("log")
+        S.axes(a_, "Strip charge threshold (integrated, idealised) [fC]", ylab)
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    for T in (100, 500):
+        g = D[(D.time_ns == T) & (~D.neighbours)]
+        for c, mk in (("U", "o"), ("V", "s"), ("both", "^")):
+            ax[0, 0].plot(g.qth_fC, g[c], mk + ("-" if T == 100 else "--"), color={"U": S.COL["U"], "V": S.COL["V"], "both": "k"}[c],
+                          ms=3.5, mfc="white" if T == 500 else None, label=f"{c}, 0–{T} ns")
+    ax[0, 0].set_xscale("log")
+    ax[0, 0].set_ylim(0, 1.45)
+    S.axes(ax[0, 0], "Strip charge threshold (integrated, idealised) [fC]", "Detection probability")
+    curve(ax[0, 1], "mean_cluster_size", "Mean selected-cluster size [strips]")
+    curve(ax[1, 0], "u_s68", "σ$_{68}$(u$_{reco}$ − u$_{true}$) [mm]", err="u_s68_err")
+    curve(ax[1, 1], "w_s68", "σ$_{68}$(w$_{reco}$ − w$_{true}$) [mm]", err="w_s68_err")
+    for a_, t in zip(ax.ravel(), "abcd"):
+        lo, hi = a_.get_ylim()
+        if a_ is not ax[0, 0]:
+            a_.set_ylim(0, hi * 1.55)
+        S.label(a_, 0.04, 0.95, [f"Geant4 μ, {int(m.sum()):,} crossings", "no shaping, noise or baseline"])
+        a_.legend(loc="upper right", fontsize=S.FS * 0.7)
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study8_threshold_scan")
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    bins = np.arange(0.5, 16.5, 1)
+    ax[0, 0].hist(defs["footprint_1pct"], bins, histtype="step", color="k", lw=1.3,
+                  label=f"Strips with ≥ 1% of the charge (mean {defs['footprint_1pct'].mean():.2f})")
+    ax[0, 0].hist(defs["n90"], bins, histtype="step", color=S.COL["V"], lw=1.3,
+                  label=f"Fewest strips holding 90% (mean {defs['n90'].mean():.2f})")
+    S.axes(ax[0, 0], "Strips", "Planes")
+    ax[0, 1].hist(defs["rms_width"], np.arange(1.2, 2.5, 0.02), histtype="step", color="k", lw=1.3,
+                  label=f"RMS width (median {np.median(defs['rms_width']):.3f})")
+    ax[0, 1].set_yscale("log")
+    S.axes(ax[0, 1], "RMS width of the charge distribution [strips]", "Planes / 0.02 strips")
+    cols = [S.COL["U"], "k", S.COL["V"]]
+    for (kind, nb), a_ in zip((("hits", False), ("cluster", True)), (ax[1, 0], ax[1, 1])):
+        for qv, col in zip(a.hist_thresholds, cols):
+            h = H[(H.kind == kind) & (H.neighbours == nb) & np.isclose(H.qth_fC, qv, rtol=0.03)]
+            if not len(h):
+                continue
+            cnt = h[[f"n{i}" for i in range(1, 16)]].sum().to_numpy()
+            a_.step(np.arange(1, 16), cnt, where="mid", color=col, lw=1.3,
+                    label=f"Q$_{{th}}$ = {float(h.qth_fC.iloc[0]):.2g} fC (mean {(cnt * np.arange(1, 16)).sum() / cnt.sum():.2f})")
+        S.axes(a_, "Strips above threshold" if kind == "hits" else "Contiguous cluster size, + neighbours [strips]",
+               "Firing planes")
+    for a_, t in zip(ax.ravel(), "abcd"):
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(lo if a_.get_yscale() == "log" else 0, hi * (30 if a_.get_yscale() == "log" else 1.6))
+        S.label(a_, 0.04, 0.95, [f"Geant4 μ, {int(m.sum()):,} crossings, 0–100 ns"])
+        a_.legend(loc="upper right", fontsize=S.FS * 0.7)
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study8_cluster_size_definitions")
+    print(json.dumps(summ, indent=1, default=float))
+    print(D[(D.time_ns == 100)][["neighbours", "qth_fC", "both", "mean_cluster_size", "u_s68", "w_s68", "u_out_frac"]].to_string(index=False))
+
+
+def cmd_study8cmp(a):
+    """idealised charge thresholds vs the linear VMM3a replay, on the threshold-free axis 'both-plane efficiency'."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    I = pd.read_csv(Path(a.study8) / "study8_vs_threshold.csv")
+    out = fresh(a.out)
+    vmm = []
+    for spec in a.vmm:
+        name, path = spec.split("=", 1)
+        v = pd.read_csv(path)
+        v = v.rename(columns={"both_frac": "both", "u_sigma68": "u_s68", "w_sigma68": "w_s68"})
+        vmm.append((name, v))
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    series = [(f"Integrated charge, 0–{T} ns", I[(I.time_ns == T) & (I.neighbours == nb)], c, nb)
+              for T, c in ((100, "k"), (500, "0.5")) for nb in (False, True)]
+    vcols = [S.COL["V"], S.COL["U"], S.COL["green"]]
+    for (name, v), c in zip(vmm, vcols):
+        for nb in (False, True):
+            series.append((f"VMM3a 200 ns, {name}", v[v.neighbours == nb], c, nb))
+    for lab, g, c, nb in series:
+        g = g.sort_values("both")
+        kw = dict(color=c, ls="--" if nb else "-", lw=1.3, label=lab + (", + neighbours" if nb else ""))
+        ax[0, 0].plot(g.both, g.u_s68, **kw)
+        ax[0, 1].plot(g.both, g.w_s68, **kw)
+        ax[1, 0].plot(g.both, g.mean_cluster_size, **kw)
+    ax[0, 0].set_ylabel("")
+    S.axes(ax[0, 0], "Both-plane detection probability", "σ$_{68}$(u$_{reco}$ − u$_{true}$) [mm]")
+    S.axes(ax[0, 1], "Both-plane detection probability", "σ$_{68}$(w$_{reco}$ − w$_{true}$) [mm]")
+    S.axes(ax[1, 0], "Both-plane detection probability", "Mean selected-cluster size [strips]")
+    for a_ in ax.ravel()[:3]:
+        a_.set_xlim(0.5, 1.005)
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(0, hi * 1.5)
+        S.label(a_, 0.04, 0.95, ["threshold varied along each curve", "different samples: see legend"])
+    ax[0, 0].legend(loc="upper right", fontsize=S.FS * 0.6)
+    ax[1, 1].axis("off")
+    ax[1, 1].text(0.0, 0.95, "Comparison on a threshold-free axis.\n\nIntegrated induced charge (idealised) and the\n"
+                  "peak of the shaped VMM3a pulse are different\nquantities: their thresholds are not compared.\n\n"
+                  f"Samples:\n  integrated charge: {int(I.n.iloc[0]):,} fast-chain Geant4 μ, |θ$_w$| < 45°\n" +
+                  "".join(f"  VMM3a {n_}: {Path(p_).parent.name}\n" for n_, p_ in (s_.split('=', 1) for s_ in a.vmm)),
+                  transform=ax[1, 1].transAxes, va="top", fontsize=S.FS * 0.85)
+    for a_, t in zip(ax.ravel()[:3], "abc"):
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study8_charge_vs_vmm3a")
+    jdump(out / "summary.json", dict(version=VERSION, study8=str(a.study8), vmm=a.vmm))
+    print("wrote", out)
+
 # =========================================================================================================== study 7
 def t_eff(T):
     """integration end actually used: floor(T / 10 ns) bins of 10 ns (25 ns -> 0-20 ns)."""
@@ -1406,6 +1629,18 @@ def cmd_selftest(a):
     cmd_study2(ns(extract=str(tmp / "exp"), out=str(tmp / "study2")))
     cmd_study7(ns(extract=str(tmp / "ex"), out=str(tmp / "study7")))
     cmd_study2sep(ns(study2_csv=str(tmp / "study2" / "study2_pitch_scan.csv"), out=str(tmp / "study2sep"), tail_ratio=0.327))
+    # cluster rules on a hand-made plane: strips 10..16, hits at >= 1 fC, neighbours non-recursive, gap breaks runs
+    Lh = np.array([[10, 11, 12, 13, 14, 15, 17.]])
+    qh = np.array([[0.2, 1.5, 3.0, 0.4, 0.0, 1.2, 2.0]])
+    det, nh, sz, cen = threshold_clusters(Lh, qh, 1.0, False)
+    assert det[0] and nh[0] == 4 and sz[0] == 2 and abs(cen[0] - (11 * 1.5 + 12 * 3) / 4.5) < 1e-12
+    det, nh, sz, cen = threshold_clusters(Lh, qh, 1.0, True)
+    assert sz[0] == 4, sz                          # 10..13 recorded (14 has zero charge, 17 is behind a label gap)
+    cmd_study8(ns(extract=str(tmp / "ex"), out=str(tmp / "study8"), hist_thresholds=[0.5, 2.0, 5.0]))
+    vm = pd.read_csv(tmp / "study8" / "study8_vs_threshold.csv").query("time_ns == 100").rename(
+        columns={"both": "both_frac", "u_s68": "u_sigma68", "w_s68": "w_sigma68"})
+    vm.to_csv(tmp / "fake_curves.csv", index=False)
+    cmd_study8cmp(ns(study8=str(tmp / "study8"), vmm=[f"mock={tmp / 'fake_curves.csv'}"], out=str(tmp / "study8cmp")))
     for c, f in (("study5", cmd_study5), ("timing", cmd_timing)):
         f(ns(extract=str(tmp / "ex"), root=str(tmp), run_dir="strip_incidence_v2", out=str(tmp / c), workers=4, max_events=100000))
     print("selftest passed", tmp)
@@ -1424,6 +1659,14 @@ def main():
         p = sp.add_parser(c)
         p.add_argument("extract")
         p.add_argument("--out", required=True)
+    p = sp.add_parser("study8")
+    p.add_argument("extract")
+    p.add_argument("--out", required=True)
+    p.add_argument("--hist-thresholds", type=float, nargs="+", default=[0.5, 2.0, 5.0])
+    p = sp.add_parser("study8cmp")
+    p.add_argument("study8")
+    p.add_argument("--vmm", nargs="+", required=True, help="NAME=PATH/curves_qcut.csv from vmm_performance_c33.py analyze")
+    p.add_argument("--out", required=True)
     p = sp.add_parser("study2sep")
     p.add_argument("study2_csv")
     p.add_argument("--out", required=True)
@@ -1438,7 +1681,7 @@ def main():
         p.add_argument("--max-events", type=int, default=100000)
     sp.add_parser("selftest")
     a = ap.parse_args()
-    {"extract": cmd_extract, "study2sep": cmd_study2sep, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
+    {"extract": cmd_extract, "study2sep": cmd_study2sep, "study8": cmd_study8, "study8cmp": cmd_study8cmp, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
      "timing": cmd_timing, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
      "selftest": cmd_selftest}[a.cmd](a)
 
