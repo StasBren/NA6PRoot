@@ -448,7 +448,8 @@ def binned_stats(x, y, edges, min_n=30):
         v = y[m]
         p16, p50, p84 = band(v)
         rows.append(dict(lo=lo, hi=hi, x_mean=float(x[m].mean()), n=int(m.sum()), mean=v.mean(),
-                         sem=v.std() / math.sqrt(len(v)), rms=v.std(), rms_err=v.std() / math.sqrt(2 * (len(v) - 1)),
+                         sem=v.std() / math.sqrt(len(v)), rms=v.std(),  # 'rms' = SD about the bin mean (kept as column name)
+                          rms_err=v.std() / math.sqrt(2 * (len(v) - 1)),
                          median=p50, p16=p16, p84=p84, s68=0.5 * (p84 - p16)))
     return pd.DataFrame(rows)
 
@@ -521,7 +522,7 @@ def cmd_study4(a):
         st = r["A_UV"]
         amax = float(np.percentile(np.abs(A), 99.9)) * 1.1
         ax[1, 0].hist(A, bins=100, range=(-amax, amax), histtype="step", color="k", lw=1.2,
-                      label=f"Mean {st['mean']:+.4f}\nRMS {st['rms']:.4f}\n68%: [{st['p16']:+.3f}, {st['p84']:+.3f}]")
+                      label=f"Mean {st['mean']:+.4f}\nSD {st['rms']:.4f}\n68%: [{st['p16']:+.3f}, {st['p84']:+.3f}]")
         ax[1, 0].set_yscale("log")
         ax[1, 0].set_ylim(0.5, ax[1, 0].get_ylim()[1] * 30)
         from matplotlib.ticker import MaxNLocator
@@ -532,7 +533,7 @@ def cmd_study4(a):
         b = dep["Q_aval_fC"]
         ax[1, 1].fill_between(b.x_mean, b.p16, b.p84, color=S.COL["band"], lw=0, label="Central 68%")
         ax[1, 1].errorbar(b.x_mean, b["mean"], yerr=b["sem"], fmt="o", color="k", label="Mean")
-        ax[1, 1].plot(b.x_mean, b.rms, "s--", color=S.COL["V"], mfc="white", label="RMS")
+        ax[1, 1].plot(b.x_mean, b.rms, "s--", color=S.COL["V"], mfc="white", label="SD about the bin mean")
         ax[1, 1].axhline(0, color="0.6", lw=0.8, ls=":")
         ax[1, 1].set_xscale("log")
         S.axes(ax[1, 1], "Q$_{aval}$ [fC] (deciles)", "A$_{UV}$")
@@ -552,7 +553,7 @@ def cmd_study4(a):
         for a_, (var, xl) in zip(ax.ravel(), (("n_primaries", "Primary electrons"), ("n_wires_5pct", "Anodes with > 5% of the charge"),
                                               ("abs_theta_u", "|θ$_u$| [deg]"), ("f_up", "Avalanche charge fraction above the anode plane"))):
             b = dep[var]
-            a_.errorbar(b.x_mean, b.rms, yerr=b.rms_err, fmt="o", color="k", label="RMS(A$_{UV}$)")
+            a_.errorbar(b.x_mean, b.rms, yerr=b.rms_err, fmt="o", color="k", label="SD(A$_{UV}$) about the bin mean")
             a_.errorbar(b.x_mean, b["mean"], yerr=b["sem"], fmt="s", color=S.COL["V"], mfc="white", label="Mean A$_{UV}$")
             a_.axhline(0, color="0.6", lw=0.8, ls=":")
             S.axes(a_, xl, "A$_{UV}$")
@@ -679,13 +680,13 @@ def cmd_study6(a):
     for p, mk in (("U", "o"), ("V", "s")):
         for sel, ls in (("normal", "-"), ("tw20_45", "--")):
             t = TT[(TT.plane == p) & (TT.selection == sel)]
-            ax[1, 0].plot(t.time_ns, t["median"], mk + ls, color=S.COL[p], mfc=S.COL[p] if sel == "normal" else "white",
+            ax[1, 0].plot(t.time_ns.map(t_eff), t["median"], mk + ls, color=S.COL[p], mfc=S.COL[p] if sel == "normal" else "white",
                           label=f"{p}, {SEL_TEXT[sel]}")
     ax[1, 0].set_xscale("log")
     lo, hi = TT["median"].min(), TT["median"].max()
     ax[1, 0].set_ylim(lo - 0.1 * (hi - lo + 0.01), hi + 0.8 * (hi - lo + 0.01))
     S.axes(ax[1, 0], "Integration time [ns]", "Median RMS width [strips]")
-    S.label(ax[1, 0], 0.05, 0.95, ["Geant4 μ"])
+    S.label(ax[1, 0], 0.05, 0.95, ["Geant4 μ; first point: 0–20 ns"])
     ax[1, 0].legend(loc="upper right", bbox_to_anchor=(1, 0.80), fontsize=S.FS * 0.75)
     ax[1, 1].hist(dUV, bins=120, range=(-0.6, 0.6), histtype="step", color="k", lw=1.2,
                   label=f"Mean {np.nanmean(dUV):+.4f}\nRMS {np.nanstd(dUV):.4f}")
@@ -1218,7 +1219,7 @@ def cmd_study7(a):
         a_.legend(loc="upper right", fontsize=S.FS * 0.75)
     ax[0, 0].legend(loc="upper right", fontsize=S.FS * 0.75, title="lead ± n (black: |θ$_w$|,|θ$_u$|<5°)", title_fontsize=S.FS * 0.7)
     for a_, t in zip(ax.ravel(), "abcd"):
-        S.label(a_, 0.04, 0.95, ["Geant4 μ; 25 ns point = 0–20 ns"])
+        S.label(a_, 0.04, 0.95, ["Geant4 μ; first point: 0–20 ns"])
         S.tag(a_, f"({t})")
     fig.tight_layout()
     S.save(fig, out / "study7_observables_vs_time")
