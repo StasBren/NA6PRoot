@@ -1067,7 +1067,6 @@ def cmd_study8cmp(a):
     import matplotlib.pyplot as plt
     S.style(11)
     I = pd.read_csv(Path(a.study8) / "study8_vs_threshold.csv")
-    out = fresh(a.out)
     vmm = []
     for spec in a.vmm:
         name, path = spec.split("=", 1)
@@ -1077,7 +1076,11 @@ def cmd_study8cmp(a):
         v = v.rename(columns={"both_frac": "both", "u_sigma68": "u_s68", "w_sigma68": "w_s68"})
         if v.columns.duplicated().any():
             die(f"{path}: duplicated columns after renaming")
+        need_cols = {"both", "u_s68", "w_s68", "mean_cluster_size", "neighbours"}
+        if not need_cols <= set(v.columns):
+            die(f"{path}: missing columns {sorted(need_cols - set(v.columns))}")
         vmm.append((name, v))
+    out = fresh(a.out)                         # only after every input has been read and checked
     fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
     series = [(f"Integrated charge, 0–{T} ns", I[(I.time_ns == T) & (I.neighbours == nb)], c, nb)
               for T, c in ((100, "k"), (500, "0.5")) for nb in (False, True)]
@@ -1687,6 +1690,21 @@ def main():
         p.add_argument("--max-events", type=int, default=100000)
     sp.add_parser("selftest")
     a = ap.parse_args()
+    out = Path(a.out).expanduser() if getattr(a, "out", None) else None
+    existed = out.exists() if out else True
+    try:
+        run_cmd(a)
+    except BaseException:
+        # a failed step leaves no folder at the requested path: whatever it wrote is kept under a new name, so the same
+        # command can be rerun as it is and nothing is deleted or overwritten
+        if out is not None and not existed and out.exists():
+            kept = out.with_name(out.name + time.strftime(".failed-%Y%m%dT%H%M%S"))
+            out.rename(kept)
+            print(f"MWPC-RESPONSE: partial output kept in {kept}", file=sys.stderr)
+        raise
+
+
+def run_cmd(a):
     {"extract": cmd_extract, "study2sep": cmd_study2sep, "study8": cmd_study8, "study8cmp": cmd_study8cmp, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
      "timing": cmd_timing, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
      "selftest": cmd_selftest}[a.cmd](a)
