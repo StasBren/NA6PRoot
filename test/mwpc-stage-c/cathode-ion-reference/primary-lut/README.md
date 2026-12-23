@@ -405,3 +405,5 @@ sampling), `study5` (electron/ion currents), `study7` (profile vs integration ti
 the 100 ns U/V correlation), `study8` / `study8cmp` (idealised thresholds; comparison with the VMM3a replay on the
 both-plane efficiency axis). A failed step keeps its partial output as `<out>.failed-<time>`.
 **Results and corrections: `RESPONSE_STUDY_RESULTS_20261223.md`.**
+Reproduction into a new output root: `bash run_response_study.sh` (`PITCHSCAN=1` also regenerates the study-2 input).
+PI deck v10 (slides 24–36, backups 52–58) and the technical report carry the figures with a six-point explanation each.
