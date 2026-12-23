@@ -139,3 +139,37 @@ MPV sits near the threshold (Katia's own caveat), which flattens the low-HV gain
 
 No pixel weighting field, no signal, no VMM3a shaping for Prototype 3 (Stage B).
 No fit of gas parameters to the run log. No claim of absolute gain agreement.
+
+## Results, 23 Dec 2026 (760 Torr, 293.15 K, Penning 0.57, Ar+ in Ar mobility)
+
+**Stage A**, two seed blocks (20 + 12 muons, 1687 avalanches per HV): ion gain 3.2k (1600 V),
+7.6k (1700), 19.3k (1800), 30.3k (1850), 49.7k (1900), 63.0k (1925), 78.8k (1950), doubling
+every ~75 V. The blocks agree within 0.1–2.5 σ; block A sits lower because one δ-electron track
+put 218 primaries into the 4 mm gap, where the gain is ~0.75× that of the 2 mm gap. The quoted
+standard errors treat avalanches of one muon as independent in side and are therefore optimistic.
+Wire-charge scaling of the earlier design-cell scans reproduces these gains to 0.91–1.08.
+
+**Stage B1**, 10 muons × 1700/1800/1900 V, prompt electrons + 500 RKF ions per avalanche:
+* Avalanches are one-sided. Ions from 2 mm-gap avalanches end on the readout plane (94–96 %),
+  those from 4 mm-gap avalanches on the back plane (89–91 %). The final readout charge is
+  0.36–0.41 of the avalanche charge (33 % of primaries are in the 2 mm gap).
+* Readout + back + anode final charges sum to zero to 1e-13 of the avalanche charge.
+* VMM3a peak / avalanche charge on the readout plane, almost independent of HV and of the gap:
+  0.095 (25 ns), 0.135 (50 ns), 0.175 (100 ns), 0.213 ± 0.004 (200 ns); 2 mm-gap avalanches
+  0.23, 4 mm-gap 0.205 at 200 ns. Prompt electrons alone: 0.017–0.019. Peak at ~292 ns for Tp 200.
+  Peaks of individual avalanches add to the track peak within 0.3 %.
+
+**Stage B2**, MIP peak from 20 000 Heed tracks, the Stage A per-gap gains and the B1 per-gap
+fractions (whole readout plane, no pixel threshold losses): 9.4 fC-eq at 1700 V, 21.6 at 1800,
+36.4 at 1850, 57.5 at 1900, 72.2 at 1925. Applied to this simulated spectrum the run-log formula
+(×0.8×6240/50×2) returns 0.28–0.31 of the true simulated gain.
+
+**Comparison with the run log** (kept out of git): the logged cluster-charge MPVs, converted with
+0.8 mV/count and the nominal VMM gain, are 3–4× the simulated MIP peak at high HV on chamber 0
+(all electronics gains) and on chamber 1 at 6 mV/fC, ~5.5–6× on chamber 1 at 3 mV/fC, and up to
+~10× at 1700 V, where the simulated MIP peak lies below the 11–13 fC channel thresholds, so the
+logged spectra there can only be the upper part of the distribution. Above ~1825 V the measured
+HV dependence follows the simulated one. The overall 3–4× is not explained by anything inside the
+simulation chain that was varied; open inputs are gas density (pressure, temperature), the ADC
+scale and actual VMM gain, ion mobility (CO2+ variant pending), Penning rate, track angles and the
+particle mix. Nothing has been tuned.
