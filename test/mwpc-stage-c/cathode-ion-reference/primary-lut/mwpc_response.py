@@ -182,10 +182,13 @@ def extract_sample(sd, out, workers):
 
 def cmd_extract(a):
     R = Path(a.root).expanduser().resolve()
-    base = R / "strip_incidence_v2"
+    base = R / a.run_dir
+    for s in a.samples.split(","):
+        if not (base / s / "run" / "run.json").is_file():
+            die(f"{base / s}/run/run.json missing: is the run complete?")
     out = fresh(Path(a.out).expanduser())
     man = dict(version=VERSION, source=str(base), times_ns=TIMES, samples={})
-    for s in ("native", "scan"):
+    for s in a.samples.split(","):
         man["samples"][s] = extract_sample(base / s, out, a.workers)
     jdump(out / "manifest.json", man)
     print("done", out)
@@ -686,6 +689,121 @@ def cmd_study6(a):
     print(TR.to_string(index=False))
 
 
+# =========================================================================================================== study 2
+def cmd_study2(a):
+    """scan across one strip pitch (strip_pitch_scan.py sample 'scan'): sharing, mean reco, bias and sigma68 vs w."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    s = Sample(a.extract, "scan")
+    E = s.E
+    out = fresh(a.out)
+    idp = E.id.str.extract(r"pitch_d(\d{4})_w([+-]\d{4})_")
+    if idp.isna().any().any():
+        die("not a strip_pitch_scan sample (ids pitch_dNNNN_w+NNNN_k)")
+    E["d_set"], E["delta"] = idp[0].astype(int) / 1000, idp[1].astype(int) / 1000
+    w0 = 100.3
+    E["w_true_rel"] = E.w_mid_mm - w0
+    if not np.allclose(E.w_true_rel, E.delta, atol=1e-6):
+        die("truth w differs from the id position")
+    k_ref = {"U": int(round((w0 - TAN * 102.0) / PITCH)), "V": int(round((w0 + TAN * 102.0) / PITCH))}   # 53, 65
+    rows, share = [], []
+    for T in (100, 500):
+        st = {p: plane_stats(*s.q(p, T), E[f"x_{p}"].to_numpy()) for p in "UV"}
+        dw = 0.85 * (st["U"]["res"] + st["V"]["res"])
+        du = 8.5 * (st["V"]["res"] - st["U"]["res"])
+        wrec = 0.85 * (st["U"]["cen"] + st["V"]["cen"]) - w0
+        fr = {}
+        for p in "UV":
+            L, q = s.q(p, T)
+            tot = np.nansum(q, 1)
+            for k in range(-2, 3):
+                fr[(p, k)] = np.nansum(np.where(L == k_ref[p] + k, q, 0), 1) / tot
+        for (d, dl), g in E.groupby(["d_set", "delta"]):
+            i = g.index.to_numpy()
+            row = dict(time_ns=T, d_mm=d, delta_mm=dl, n=len(i), w_reco_rel_mean=np.mean(wrec[i]),
+                       w_reco_rel_sem=np.std(wrec[i]) / math.sqrt(len(i)))
+            for c, x in (("w", dw[i]), ("u", du[i])):
+                row |= {f"{c}_bias": np.mean(x), f"{c}_bias_sem": np.std(x) / math.sqrt(len(i)), f"{c}_s68": s68(x),
+                        f"{c}_s68_err": boot(s68, x), f"{c}_rms": np.std(x)}
+            for p in "UV":
+                row[f"res_{p}_mean"] = np.mean(st[p]["res"][i])
+                row[f"width_{p}_median"] = np.median(st[p]["width"][i])
+                for k in range(-2, 3):
+                    row[f"frac_{p}_k{k:+d}"] = np.mean(fr[(p, k)][i])
+                    row[f"frac_{p}_k{k:+d}_sem"] = np.std(fr[(p, k)][i]) / math.sqrt(len(i))
+            rows.append(row)
+    D = pd.DataFrame(rows)
+    D.to_csv(out / "study2_pitch_scan.csv", index=False, float_format="%.6g")
+    M = D[D.d_mm == 0]
+    n_per = int(M.n.median())
+    # symmetry of the sharing: frac_k(delta) against frac_-k(-delta)
+    sym = {}
+    for T in (100, 500):
+        m = M[M.time_ns == T].set_index("delta_mm")
+        dd = [x for x in m.index if -x in m.index]
+        for p in "UV":
+            for k in (1, 2):
+                a_ = m.loc[dd, f"frac_{p}_k{k:+d}"].to_numpy()
+                b_ = m.loc[[-x for x in dd], f"frac_{p}_k{-k:+d}"].to_numpy()
+                sym[f"{p}_k{k}_t{T}"] = float(np.max(np.abs(a_ - b_)))
+    jdump(out / "summary.json", dict(version=VERSION, positions=int(M.delta_mm.nunique() // 1), per_position=n_per,
+                                     reference_strips=k_ref, max_sharing_asymmetry=sym,
+                                     w_bias_range_um={T: [1e3 * M[M.time_ns == T].w_bias.min(), 1e3 * M[M.time_ns == T].w_bias.max()] for T in (100, 500)},
+                                     w_s68_range_um={T: [1e3 * M[M.time_ns == T].w_s68.min(), 1e3 * M[M.time_ns == T].w_s68.max()] for T in (100, 500)}))
+    cols = {-2: S.COL["purple"], -1: S.COL["U"], 0: "k", 1: S.COL["V"], 2: S.COL["orange"]}
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    m100 = M[M.time_ns == 100]
+    for k in range(-2, 3):
+        ax[0, 0].plot(m100.delta_mm, m100[f"frac_U_k{k:+d}"], "o-", color=cols[k], ms=3.5, label=f"k = {k:+d}")
+        ax[0, 0].plot(m100.delta_mm, m100[f"frac_V_k{k:+d}"], "s--", color=cols[k], ms=3.5, mfc="white", lw=0.8)
+    ax[0, 0].set_ylim(0, 0.75)
+    S.axes(ax[0, 0], "True w − strip centre [mm]", "Mean charge fraction on strip k")
+    S.label(ax[0, 0], 0.05, 0.95, ["Vertical μ on an anode, 0–100 ns", "U filled, V open"])
+    ax[0, 0].legend(loc="upper right", ncol=1, fontsize=S.FS * 0.75)
+    for T in (100, 500):
+        m = M[M.time_ns == T]
+        kw = dict(color="k", marker="o", mfc="k" if T == 100 else "white", ls="none", ms=4)
+        ax[0, 1].errorbar(m.delta_mm, m.w_reco_rel_mean, yerr=m.w_reco_rel_sem, label=f"0–{T} ns", **kw)
+        ax[1, 0].errorbar(m.delta_mm, 1e3 * m.w_bias, yerr=1e3 * m.w_bias_sem, label=f"0–{T} ns", **kw)
+        ax[1, 1].errorbar(m.delta_mm, 1e3 * m.w_s68, yerr=1e3 * m.w_s68_err, label=f"0–{T} ns", **kw)
+    ax[0, 1].plot([-0.85, 0.85], [-0.85, 0.85], color="0.5", lw=0.8, ls=":", label="Ideal")
+    ax[1, 0].axhline(0, color="0.5", lw=0.8, ls=":")
+    S.axes(ax[0, 1], "True w − strip centre [mm]", "Mean w$_{reco}$ − strip centre [mm]")
+    S.axes(ax[1, 0], "True w − strip centre [mm]", "Mean (w$_{reco}$ − w$_{true}$) [μm]")
+    S.axes(ax[1, 1], "True w − strip centre [mm]", "σ$_{68}$(w$_{reco}$ − w$_{true}$) [μm]")
+    for a_, t in zip(ax.ravel(), "abcd"):
+        a_.set_xlim(-0.95, 0.95)
+        if a_ is not ax[0, 0]:
+            lo, hi = a_.get_ylim()
+            a_.set_ylim(lo, hi + 0.6 * (hi - lo))
+            S.label(a_, 0.05, 0.95, [f"Vertical μ on an anode, {n_per:,} per point"])
+            a_.legend(loc="upper right")
+        S.tag(a_, f"({t})", y=0.06)
+    fig.tight_layout()
+    S.save(fig, out / "study2_pitch_scan_w")
+    # u and the nonzero-d check
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    dcol = {0.0: "k", 0.75: S.COL["U"], 1.25: S.COL["V"]}
+    for T, row in ((100, 0), (500, 1)):
+        for d, g in D[D.time_ns == T].groupby("d_mm"):
+            kw = dict(color=dcol[d], marker="o", ms=4, ls="-" if d == 0 else "none", lw=0.8, label=f"d = {d:.2f} mm")
+            ax[row, 0].errorbar(g.delta_mm, 1e3 * g.w_bias, yerr=1e3 * g.w_bias_sem, **kw)
+            ax[row, 1].errorbar(g.delta_mm, 1e3 * g.u_bias, yerr=1e3 * g.u_bias_sem, **kw)
+        S.axes(ax[row, 0], "True w − strip centre [mm]", f"Mean Δw, 0–{T} ns [μm]")
+        S.axes(ax[row, 1], "True w − strip centre [mm]", f"Mean Δu, 0–{T} ns [μm]")
+    for a_ in ax.ravel():
+        a_.axhline(0, color="0.5", lw=0.8, ls=":")
+        a_.set_xlim(-0.95, 0.95)
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(lo, hi + 0.6 * (hi - lo))
+        S.label(a_, 0.05, 0.95, ["Vertical μ, d = distance to the anode"])
+        a_.legend(loc="upper right", fontsize=S.FS * 0.8)
+    fig.tight_layout()
+    S.save(fig, out / "study2_pitch_scan_u_and_d")
+    print(M[M.time_ns == 100][["delta_mm", "n", "w_bias", "w_bias_sem", "w_s68", "u_bias", "u_s68"]].to_string(index=False))
+
+
 # =========================================================================================================== study 1
 CASES = [("vertical, cell centre", "scan", lambda E: (E.theta_w_deg.abs() < 1) & (E.theta_u_deg.abs() < 1) & (E.d_anode_mm.abs() < 0.3)),
          ("vertical, cell boundary", "scan", lambda E: (E.theta_w_deg.abs() < 1) & (E.theta_u_deg.abs() < 1) & (E.d_anode_mm.abs() > 1.2)),
@@ -791,12 +909,14 @@ def cmd_study1(a):
 
 
 # ========================================================================================================== selftest
-def make_mock(root, n=400, seed=3):
+def make_mock(root, n=400, seed=3, pitch=False):
     """fake strip_incidence_v2 tree in the real file layouts (events.csv, waveforms.f32, extract jsons, moments, heed)."""
     rng = np.random.default_rng(seed)
-    base = root / "strip_incidence_v2"
+    base = root / ("strip_incidence_pitch" if pitch else "strip_incidence_v2")
     TRI = np.dtype([("s", "<i4"), ("b", "<i4"), ("v", "<f4")])
-    for name in ("native", "scan"):
+    pts = [(d, dl) for d in (0.0,) for dl in np.round(np.arange(-0.85, 0.851, 0.05), 2)] + \
+          [(d, dl) for d in (0.75, 1.25) for dl in (-0.85, -0.4, 0.0, 0.4, 0.85)]
+    for name in (("scan",) if pitch else ("native", "scan")):
         sd = base / name
         for d in ("run", "extract", "moments", "heed"):
             (sd / d).mkdir(parents=True)
@@ -806,6 +926,11 @@ def make_mock(root, n=400, seed=3):
             tw = rng.choice([0.0, 45.0, 10.0]) if name == "scan" else rng.uniform(-50, 50)
             tu = rng.choice([0.0, 20.0]) if name == "scan" else rng.uniform(-30, 30)
             umid, wmid = 60 + rng.uniform(-1.5, 1.5), 100 + rng.uniform(0, 1.7)
+            if pitch:
+                d_, dl_ = pts[i % len(pts)]
+                eid = f"pitch_d{round(d_ * 1000):04d}_w{round(dl_ * 1000):+05d}_{i:05d}"
+                tw = tu = 0.0
+                umid, wmid = 102.0 + d_, 100.3 + dl_
             du, dw = 3 * math.tan(math.radians(tu)), 3 * math.tan(math.radians(tw))
             ev = dict(station=1, momentum_GeV=10.0, path_length_mm=6.0, theta_u_deg=tu, theta_w_deg=tw, u_in_mm=umid - du,
                       u_out_mm=umid + du, v_in_mm=-3.0, v_out_mm=3.0, w_in_mm=wmid - dw, w_out_mm=wmid + dw, edep_eV=1500.0,
@@ -871,7 +996,7 @@ def cmd_selftest(a):
     tmp = Path(tempfile.mkdtemp())
     make_mock(tmp)
     ns = argparse.Namespace
-    cmd_extract(ns(root=str(tmp), out=str(tmp / "ex"), workers=4))
+    cmd_extract(ns(root=str(tmp), out=str(tmp / "ex"), workers=4, run_dir="strip_incidence_v2", samples="native,scan"))
     s = Sample(tmp / "ex", "native")
     # centroid of the mock profile sits on the truth (symmetric profile, window fully containing it)
     st = plane_stats(*s.q("U", 7000), s.E.x_U.to_numpy())
@@ -882,6 +1007,9 @@ def cmd_selftest(a):
     assert (f3 >= f1 - 1e-9).all()
     for c, f in (("study1", cmd_study1), ("study3", cmd_study3), ("study4", cmd_study4), ("study6", cmd_study6)):
         f(ns(extract=str(tmp / "ex"), out=str(tmp / c)))
+    make_mock(tmp, n=45 * 20, pitch=True)
+    cmd_extract(ns(root=str(tmp), out=str(tmp / "exp"), workers=4, run_dir="strip_incidence_pitch", samples="scan"))
+    cmd_study2(ns(extract=str(tmp / "exp"), out=str(tmp / "study2")))
     print("selftest passed", tmp)
 
 
@@ -892,13 +1020,15 @@ def main():
     p.add_argument("--root", required=True)
     p.add_argument("--out", required=True)
     p.add_argument("--workers", type=int, default=4)
-    for c in ("study1", "study3", "study4", "study6"):
+    p.add_argument("--run-dir", default="strip_incidence_v2", help="run directory under --root")
+    p.add_argument("--samples", default="native,scan")
+    for c in ("study1", "study2", "study3", "study4", "study6"):
         p = sp.add_parser(c)
         p.add_argument("extract")
         p.add_argument("--out", required=True)
     sp.add_parser("selftest")
     a = ap.parse_args()
-    {"extract": cmd_extract, "study1": cmd_study1, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
+    {"extract": cmd_extract, "study1": cmd_study1, "study2": cmd_study2, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
      "selftest": cmd_selftest}[a.cmd](a)
 
 

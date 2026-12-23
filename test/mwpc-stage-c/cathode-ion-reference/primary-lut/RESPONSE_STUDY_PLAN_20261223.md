@@ -38,9 +38,22 @@ strip-relative D ± `half_strips` strips to lie inside it after the stereo trans
 would allow 6. A real convergence test therefore needs a **new kernel with a wider D table**, built from the same
 weighting LUT (`p3_spectral_weighting_lut_v1.npz`) if that LUT extends further, and checked to reproduce the
 frozen kernel exactly on the common strips. That is a new model component, not a re-run, so it waits for a
-decision. Until then the scripts report truncation only from the inside (lead ± 2…5 against the full window).
+decision. Decision 2026-12-23: keep the window as it is and estimate the loss.
 
-## 4. New simulation for study 2 (not started)
+Estimate (100 ns, from the measured mean profile of the 28,539 11-strip windows, cluster_shape_v1): the strip-to-strip
+ratio of the tail is 0.342, 0.329, 0.326 for offsets 2→3, 3→4, 4→5, i.e. a steady exponential, as expected for the
+weighting potential of a strip between grounded planes (∝ exp(−π x / s)). Extrapolating it beyond the window:
+**0.33 % of the plane charge is outside an 11-strip window (0.31–0.36 % depending on where the track sits in its
+strip)**. Conservative bound: if the far tail decays only at the slowest two-plane rate (s = 6 mm, ratio 0.41 per
+strip) the loss is 0.45–0.49 %; the 3 mm half-gap rate (ratio 0.17) would give 0.13–0.19 %. Wider windows (tilted
+tracks, 60 % of the planes) lose less. The loss itself is negligible.
+Its effect on the centroid is a model prediction to be tested: the missing tail is asymmetric when the track is off
+the window centre, pulling the centroid towards the window centre by up to ≈ 0.010 strip (sawtooth with the strip
+period). In w that is ≤ 17 µm (rms 7 µm); in u = 8.5 (V − U) mm it is up to ≈ ±0.17 mm (rms 0.07 mm) when the U and V
+phases differ, and cancels when they coincide (as at d = 0 in the study-2 scan, where it doubles in w instead).
+Study 2 measures this bias directly.
+
+## 4. New simulation for study 2 (approved 2026-12-23; `strip_pitch_scan.py prepare`, then the unchanged stages)
 
 Proposal: vertical 10 GeV/c muons, u on an anode (u = 102 mm, anode 34, chosen so that 0.1 u / 1.7 mm is an integer
 and the U and V strip centres coincide in w), w from −0.85 to +0.85 mm in 0.05 mm steps (35 positions) × 2,000
