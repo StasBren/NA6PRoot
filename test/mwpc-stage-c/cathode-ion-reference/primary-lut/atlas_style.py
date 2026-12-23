@@ -66,8 +66,9 @@ def axes(ax, xl, yl, minor=True):
             ax.yaxis.set_minor_locator(AutoMinorLocator())
 
 
-def tag(ax, s, x=0.97, y=0.96):
-    ax.text(x, y, s, transform=ax.transAxes, ha="right", va="top", fontsize=FS)
+def tag(ax, s, x=None, y=None):
+    """panel letter above the frame, top left: never on the data."""
+    ax.text(0.0, 1.015, s, transform=ax.transAxes, ha="left", va="bottom", fontsize=FS, fontweight="bold")
 
 
 def save(fig, path_stem):

@@ -510,10 +510,12 @@ def cmd_study4(a):
         fig, ax = plt.subplots(2, 2, figsize=(11, 8.6))
         hi = np.percentile(np.r_[QU, QV], 99.5)
         h = ax[0, 0].hist2d(QU, QV, bins=80, range=[[0, hi], [0, hi]], cmap="viridis", norm=LogNorm(), cmin=1)
+        ax[0, 0].set_ylim(0, 1.45 * hi)
         fig.colorbar(h[3], ax=ax[0, 0], pad=0.01).set_label("Crossings", loc="top")
         S.axes(ax[0, 0], f"Q$_U$ (0–{T} ns) [fC]", f"Q$_V$ (0–{T} ns) [fC]")
         flo, fhi = np.percentile(np.r_[fU, fV], [0.2, 99.8])
         h = ax[0, 1].hist2d(fU, fV, bins=80, range=[[flo, fhi], [flo, fhi]], cmap="viridis", norm=LogNorm(), cmin=1)
+        ax[0, 1].set_ylim(flo, fhi + 0.45 * (fhi - flo))
         fig.colorbar(h[3], ax=ax[0, 1], pad=0.01).set_label("Crossings", loc="top")
         S.axes(ax[0, 1], "Q$_U$ / Q$_{aval}$", "Q$_V$ / Q$_{aval}$")
         st = r["A_UV"]
@@ -522,6 +524,8 @@ def cmd_study4(a):
                       label=f"Mean {st['mean']:+.4f}\nRMS {st['rms']:.4f}\n68%: [{st['p16']:+.3f}, {st['p84']:+.3f}]")
         ax[1, 0].set_yscale("log")
         ax[1, 0].set_ylim(0.5, ax[1, 0].get_ylim()[1] * 30)
+        from matplotlib.ticker import MaxNLocator
+        ax[1, 0].xaxis.set_major_locator(MaxNLocator(5))
         S.axes(ax[1, 0], "A$_{UV}$ = (Q$_U$ − Q$_V$)/(Q$_U$ + Q$_V$)", f"Crossings / {2 * amax / 100:.3g}")
         S.label(ax[1, 0], 0.05, 0.95, [f"{r['n']:,} crossings, 0–{T} ns"])
         ax[1, 0].legend(loc="upper right", handlelength=0)
@@ -540,7 +544,7 @@ def cmd_study4(a):
             if a_ in (ax[0, 0], ax[0, 1]):
                 S.label(a_, 0.05, 0.95, [f"{r['n']:,} crossings, 0–{T} ns",
                                          f"r = {(r['abs_QU_QV'] if a_ is ax[0, 0] else r['frac_U_V'])['pearson']:+.3f}"])
-            S.tag(a_, f"({t})", y=0.06)
+            S.tag(a_, f"({t})")
         fig.tight_layout()
         S.save(fig, out / f"study4_uv_correlation_t{T}")
         # dependence figure
@@ -554,8 +558,10 @@ def cmd_study4(a):
             S.axes(a_, xl, "A$_{UV}$")
             lo, hi2 = a_.get_ylim()
             a_.set_ylim(lo, hi2 + 0.6 * (hi2 - lo))
-            S.label(a_, 0.05, 0.95, [f"{r['n']:,} crossings, 0–{T} ns"])
+            S.label(a_, 0.05, 0.95, [f"{r['n']:,} crossings, 0–{T} ns", f"{int(b.n.min()):,}–{int(b.n.max()):,} per point"])
             a_.legend(loc="upper right")
+        for a_, t in zip(ax.ravel(), "abcd"):
+            S.tag(a_, f"({t})")
         fig.tight_layout()
         S.save(fig, out / f"study4_asymmetry_dependence_t{T}")
     print(json.dumps({T: {k: res[T][k] for k in ("abs_QU_QV", "frac_U_V", "A_UV", "A_vs_f_up")} for T in res},
@@ -649,15 +655,22 @@ def cmd_study6(a):
         bb = B[(B.variable == var) & (B.time_ns == T)]
         lo, hi = bb.p16.min(), bb.p84.max()
         a_.set_ylim(lo - 0.05 * (hi - lo), hi + 0.7 * (hi - lo))
-        S.label(a_, 0.05, 0.95, [f"Geant4 μ, {int(m.sum()):,} crossings, 0–{T} ns"])
+        nb = B[(B.variable == var) & (B.time_ns == T)].n
+        S.label(a_, 0.05, 0.95, [f"Geant4 μ, {int(m.sum()):,} crossings, 0–{T} ns",
+                                 f"{int(nb.min()):,}–{int(nb.max()):,} per point"])
         a_.legend(loc="upper right", bbox_to_anchor=(1, 0.80))
     fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
     panel(ax[0, 0], "Q_aval_fC", "Q$_{aval}$ [fC] (deciles)", log=True)
     panel(ax[0, 1], "n_primaries", "Primary electrons (deciles)")
     panel(ax[1, 0], "n_wires_5pct", "Anodes with > 5% of the avalanche charge", step=True)
     panel(ax[1, 1], "abs_theta_w", "|θ$_w$| [deg]")
+    for _, rr in B[(B.variable == "n_wires_5pct") & (B.plane == "U") & (B.time_ns == 100)].iterrows():
+        ax[1, 0].annotate(f"n = {int(rr.n):,}", (rr.x_mean, rr.p16), xytext=(0, -14), textcoords="offset points",
+                          ha="center", va="top", fontsize=S.FS * 0.75)
+    lo, hi = ax[1, 0].get_ylim()
+    ax[1, 0].set_ylim(lo - 0.12 * (hi - lo), hi)
     for a_, t in zip(ax.ravel(), "abcd"):
-        S.tag(a_, f"({t})", y=0.06)
+        S.tag(a_, f"({t})")
     fig.tight_layout()
     S.save(fig, out / "study6_width_drivers")
     fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
@@ -682,7 +695,7 @@ def cmd_study6(a):
     S.label(ax[1, 1], 0.05, 0.95, [f"{int(m.sum()):,} crossings, 0–100 ns"])
     ax[1, 1].legend(loc="upper right", handlelength=0)
     for a_, t in zip(ax.ravel(), "abcd"):
-        S.tag(a_, f"({t})", y=0.06)
+        S.tag(a_, f"({t})")
     fig.tight_layout()
     S.save(fig, out / "study6_width_position_time")
     print(json.dumps(summ, indent=1, default=float))
@@ -823,8 +836,13 @@ def pick_median(E, mask):
 def event_panel(a_, s, i, T, title, S, n_sub=None, med=None, extra=""):
     E = s.E
     r = E.iloc[i]
-    lines = []
     st = {}
+    xs_all, qmax = [], 0.0
+    for p in "UV":
+        L, q = s.q(p, T)
+        ok = np.isfinite(q[i])
+        xs_all += list(L[i][ok] - math.floor(r[f"x_{p}"] + 0.5))
+        qmax = max(qmax, float(np.nanmax(q[i])))
     for p in "UV":
         L, q = s.q(p, T)
         L, q = L[i], q[i]
@@ -837,8 +855,8 @@ def event_panel(a_, s, i, T, title, S, n_sub=None, med=None, extra=""):
         lead = L[np.argmax(q)]
         st[p] = dict(Q=tot, cen=cen, res=cen - x)
         a_.bar(L - ref, q, width=1.0, fill=False, edgecolor=S.COL[p], lw=1.6, label=f"{p}: Q = {tot:.1f} fC")
-        a_.axvline(x - ref, color=S.COL[p], ls="--", lw=1.1)
-        a_.axvline(cen - ref, color=S.COL[p], ls="-", lw=0.9, alpha=0.8)
+        a_.vlines(x - ref, 0, 1.08 * qmax, color=S.COL[p], ls="--", lw=1.1)
+        a_.vlines(cen - ref, 0, 1.08 * qmax, color=S.COL[p], ls="-", lw=0.9, alpha=0.8)
         a_.plot([lead - ref], [q.max()], "v", color=S.COL[p], ms=7, mfc="white")
     dw = 0.85 * (st["U"]["res"] + st["V"]["res"])
     du = 8.5 * (st["V"]["res"] - st["U"]["res"])
@@ -848,9 +866,8 @@ def event_panel(a_, s, i, T, title, S, n_sub=None, med=None, extra=""):
             f"{int(r.n_primaries)} primaries, {int(r.n_clouds)} avalanches, Q$_{{aval}}$ = {r.Q_aval_fC:.0f} fC",
             f"Anodes > 5%: {wires}",
             f"Δw = {dw * 1e3:+.0f} μm, Δu = {du * 1e3:+.0f} μm" + extra]
-    a_.set_xlim(-6.5, 6.5)
-    top = a_.get_ylim()[1]
-    a_.set_ylim(0, top * 1.9)
+    a_.set_xlim(min(-6.5, min(xs_all) - 0.7), max(6.5, max(xs_all) + 0.7))
+    a_.set_ylim(0, qmax * 2.25)
     S.axes(a_, "Strip relative to the strip under the track", f"Charge per strip, 0–{T} ns [fC]")
     S.label(a_, 0.03, 0.96, info, step=0.062)
     a_.text(0.97, 0.96, title, transform=a_.transAxes, ha="right", va="top", fontsize=S.FS * 0.95)
