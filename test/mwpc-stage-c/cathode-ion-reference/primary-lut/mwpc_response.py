@@ -1,0 +1,906 @@
+#!/usr/bin/env python3
+"""Basic MWPC response study (studies 1, 3, 4, 6 of the 2026-12-23 plan) from EXISTING fast-chain runs.
+
+Input: strip_incidence_v2 (2100 V, Ar/CO2 70:30, Heed -> frozen LUT2 -> frozen central33 K2A, 0-7 us, 10 ns bins):
+  native  35,806 Geant4 muon crossings (realistic angle/position/momentum mix)
+  scan    9,450 controlled 10 GeV/c muons: |theta_w| x theta_u grid, 150 per point, d uniform in the wire cell
+No new simulation, no electronics, no noise, no threshold: an idealised induced-charge study.
+
+  python3 mwpc_response.py extract --root R --out NEW_DIR
+      one pass over both runs -> NEW_DIR/{native,scan}/{events.csv, strips.npz} (+ manifest.json)
+      events.csv: truth (angles, mid-gap position, strip coordinates, distance to the anode), avalanche statistics
+      (primaries, avalanche clouds, avalanche charge, anodes and their charge fractions, charge fraction produced above
+      the anode plane = sum N (1 + A) / 2 / sum N, A = charge-weighted hemisphere asymmetry, +1 = upper (U) side),
+      Heed statistics (clusters, largest cluster electrons and energy transfer)
+      strips.npz: per plane ragged strip labels, ion and prompt-electron charges at 25, 50, 100, 200, 500, 1000, 7000 ns
+  python3 mwpc_response.py study1 EXTRACT_DIR --out NEW_DIR    individual muons (2x2, 100 and 500 ns) + unusual event
+  python3 mwpc_response.py study3 EXTRACT_DIR --out NEW_DIR    strips needed: lead +-n reconstruction, paired
+  python3 mwpc_response.py study4 EXTRACT_DIR --out NEW_DIR    U/V charge correlation and asymmetry
+  python3 mwpc_response.py study6 EXTRACT_DIR --out NEW_DIR    what determines the cluster width
+  python3 mwpc_response.py selftest
+
+Conventions (identical to pi_questions.py strips / reco_residual_study.py):
+  strip coordinate in label units (strip m centred at m); U = (w - 0.1 u)/1.7 mm, V = (w + 0.1 u)/1.7 mm at mid-gap
+  plane charge = signed sum over the strips of the K2A window (strips under the track's ionisation +- 5)
+  centroid = sum k Q_k / sum Q_k; w_reco = 0.85 (U + V) mm, u_reco = 8.5 (V - U) mm; residual = reco - truth (mid-gap)
+  sigma68 = half the 16-84 % interval; Q_aval = total avalanche (ion) charge of the crossing, fC
+Every output directory is new: the script refuses to overwrite anything.
+"""
+import argparse
+import json
+import math
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+TIMES = [25, 50, 100, 200, 500, 1000, 7000]
+VERSION = "mwpc-response v1"
+PITCH, TAN = 1.7, 0.1
+
+
+def die(msg):
+    sys.exit(f"MWPC-RESPONSE FAILED: {msg}")
+
+
+def fresh(p):
+    p = Path(p)
+    if p.exists():
+        die(f"{p} exists (refusing overwrite)")
+    p.mkdir(parents=True)
+    return p
+
+
+def jdump(path, obj):
+    def conv(x):
+        if isinstance(x, dict):
+            return {str(k): conv(v) for k, v in x.items()}
+        if isinstance(x, (list, tuple)):
+            return [conv(v) for v in x]
+        if isinstance(x, (np.integer,)):
+            return int(x)
+        if isinstance(x, (np.floating, float)):
+            return None if not np.isfinite(x) else float(x)
+        if isinstance(x, np.bool_):
+            return bool(x)
+        return x
+    Path(path).write_text(json.dumps(conv(obj), indent=1) + "\n")
+
+
+def fold_deg(t):
+    """as pi_questions.fold_deg: tracks crossing from +v to -v carry angles near +-180 deg."""
+    t = float(t)
+    return t - math.copysign(180.0, t) if abs(t) > 90.0 else t
+
+
+# ============================================================================================================ extract
+def truth_of(ev, fr):
+    tan, pitch, ps = fr["stereo_tan"], fr["strip_pitch_mm"], fr["patch_shift_cm"]
+    if abs(tan - TAN) > 1e-12 or abs(pitch - PITCH) > 1e-12:
+        die("frame stereo/pitch differ from 0.1 / 1.7 mm")
+    u_mid = 0.5 * (ev["u_in_mm"] + ev["u_out_mm"])
+    w_mid = 0.5 * (ev["w_in_mm"] + ev["w_out_mm"])
+    u_rel = u_mid - 10.0 * ps
+    d = u_rel - 3.0 * round(u_rel / 3.0)
+    dv = ev["v_out_mm"] - ev["v_in_mm"]
+    dw_dv, du_dv = (ev["w_out_mm"] - ev["w_in_mm"]) / dv, (ev["u_out_mm"] - ev["u_in_mm"]) / dv
+    return dict(theta_u_deg=fold_deg(ev["theta_u_deg"]), theta_w_deg=fold_deg(ev["theta_w_deg"]),
+                tan_tw=dw_dv, tan_tu=du_dv, momentum_GeV=ev["momentum_GeV"], pdg=ev.get("pdg", 0),
+                path_mm=ev["path_length_mm"], edep_eV=ev["edep_eV"], u_mid_mm=u_mid, w_mid_mm=w_mid, d_anode_mm=d,
+                x_U=(w_mid - tan * u_mid) / pitch, x_V=(w_mid + tan * u_mid) / pitch)
+
+
+def aval_of(path):
+    m = pd.read_csv(path, usecols=["primary", "wire", "N_fC", "A"])
+    N = m.N_fC.to_numpy(float)
+    tot = float(N.sum())
+    q = m.groupby("wire").N_fC.sum().sort_values(ascending=False)
+    fr = (q / tot).to_numpy() if tot > 0 else np.zeros(1)
+    return dict(n_clouds=len(m), n_aval_primaries=int(m.primary.nunique()), Q_aval_fC=tot,
+                n_wires=int((q > 0).sum()), n_wires_1pct=int((fr > 0.01).sum()), n_wires_5pct=int((fr > 0.05).sum()),
+                wire_frac_1=float(fr[0]), wire_frac_2=float(fr[1]) if len(fr) > 1 else 0.0,
+                wire_frac_3=float(fr[2]) if len(fr) > 2 else 0.0,
+                lead_wire=int(q.index[0]), f_up=float((N * (1 + m.A.to_numpy(float)) / 2).sum() / tot) if tot > 0 else np.nan)
+
+
+def extract_sample(sd, out, workers):
+    import mip_chain_c33 as MC
+    t0 = time.time()
+    run = MC.Run(sd / "run")
+    acc = run.accepted().reset_index(drop=True)
+    ids = acc.id.tolist()
+    print(f"{sd.name}: {len(ids)} accepted crossings", flush=True)
+    # Heed clusters: largest cluster per crossing (delta electrons)
+    cl = pd.read_csv(sd / "heed" / "clusters.csv", usecols=["id", "n_original", "energy_transfer_eV"])
+    g = cl.groupby("id")
+    hstat = pd.DataFrame({"heed_clusters": g.size(), "heed_electrons": g.n_original.sum(),
+                          "max_cluster_electrons": g.n_original.max(), "max_cluster_eV": g.energy_transfer_eV.max()})
+    del cl
+    print(f"  Heed clusters read ({time.time() - t0:.0f} s)", flush=True)
+
+    def one(i):
+        eid = ids[i]
+        ev = json.loads((sd / "extract" / f"{eid}.event.json").read_text())
+        fr = json.loads((sd / "extract" / f"{eid}.frame.json").read_text())
+        return {**truth_of(ev, fr), **aval_of(sd / "moments" / f"{eid}.moments.csv")}
+
+    with ThreadPoolExecutor(workers) as ex:
+        info = list(ex.map(one, range(len(ids)), chunksize=64))
+    print(f"  truth and avalanche moments read ({time.time() - t0:.0f} s)", flush=True)
+    E = pd.concat([acc[["id", "n_primaries", "charge_fC", "n_clouds"]].rename(columns={"n_clouds": "k2a_clouds"}),
+                   pd.DataFrame(info)], axis=1)
+    E = E.join(hstat, on="id")
+    if not np.allclose(E.Q_aval_fC, E.charge_fC, rtol=1e-6, atol=1e-6):
+        die(f"{sd.name}: moments avalanche charge differs from the K2A run's charge_fC")
+    if not (E.n_clouds == E.k2a_clouds).all():
+        die(f"{sd.name}: moments cloud count differs from the K2A run")
+    # strips
+    planes = {p: dict(off=[0], lab=[], ion=[], ele=[]) for p in "UV"}
+    nb_t = [int(math.floor(T / 10.0 + 1e-9)) for T in TIMES]
+    for i, r in enumerate(acc.itertuples(index=False)):
+        if float(r.dt_ns) != 10.0:
+            die("dt != 10 ns")
+        w = run.waves(r)
+        for p in "UV":
+            lab, ion, ele = w[p]
+            ci, ce = np.cumsum(ion, 1) * 10.0, np.cumsum(ele, 1) * 10.0
+            P = planes[p]
+            P["lab"].append(lab.astype(np.int32))
+            P["ion"].append(np.stack([ci[:, n - 1] for n in nb_t], 1).astype(np.float32))
+            P["ele"].append(np.stack([ce[:, n - 1] for n in nb_t], 1).astype(np.float32))
+            P["off"].append(P["off"][-1] + len(lab))
+        if (i + 1) % 5000 == 0:
+            print(f"  strips {i + 1}/{len(acc)} ({time.time() - t0:.0f} s)", flush=True)
+    arr = {}
+    for p in "UV":
+        P = planes[p]
+        arr[f"{p}_off"] = np.array(P["off"], np.int64)
+        arr[f"{p}_lab"] = np.concatenate(P["lab"])
+        arr[f"{p}_ion"] = np.concatenate(P["ion"])
+        arr[f"{p}_ele"] = np.concatenate(P["ele"])
+        E[f"n_strips_{p}"] = np.diff(arr[f"{p}_off"])
+    # parity with the run's own plane integrals (ion+electron per plane) at every time
+    for p in "UV":
+        for k, T in enumerate(TIMES):
+            s = np.add.reduceat(arr[f"{p}_ion"][:, k] + arr[f"{p}_ele"][:, k], arr[f"{p}_off"][:-1])
+            ref = acc[f"{p}_ion_fC_t{T}"].to_numpy(float) + acc[f"{p}_electron_fC_t{T}"].to_numpy(float)
+            if not np.allclose(s, ref, rtol=1e-4, atol=1e-4):
+                die(f"{sd.name}: plane {p} charge at {T} ns differs from the run's integral")
+    o = fresh(out / sd.name)
+    E.drop(columns=["k2a_clouds"]).to_csv(o / "events.csv", index=False, float_format="%.9g")
+    np.savez_compressed(o / "strips.npz", times=np.array(TIMES), **arr)
+    print(f"  wrote {o} ({time.time() - t0:.0f} s)", flush=True)
+    return dict(crossings=len(E), seconds=time.time() - t0, run=str(sd / "run"),
+                run_meta={k: run.meta[k] for k in ("driver", "kernel_id", "config", "manifest_sha256")})
+
+
+def cmd_extract(a):
+    R = Path(a.root).expanduser().resolve()
+    base = R / "strip_incidence_v2"
+    out = fresh(Path(a.out).expanduser())
+    man = dict(version=VERSION, source=str(base), times_ns=TIMES, samples={})
+    for s in ("native", "scan"):
+        man["samples"][s] = extract_sample(base / s, out, a.workers)
+    jdump(out / "manifest.json", man)
+    print("done", out)
+
+
+# ============================================================================================================== load
+class Sample:
+    """events + per-plane padded strip charges (NaN outside the window)."""
+
+    def __init__(self, d, name):
+        self.name = name
+        self.E = pd.read_csv(Path(d) / name / "events.csv")
+        z = np.load(Path(d) / name / "strips.npz")
+        self.times = list(z["times"])
+        self.N = len(self.E)
+        self.pad = {}
+        for p in "UV":
+            off = z[f"{p}_off"]
+            n = np.diff(off)
+            nmax = int(n.max())
+            row = np.repeat(np.arange(self.N), n)
+            col = np.arange(off[-1]) - np.repeat(off[:-1], n)
+            L = np.full((self.N, nmax), np.nan)
+            L[row, col] = z[f"{p}_lab"]
+            I = np.full((self.N, nmax, len(self.times)), np.nan)
+            Ee = np.full((self.N, nmax, len(self.times)), np.nan)
+            I[row, col] = z[f"{p}_ion"]
+            Ee[row, col] = z[f"{p}_ele"]
+            self.pad[p] = (L, I, Ee, n)
+
+    def q(self, p, T, comp="total"):
+        """(labels [N, n], charge [N, n]) at T ns; NaN outside the window."""
+        L, I, Ee, n = self.pad[p]
+        k = self.times.index(T)
+        q = {"total": I[:, :, k] + Ee[:, :, k], "ion": I[:, :, k], "electron": Ee[:, :, k]}[comp]
+        return L, q
+
+
+def plane_stats(L, q, x_true):
+    """per event: plane charge, centroid, residual, RMS width (signed charges), lead strip index and label."""
+    tot = np.nansum(q, 1)
+    cen = np.nansum(q * L, 1) / tot
+    width = np.sqrt(np.clip(np.nansum(q * (L - cen[:, None]) ** 2, 1) / tot, 0, None))
+    lead = np.nanargmax(np.where(np.isfinite(q), q, -np.inf), 1)
+    lead_lab = L[np.arange(len(L)), lead]
+    return dict(Q=tot, cen=cen, res=cen - x_true, width=width, lead=lead, lead_lab=lead_lab)
+
+
+def s68(x):
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
+    if len(x) < 5:
+        return np.nan
+    lo, hi = np.percentile(x, [15.865, 84.135])
+    return 0.5 * (hi - lo)
+
+
+def band(x):
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x)]
+    if not len(x):
+        return np.nan, np.nan, np.nan
+    return tuple(np.percentile(x, [15.865, 50, 84.135]))
+
+
+def boot(fn, *xs, n=200, seed=1):
+    """bootstrap standard error of fn over paired arrays (same resampled indices for all)."""
+    rng = np.random.default_rng(seed)
+    N = len(xs[0])
+    if N < 20:
+        return np.nan
+    v = [fn(*(x[idx] for x in xs)) for idx in (rng.integers(0, N, N) for _ in range(n))]
+    return float(np.nanstd(v))
+
+
+SAMPLE_LINE = "Heed + LUT2 + K2A (central33), 2100 V, Ar/CO$_2$ 70:30"
+
+
+def selection(E, name):
+    tw, tu = E.theta_w_deg.abs(), E.theta_u_deg.abs()
+    sel = {"all": tw < 45,
+           "normal": (tw < 5) & (tu < 5),
+           "tw5_20": (tw >= 5) & (tw < 20),
+           "tw20_45": (tw >= 20) & (tw < 45),
+           "tu_gt15": (tw < 45) & (tu >= 15)}
+    return sel[name].to_numpy()
+
+
+SEL_TEXT = {"all": "|θ$_w$| < 45°", "normal": "|θ$_w$|, |θ$_u$| < 5°", "tw5_20": "5° ≤ |θ$_w$| < 20°",
+            "tw20_45": "20° ≤ |θ$_w$| < 45°", "tu_gt15": "|θ$_u$| ≥ 15°, |θ$_w$| < 45°"}
+
+
+# =========================================================================================================== study 3
+def recon_lead(L, q, x_true, n):
+    """centroid over the lead strip +- n (lead chosen per plane); n=None = full window.
+    returns residual, retained fraction of the full-window plane charge, truncated flag (requested strips beyond the
+    window: those strips are missing, the centroid uses the available ones)."""
+    valid = np.isfinite(q)
+    tot = np.nansum(q, 1)
+    if n is None:
+        m = valid
+        trunc = np.zeros(len(L), bool)
+    else:
+        lead = np.nanargmax(np.where(valid, q, -np.inf), 1)
+        k = np.arange(L.shape[1])[None, :]
+        m = valid & (np.abs(k - lead[:, None]) <= n)
+        ns = valid.sum(1)
+        trunc = (lead - n < 0) | (lead + n > ns - 1)
+    qq = np.where(m, q, 0.0)
+    s = qq.sum(1)
+    cen = (qq * np.nan_to_num(L)).sum(1) / s
+    return cen - x_true, s / tot, trunc
+
+
+def metrics(r, u=False):
+    r = r[np.isfinite(r)]
+    out = dict(n=len(r), mean=r.mean(), sem=r.std() / math.sqrt(len(r)), std=r.std(), rmse=math.sqrt((r ** 2).mean()),
+               s68=s68(r), s68_err=boot(s68, r), p95abs=np.percentile(np.abs(r), 95),
+               p95abs_err=boot(lambda x: np.percentile(np.abs(x), 95), r))
+    if u:
+        out["frac_gt1mm"] = float((np.abs(r) > 1).mean())
+        out["frac_gt1mm_err"] = math.sqrt(out["frac_gt1mm"] * (1 - out["frac_gt1mm"]) / len(r))
+    return out
+
+
+def cmd_study3(a):
+    import atlas_style as S
+    S.style(11)
+    s = Sample(a.extract, "native")
+    E = s.E
+    out = fresh(a.out)
+    configs = [0, 1, 2, 3, 4, 5, None]
+    names = {None: "full"} | {n: f"lead+-{n}" for n in range(6)}
+    rows, paired = [], []
+    keep = {}
+    for T in (100, 500):
+        res = {}
+        for n in configs:
+            rU, fU, tU = recon_lead(*s.q("U", T), E.x_U.to_numpy(), n)
+            rV, fV, tV = recon_lead(*s.q("V", T), E.x_V.to_numpy(), n)
+            res[n] = (0.85 * (rU + rV), 8.5 * (rV - rU), 0.5 * (fU + fV), tU | tV)
+        keep[T] = res
+        for sel in ("all", "normal", "tw5_20", "tw20_45", "tu_gt15"):
+            m = selection(E, sel)
+            dw0, du0 = res[None][0][m], res[None][1][m]
+            for n in configs:
+                dw, du, f, tr = (x[m] for x in res[n])
+                mw, mu = metrics(dw), metrics(du, u=True)
+                row = dict(time_ns=T, selection=sel, config=names[n], strips=(2 * n + 1) if n is not None else -1,
+                           n=int(m.sum()), retained_mean=f.mean(), retained_sem=f.std() / math.sqrt(len(f)),
+                           truncated_frac=tr.mean())
+                row |= {f"w_{k}": v for k, v in mw.items() if k != "n"} | {f"u_{k}": v for k, v in mu.items() if k != "n"}
+                # paired with the full window: same events
+                for c, x, x0 in (("w", dw, dw0), ("u", du, du0)):
+                    d = x - x0
+                    row[f"{c}_paired_mean_shift"] = np.nanmean(d)
+                    row[f"{c}_paired_shift_rms"] = np.nanstd(d)
+                    row[f"{c}_d_s68"] = s68(x) - s68(x0)
+                    row[f"{c}_d_s68_err"] = boot(lambda p, q: s68(p) - s68(q), x, x0)
+                rows.append(row)
+    D = pd.DataFrame(rows)
+    D.to_csv(out / "study3_strips_needed.csv", index=False, float_format="%.6g")
+    # per-event residuals for the record (all configurations, 100 and 500 ns, |theta_w| < 45 deg)
+    m = selection(E, "all")
+    pe = E.loc[m, ["id", "theta_w_deg", "theta_u_deg", "d_anode_mm", "Q_aval_fC"]].copy()
+    for T in (100, 500):
+        for n in configs:
+            pe[f"dw_{names[n]}_t{T}"] = keep[T][n][0][m]
+            pe[f"du_{names[n]}_t{T}"] = keep[T][n][1][m]
+    pe.to_csv(out / "study3_per_event_residuals.csv.gz", index=False, float_format="%.6g")
+
+    import matplotlib.pyplot as plt
+    xs = [1, 3, 5, 7, 9, 11, 13]
+    xl = ["1", "3", "5", "7", "9", "11", "full"]
+
+    def series(T, sel, col):
+        d = D[(D.time_ns == T) & (D.selection == sel)].set_index("config").loc[[names[n] for n in configs]]
+        return d[col].to_numpy(), d[col + "_err"].to_numpy() if col + "_err" in d else None
+
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    nn = int(selection(E, "all").sum())
+    for T in (100, 500):
+        kw = dict(color="k", mfc="k" if T == 100 else "white", ls=S.LS[T], marker="o", label=f"0–{T} ns")
+        y, _ = series(T, "all", "retained_mean")
+        ax[0, 0].plot(xs, y, **kw)
+        for i, (c, lab) in enumerate((("w", "w"), ("u", "u"))):
+            y, e = series(T, "all", f"{c}_s68")
+            a_ = ax[0, 1] if c == "w" else ax[1, 0]
+            a_.errorbar(xs, y, yerr=e, **kw)
+        for c, col in (("w", S.COL["U"]), ("u", S.COL["V"])):
+            y, e = series(T, "all", f"{c}_d_s68")
+            y0, _ = series(T, "all", f"{c}_s68")
+            ax[1, 1].errorbar(xs, 100 * y / y0[-1], yerr=100 * e / y0[-1], color=col, marker="o" if T == 100 else "s",
+                              mfc=col if T == 100 else "white", ls=S.LS[T], label=f"{c}, 0–{T} ns")
+    for a_ in ax.ravel():
+        a_.set_xticks(xs, xl)
+        a_.set_xlim(0, 14)
+    ax[0, 0].set_ylim(0, 1.25)
+    S.axes(ax[0, 0], "Strips used (lead ± n)", "Retained fraction of plane charge")
+    S.axes(ax[0, 1], "Strips used (lead ± n)", "σ$_{68}$(w$_{reco}$ − w$_{true}$) [mm]")
+    S.axes(ax[1, 0], "Strips used (lead ± n)", "σ$_{68}$(u$_{reco}$ − u$_{true}$) [mm]")
+    S.axes(ax[1, 1], "Strips used (lead ± n)", "Δσ$_{68}$ vs full window [%]")
+    ax[1, 1].axhline(0, color="0.6", lw=0.8, ls=":")
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.label(a_, 0.05, 0.95, [f"Geant4 μ, {nn:,} crossings, {SEL_TEXT['all']}"])
+        S.tag(a_, f"({t})")
+        a_.legend(loc="lower right" if a_ is ax[0, 0] else "upper right", bbox_to_anchor=(1, 0.80) if a_ is not ax[0, 0] else None)
+    for a_ in (ax[0, 1], ax[1, 0]):
+        a_.set_ylim(0, None)
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(0, hi * 1.45)
+    lo, hi = ax[1, 1].get_ylim()
+    ax[1, 1].set_ylim(lo, hi + 0.5 * (hi - lo))
+    fig.tight_layout()
+    S.save(fig, out / "study3_strips_needed")
+
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    sels = ("normal", "tw5_20", "tw20_45", "tu_gt15")
+    cols = (S.COL["k"], S.COL["U"], S.COL["V"], S.COL["green"])
+    for (c, T), a_ in zip((("w", 100), ("u", 100), ("w", 500), ("u", 500)), ax.ravel()):
+        for sel, col in zip(sels, cols):
+            y, e = series(T, sel, f"{c}_s68")
+            nsel = int(selection(E, sel).sum())
+            a_.errorbar(xs, y, yerr=e, color=col, marker="o", mfc=col if T == 100 else "white", ls=S.LS[T],
+                        label=f"{SEL_TEXT[sel]} ({nsel:,})")
+        a_.set_xticks(xs, xl)
+        a_.set_xlim(0, 14)
+        S.axes(a_, "Strips used (lead ± n)", f"σ$_{{68}}$({c}$_{{reco}}$ − {c}$_{{true}}$) [mm]")
+        a_.set_ylim(0, a_.get_ylim()[1] * 1.6)
+        S.label(a_, 0.05, 0.95, [f"Geant4 μ, 0–{T} ns"])
+        a_.legend(loc="upper right", fontsize=S.FS * 0.75)
+    fig.tight_layout()
+    S.save(fig, out / "study3_strips_needed_by_angle")
+    jdump(out / "summary.json", dict(version=VERSION, sample="native", crossings_all=nn,
+                                     note="paired: every configuration uses the same events; truncated = requested "
+                                          "strips beyond the K2A window (centroid uses the available ones)",
+                                     table=D[D.selection == "all"].to_dict("records")))
+    print(D[D.selection == "all"][["time_ns", "config", "retained_mean", "truncated_frac", "w_s68", "u_s68", "u_frac_gt1mm"]]
+          .to_string(index=False))
+
+
+# =========================================================================================================== study 4
+def corr(x, y):
+    m = np.isfinite(x) & np.isfinite(y)
+    x, y = x[m], y[m]
+    r = float(np.corrcoef(x, y)[0, 1])
+    rs = float(np.corrcoef(pd.Series(x).rank(), pd.Series(y).rank())[0, 1])
+    return dict(pearson=r, pearson_err=(1 - r * r) / math.sqrt(len(x) - 1), spearman=rs, n=int(len(x)))
+
+
+def binned_stats(x, y, edges, min_n=30):
+    rows = []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        m = (x >= lo) & (x < hi) & np.isfinite(y)
+        if m.sum() < min_n:
+            continue
+        v = y[m]
+        p16, p50, p84 = band(v)
+        rows.append(dict(lo=lo, hi=hi, x_mean=float(x[m].mean()), n=int(m.sum()), mean=v.mean(),
+                         sem=v.std() / math.sqrt(len(v)), rms=v.std(), rms_err=v.std() / math.sqrt(2 * (len(v) - 1)),
+                         median=p50, p16=p16, p84=p84, s68=0.5 * (p84 - p16)))
+    return pd.DataFrame(rows)
+
+
+def qedges(x, n):
+    x = x[np.isfinite(x)]
+    e = np.unique(np.percentile(x, np.linspace(0, 100, n + 1)))
+    e[-1] += 1e-9
+    return e
+
+
+def cmd_study4(a):
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LogNorm
+    S.style(11)
+    s = Sample(a.extract, "native")
+    E = s.E
+    out = fresh(a.out)
+    m = selection(E, "all")
+    res, figs = {}, {}
+    tables = []
+    for T in (100, 500):
+        QU = np.nansum(s.q("U", T)[1], 1)[m]
+        QV = np.nansum(s.q("V", T)[1], 1)[m]
+        Qa = E.Q_aval_fC.to_numpy()[m]
+        fU, fV = QU / Qa, QV / Qa
+        A = (QU - QV) / (QU + QV)
+        r = dict(abs_QU_QV=corr(QU, QV), frac_U_V=corr(fU, fV),
+                 A_UV=dict(mean=A.mean(), sem=A.std() / math.sqrt(len(A)), rms=A.std(), p16=band(A)[0],
+                           median=band(A)[1], p84=band(A)[2], s68=s68(A)),
+                 A_vs_f_up=corr(A, E.f_up.to_numpy()[m]),
+                 A_vs_Qaval=corr(np.abs(A), Qa), n=int(m.sum()))
+        # dependence of the asymmetry spread on avalanche and track variables
+        dep = {}
+        for var, edges in (("Q_aval_fC", qedges(Qa, 12)), ("n_primaries", qedges(E.n_primaries.to_numpy()[m].astype(float), 10)),
+                           ("n_clouds", qedges(E.n_clouds.to_numpy()[m].astype(float), 10)),
+                           ("n_wires_5pct", np.array([0.5, 1.5, 2.5, 3.5, 9.5])),
+                           ("abs_theta_w", np.array([0, 5, 10, 15, 20, 30, 45.])),
+                           ("abs_theta_u", np.array([0, 5, 10, 15, 20, 30, 45.])),
+                           ("f_up", np.linspace(0, 1, 11)), ("abs_d_anode_mm", np.linspace(0, 1.5, 7))):
+            x = {"abs_theta_w": E.theta_w_deg.abs(), "abs_theta_u": E.theta_u_deg.abs(),
+                 "abs_d_anode_mm": E.d_anode_mm.abs()}.get(var, E[var] if var in E else None).to_numpy(float)[m]
+            b = binned_stats(x, A, edges)
+            b.insert(0, "variable", var)
+            b.insert(0, "time_ns", T)
+            tables.append(b)
+            dep[var] = b
+        res[T] = r
+        figs[T] = (QU, QV, fU, fV, A, Qa, dep)
+    pd.concat(tables).to_csv(out / "study4_asymmetry_binned.csv", index=False, float_format="%.6g")
+    jdump(out / "summary.json", dict(version=VERSION, sample="native", selection=SEL_TEXT["all"], results=res,
+                                     definitions=dict(Q_U="signed sum over the U window strips", Q_aval="avalanche charge",
+                                                      A_UV="(Q_U - Q_V)/(Q_U + Q_V)",
+                                                      f_up="avalanche charge produced on the upper (U) side of the anode plane")))
+    for T in (100, 500):
+        QU, QV, fU, fV, A, Qa, dep = figs[T]
+        r = res[T]
+        fig, ax = plt.subplots(2, 2, figsize=(11, 8.6))
+        hi = np.percentile(np.r_[QU, QV], 99.5)
+        h = ax[0, 0].hist2d(QU, QV, bins=80, range=[[0, hi], [0, hi]], cmap="viridis", norm=LogNorm(), cmin=1)
+        fig.colorbar(h[3], ax=ax[0, 0], pad=0.01).set_label("Crossings", loc="top")
+        S.axes(ax[0, 0], f"Q$_U$ (0–{T} ns) [fC]", f"Q$_V$ (0–{T} ns) [fC]")
+        flo, fhi = np.percentile(np.r_[fU, fV], [0.2, 99.8])
+        h = ax[0, 1].hist2d(fU, fV, bins=80, range=[[flo, fhi], [flo, fhi]], cmap="viridis", norm=LogNorm(), cmin=1)
+        fig.colorbar(h[3], ax=ax[0, 1], pad=0.01).set_label("Crossings", loc="top")
+        S.axes(ax[0, 1], "Q$_U$ / Q$_{aval}$", "Q$_V$ / Q$_{aval}$")
+        st = r["A_UV"]
+        amax = float(np.percentile(np.abs(A), 99.9)) * 1.1
+        ax[1, 0].hist(A, bins=100, range=(-amax, amax), histtype="step", color="k", lw=1.2,
+                      label=f"Mean {st['mean']:+.4f}\nRMS {st['rms']:.4f}\n68%: [{st['p16']:+.3f}, {st['p84']:+.3f}]")
+        ax[1, 0].set_yscale("log")
+        ax[1, 0].set_ylim(0.5, ax[1, 0].get_ylim()[1] * 30)
+        S.axes(ax[1, 0], "A$_{UV}$ = (Q$_U$ − Q$_V$)/(Q$_U$ + Q$_V$)", f"Crossings / {2 * amax / 100:.3g}")
+        S.label(ax[1, 0], 0.05, 0.95, [f"{r['n']:,} crossings, 0–{T} ns"])
+        ax[1, 0].legend(loc="upper right", handlelength=0)
+        b = dep["Q_aval_fC"]
+        ax[1, 1].fill_between(b.x_mean, b.p16, b.p84, color=S.COL["band"], lw=0, label="Central 68%")
+        ax[1, 1].errorbar(b.x_mean, b["mean"], yerr=b["sem"], fmt="o", color="k", label="Mean")
+        ax[1, 1].plot(b.x_mean, b.rms, "s--", color=S.COL["V"], mfc="white", label="RMS")
+        ax[1, 1].axhline(0, color="0.6", lw=0.8, ls=":")
+        ax[1, 1].set_xscale("log")
+        S.axes(ax[1, 1], "Q$_{aval}$ [fC] (deciles)", "A$_{UV}$")
+        lo, hi2 = ax[1, 1].get_ylim()
+        ax[1, 1].set_ylim(lo, hi2 + 0.6 * (hi2 - lo))
+        S.label(ax[1, 1], 0.05, 0.95, [f"0–{T} ns"])
+        ax[1, 1].legend(loc="upper right")
+        for a_, t in zip(ax.ravel(), "abcd"):
+            if a_ in (ax[0, 0], ax[0, 1]):
+                S.label(a_, 0.05, 0.95, [f"{r['n']:,} crossings, 0–{T} ns",
+                                         f"r = {(r['abs_QU_QV'] if a_ is ax[0, 0] else r['frac_U_V'])['pearson']:+.3f}"])
+            S.tag(a_, f"({t})", y=0.06)
+        fig.tight_layout()
+        S.save(fig, out / f"study4_uv_correlation_t{T}")
+        # dependence figure
+        fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+        for a_, (var, xl) in zip(ax.ravel(), (("n_primaries", "Primary electrons"), ("n_wires_5pct", "Anodes with > 5% of the charge"),
+                                              ("abs_theta_u", "|θ$_u$| [deg]"), ("f_up", "Avalanche charge fraction above the anode plane"))):
+            b = dep[var]
+            a_.errorbar(b.x_mean, b.rms, yerr=b.rms_err, fmt="o", color="k", label="RMS(A$_{UV}$)")
+            a_.errorbar(b.x_mean, b["mean"], yerr=b["sem"], fmt="s", color=S.COL["V"], mfc="white", label="Mean A$_{UV}$")
+            a_.axhline(0, color="0.6", lw=0.8, ls=":")
+            S.axes(a_, xl, "A$_{UV}$")
+            lo, hi2 = a_.get_ylim()
+            a_.set_ylim(lo, hi2 + 0.6 * (hi2 - lo))
+            S.label(a_, 0.05, 0.95, [f"{r['n']:,} crossings, 0–{T} ns"])
+            a_.legend(loc="upper right")
+        fig.tight_layout()
+        S.save(fig, out / f"study4_asymmetry_dependence_t{T}")
+    print(json.dumps({T: {k: res[T][k] for k in ("abs_QU_QV", "frac_U_V", "A_UV", "A_vs_f_up")} for T in res},
+                     indent=1, default=float))
+
+
+# =========================================================================================================== study 6
+def cmd_study6(a):
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    s = Sample(a.extract, "native")
+    E = s.E
+    out = fresh(a.out)
+    m = selection(E, "all")
+    W = {}
+    for T in s.times:
+        for p in "UV":
+            st = plane_stats(*s.q(p, T), E[f"x_{p}"].to_numpy())
+            W[(p, T)] = st["width"]
+    tables = []
+
+    def add(var, x, edges, T=100, label=None):
+        for p in "UV":
+            b = binned_stats(x[m], W[(p, T)][m], edges)
+            b.insert(0, "plane", p)
+            b.insert(0, "variable", var)
+            b.insert(0, "time_ns", T)
+            tables.append(b)
+    Qa = E.Q_aval_fC.to_numpy(float)
+    vars_ = {"Q_aval_fC": (Qa, qedges(Qa[m], 12)),
+             "n_primaries": (E.n_primaries.to_numpy(float), qedges(E.n_primaries.to_numpy(float)[m], 10)),
+             "n_wires_5pct": (E.n_wires_5pct.to_numpy(float), np.array([0.5, 1.5, 2.5, 3.5, 9.5])),
+             "abs_theta_w": (E.theta_w_deg.abs().to_numpy(), np.array([0, 2.5, 5, 7.5, 10, 15, 20, 25, 30, 35, 40, 45.])),
+             "abs_theta_u": (E.theta_u_deg.abs().to_numpy(), np.array([0, 2.5, 5, 7.5, 10, 15, 20, 25, 30, 45.])),
+             "d_anode_mm": (E.d_anode_mm.to_numpy(), np.linspace(-1.5, 1.5, 13)),
+             "frac_in_strip_U": (E.x_U.to_numpy() - np.floor(E.x_U.to_numpy() + 0.5), np.linspace(-0.5, 0.5, 11)),
+             "frac_in_strip_V": (E.x_V.to_numpy() - np.floor(E.x_V.to_numpy() + 0.5), np.linspace(-0.5, 0.5, 11))}
+    for T in (100, 500):
+        for var, (x, e) in vars_.items():
+            add(var, x, e, T)
+    B = pd.concat(tables)
+    # integration time (near-normal and all)
+    trow = []
+    for sel in ("all", "normal", "tw20_45"):
+        ms = selection(E, sel)
+        for T in s.times:
+            for p in "UV":
+                p16, p50, p84 = band(W[(p, T)][ms])
+                trow.append(dict(selection=sel, time_ns=T, plane=p, n=int(ms.sum()), median=p50, p16=p16, p84=p84,
+                                 mean=np.nanmean(W[(p, T)][ms])))
+    TT = pd.DataFrame(trow)
+    # window truncation: RMS over lead +- n against the full window (n = 3, 4, 5), 100 ns, near-normal crossings
+    trunc = []
+    for p in "UV":
+        L, q = s.q(p, 100)
+        valid = np.isfinite(q)
+        lead = np.nanargmax(np.where(valid, q, -np.inf), 1)
+        k = np.arange(L.shape[1])[None, :]
+        for n in (2, 3, 4, 5, None):
+            mm = valid if n is None else valid & (np.abs(k - lead[:, None]) <= n)
+            qq = np.where(mm, q, 0)
+            tot = qq.sum(1)
+            c = (qq * np.nan_to_num(L)).sum(1) / tot
+            w = np.sqrt(np.clip((qq * (np.nan_to_num(L) - c[:, None]) ** 2).sum(1) / tot, 0, None))
+            for sel in ("all", "normal"):
+                ms = selection(E, sel)
+                p16, p50, p84 = band(w[ms])
+                trunc.append(dict(plane=p, strips="full" if n is None else 2 * n + 1, selection=sel, median=p50,
+                                  mean=float(np.nanmean(w[ms])), p16=p16, p84=p84))
+    TR = pd.DataFrame(trunc)
+    B.to_csv(out / "study6_width_binned.csv", index=False, float_format="%.6g")
+    TT.to_csv(out / "study6_width_vs_time.csv", index=False, float_format="%.6g")
+    TR.to_csv(out / "study6_width_window_truncation.csv", index=False, float_format="%.6g")
+    dUV = W[("U", 100)][m] - W[("V", 100)][m]
+    summ = dict(version=VERSION, sample="native", n=int(m.sum()), selection=SEL_TEXT["all"],
+                width_100ns={p: dict(zip(("p16", "median", "p84"), band(W[(p, 100)][m]))) | {"mean": float(np.nanmean(W[(p, 100)][m]))} for p in "UV"},
+                width_U_minus_V_100ns=dict(mean=float(np.nanmean(dUV)), rms=float(np.nanstd(dUV)), s68=s68(dUV)),
+                corr_width_vs={v: corr(vars_[v][0][m], W[("U", 100)][m]) for v in ("Q_aval_fC", "n_primaries", "n_wires_5pct", "abs_theta_w")})
+    jdump(out / "summary.json", summ)
+
+    def panel(a_, var, xl, T=100, log=False, step=False):
+        for p, mk in (("U", "o"), ("V", "s")):
+            b = B[(B.variable == var) & (B.plane == p) & (B.time_ns == T)]
+            off = 0 if p == "U" else (0.08 if step else 0)
+            a_.fill_between(b.x_mean + off, b.p16, b.p84, color=S.COL[p], alpha=0.18, lw=0)
+            a_.plot(b.x_mean + off, b["median"], mk + "-", color=S.COL[p], label=f"{p}: median, 68% band")
+        if log:
+            a_.set_xscale("log")
+        S.axes(a_, xl, "RMS cluster width [strips]")
+        bb = B[(B.variable == var) & (B.time_ns == T)]
+        lo, hi = bb.p16.min(), bb.p84.max()
+        a_.set_ylim(lo - 0.05 * (hi - lo), hi + 0.7 * (hi - lo))
+        S.label(a_, 0.05, 0.95, [f"Geant4 μ, {int(m.sum()):,} crossings, 0–{T} ns"])
+        a_.legend(loc="upper right", bbox_to_anchor=(1, 0.80))
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    panel(ax[0, 0], "Q_aval_fC", "Q$_{aval}$ [fC] (deciles)", log=True)
+    panel(ax[0, 1], "n_primaries", "Primary electrons (deciles)")
+    panel(ax[1, 0], "n_wires_5pct", "Anodes with > 5% of the avalanche charge", step=True)
+    panel(ax[1, 1], "abs_theta_w", "|θ$_w$| [deg]")
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.tag(a_, f"({t})", y=0.06)
+    fig.tight_layout()
+    S.save(fig, out / "study6_width_drivers")
+    fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
+    panel(ax[0, 0], "frac_in_strip_U", "Track position within its strip (U) [strip]")
+    panel(ax[0, 1], "d_anode_mm", "Distance to the nearest anode at mid-gap [mm]")
+    for p, mk in (("U", "o"), ("V", "s")):
+        for sel, ls in (("normal", "-"), ("tw20_45", "--")):
+            t = TT[(TT.plane == p) & (TT.selection == sel)]
+            ax[1, 0].plot(t.time_ns, t["median"], mk + ls, color=S.COL[p], mfc=S.COL[p] if sel == "normal" else "white",
+                          label=f"{p}, {SEL_TEXT[sel]}")
+    ax[1, 0].set_xscale("log")
+    lo, hi = TT["median"].min(), TT["median"].max()
+    ax[1, 0].set_ylim(lo - 0.1 * (hi - lo + 0.01), hi + 0.8 * (hi - lo + 0.01))
+    S.axes(ax[1, 0], "Integration time [ns]", "Median RMS width [strips]")
+    S.label(ax[1, 0], 0.05, 0.95, ["Geant4 μ"])
+    ax[1, 0].legend(loc="upper right", bbox_to_anchor=(1, 0.80), fontsize=S.FS * 0.75)
+    ax[1, 1].hist(dUV, bins=120, range=(-0.6, 0.6), histtype="step", color="k", lw=1.2,
+                  label=f"Mean {np.nanmean(dUV):+.4f}\nRMS {np.nanstd(dUV):.4f}")
+    ax[1, 1].set_yscale("log")
+    ax[1, 1].set_ylim(0.5, ax[1, 1].get_ylim()[1] * 30)
+    S.axes(ax[1, 1], "Width$_U$ − Width$_V$ [strips]", "Crossings / 0.01 strips")
+    S.label(ax[1, 1], 0.05, 0.95, [f"{int(m.sum()):,} crossings, 0–100 ns"])
+    ax[1, 1].legend(loc="upper right", handlelength=0)
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.tag(a_, f"({t})", y=0.06)
+    fig.tight_layout()
+    S.save(fig, out / "study6_width_position_time")
+    print(json.dumps(summ, indent=1, default=float))
+    print(TR.to_string(index=False))
+
+
+# =========================================================================================================== study 1
+CASES = [("vertical, cell centre", "scan", lambda E: (E.theta_w_deg.abs() < 1) & (E.theta_u_deg.abs() < 1) & (E.d_anode_mm.abs() < 0.3)),
+         ("vertical, cell boundary", "scan", lambda E: (E.theta_w_deg.abs() < 1) & (E.theta_u_deg.abs() < 1) & (E.d_anode_mm.abs() > 1.2)),
+         ("θ$_w$ = 45°", "scan", lambda E: ((E.theta_w_deg.abs() - 45).abs() < 1) & (E.theta_u_deg.abs() < 1)),
+         ("θ$_u$ = 20°", "scan", lambda E: (E.theta_w_deg.abs() < 1) & ((E.theta_u_deg.abs() - 20).abs() < 1))]
+
+
+def pick_median(E, mask):
+    """objective choice: the crossing whose avalanche charge is closest to the subsample median."""
+    sub = E[mask]
+    if not len(sub):
+        die("empty subsample for an example event")
+    med = sub.Q_aval_fC.median()
+    return int((sub.Q_aval_fC - med).abs().idxmin()), len(sub), float(med)
+
+
+def event_panel(a_, s, i, T, title, S, n_sub=None, med=None, extra=""):
+    E = s.E
+    r = E.iloc[i]
+    lines = []
+    st = {}
+    for p in "UV":
+        L, q = s.q(p, T)
+        L, q = L[i], q[i]
+        ok = np.isfinite(q)
+        L, q = L[ok], q[ok]
+        x = r[f"x_{p}"]
+        ref = math.floor(x + 0.5)
+        tot = q.sum()
+        cen = (q * L).sum() / tot
+        lead = L[np.argmax(q)]
+        st[p] = dict(Q=tot, cen=cen, res=cen - x)
+        a_.bar(L - ref, q, width=1.0, fill=False, edgecolor=S.COL[p], lw=1.6, label=f"{p}: Q = {tot:.1f} fC")
+        a_.axvline(x - ref, color=S.COL[p], ls="--", lw=1.1)
+        a_.axvline(cen - ref, color=S.COL[p], ls="-", lw=0.9, alpha=0.8)
+        a_.plot([lead - ref], [q.max()], "v", color=S.COL[p], ms=7, mfc="white")
+    dw = 0.85 * (st["U"]["res"] + st["V"]["res"])
+    du = 8.5 * (st["V"]["res"] - st["U"]["res"])
+    wires = f"{int(r.n_wires_5pct)} (lead {r.wire_frac_1:.2f}, 2nd {r.wire_frac_2:.2f})"
+    info = [f"{r.id}" + (f"  ({n_sub} in class, median Q$_{{aval}}$)" if n_sub else ""),
+            f"θ$_w$ = {r.theta_w_deg:+.1f}°, θ$_u$ = {r.theta_u_deg:+.1f}°, d$_{{anode}}$ = {r.d_anode_mm:+.2f} mm",
+            f"{int(r.n_primaries)} primaries, {int(r.n_clouds)} avalanches, Q$_{{aval}}$ = {r.Q_aval_fC:.0f} fC",
+            f"Anodes > 5%: {wires}",
+            f"Δw = {dw * 1e3:+.0f} μm, Δu = {du * 1e3:+.0f} μm" + extra]
+    a_.set_xlim(-6.5, 6.5)
+    top = a_.get_ylim()[1]
+    a_.set_ylim(0, top * 1.9)
+    S.axes(a_, "Strip relative to the strip under the track", f"Charge per strip, 0–{T} ns [fC]")
+    S.label(a_, 0.03, 0.96, info, step=0.062)
+    a_.text(0.97, 0.96, title, transform=a_.transAxes, ha="right", va="top", fontsize=S.FS * 0.95)
+    a_.legend(loc="upper right", bbox_to_anchor=(1, 0.62), fontsize=S.FS * 0.8)
+    return dict(id=r.id, dw_mm=dw, du_mm=du, **{f"{p}_{k}": v for p in "UV" for k, v in st[p].items()})
+
+
+def cmd_study1(a):
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    S.style(10)
+    sc = Sample(a.extract, "scan")
+    na = Sample(a.extract, "native")
+    out = fresh(a.out)
+    picks = []
+    for title, smp, f in CASES:
+        i, n, med = pick_median(sc.E, f(sc.E).to_numpy())
+        picks.append((title, i, n, med))
+    # unusual: largest single Heed cluster among native crossings with |theta_w| < 45 deg
+    En = na.E
+    mu = selection(En, "all")
+    iu = int(En[mu].max_cluster_electrons.idxmax())
+    rows = []
+    for T in (100, 500):
+        fig, ax = plt.subplots(2, 2, figsize=(12.5, 9.5))
+        for a_, (title, i, n, med) in zip(ax.ravel(), picks):
+            rec = event_panel(a_, sc, i, T, title, S, n_sub=n, med=med)
+            rows.append(dict(time_ns=T, case=title, n_in_class=n, class_median_Qaval=med, **rec))
+        h = [Line2D([], [], color="k", ls="--", label="True strip coordinate"),
+             Line2D([], [], color="k", ls="-", label="Charge-weighted centroid"),
+             Line2D([], [], color="k", marker="v", ls="", mfc="white", label="Lead strip")]
+        fig.legend(handles=h, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0))
+        fig.tight_layout(rect=(0, 0.04, 1, 1))
+        S.save(fig, out / f"study1_individual_muons_t{T}")
+        fig, a_ = plt.subplots(figsize=(7.5, 5.6))
+        r = En.loc[iu]
+        rec = event_panel(a_, na, iu, T, "largest Heed cluster", S,
+                          extra=f"\nLargest cluster: {int(r.max_cluster_electrons)} e$^-$, {r.max_cluster_eV / 1e3:.1f} keV")
+        rows.append(dict(time_ns=T, case="unusual: largest Heed cluster", **rec))
+        a_.legend(handles=a_.get_legend_handles_labels()[0] + h, loc="upper right", bbox_to_anchor=(1, 0.62),
+                  fontsize=S.FS * 0.75)
+        fig.tight_layout()
+        S.save(fig, out / f"study1_unusual_event_t{T}")
+    P = pd.DataFrame(rows)
+    P.to_csv(out / "study1_events.csv", index=False, float_format="%.6g")
+    full = pd.concat([sc.E.loc[[i for _, i, _, _ in picks]], En.loc[[iu]]])
+    full.to_csv(out / "study1_event_truth.csv", index=False, float_format="%.9g")
+    jdump(out / "summary.json", dict(version=VERSION, selection_rule="crossing whose avalanche charge is closest to the "
+                                     "median of its class (scan sample); unusual = native crossing (|theta_w| < 45 deg) "
+                                     "with the largest Heed cluster",
+                                     classes={t: dict(n=n, median_Qaval_fC=med, event=sc.E.id.iloc[i]) for t, i, n, med in picks},
+                                     unusual=dict(event=En.id.loc[iu], max_cluster_electrons=int(En.max_cluster_electrons.loc[iu]),
+                                                  max_cluster_eV=float(En.max_cluster_eV.loc[iu]))))
+    print(P.to_string(index=False))
+
+
+# ========================================================================================================== selftest
+def make_mock(root, n=400, seed=3):
+    """fake strip_incidence_v2 tree in the real file layouts (events.csv, waveforms.f32, extract jsons, moments, heed)."""
+    rng = np.random.default_rng(seed)
+    base = root / "strip_incidence_v2"
+    TRI = np.dtype([("s", "<i4"), ("b", "<i4"), ("v", "<f4")])
+    for name in ("native", "scan"):
+        sd = base / name
+        for d in ("run", "extract", "moments", "heed"):
+            (sd / d).mkdir(parents=True)
+        rows, wf, off, cl = [], bytearray(), 0, []
+        for i in range(n):
+            eid = f"{name}_{i:08d}"
+            tw = rng.choice([0.0, 45.0, 10.0]) if name == "scan" else rng.uniform(-50, 50)
+            tu = rng.choice([0.0, 20.0]) if name == "scan" else rng.uniform(-30, 30)
+            umid, wmid = 60 + rng.uniform(-1.5, 1.5), 100 + rng.uniform(0, 1.7)
+            du, dw = 3 * math.tan(math.radians(tu)), 3 * math.tan(math.radians(tw))
+            ev = dict(station=1, momentum_GeV=10.0, path_length_mm=6.0, theta_u_deg=tu, theta_w_deg=tw, u_in_mm=umid - du,
+                      u_out_mm=umid + du, v_in_mm=-3.0, v_out_mm=3.0, w_in_mm=wmid - dw, w_out_mm=wmid + dw, edep_eV=1500.0,
+                      pdg=13, patch_shift_cm=6.0)
+            fr = dict(stereo_tan=0.1, strip_pitch_mm=1.7, patch_shift_cm=6.0, w_in_mm=wmid, base_U=0, base_V=0)
+            (sd / "extract" / f"{eid}.event.json").write_text(json.dumps(ev))
+            (sd / "extract" / f"{eid}.frame.json").write_text(json.dumps(fr))
+            nc = int(rng.integers(5, 40))
+            N = rng.exponential(5, nc)
+            m = pd.DataFrame(dict(primary=np.arange(nc), wire=rng.integers(-1, 2, nc), t_ns=1.0, t_rms_ns=1.0, N_fC=N,
+                                  r_eff_um=50.0, D_U_mm=0.0, D_V_mm=0.0, C1=0.0, S1=0.0, C2=0.0, S2=0.0,
+                                  A=rng.uniform(-1, 1, nc)))
+            m.to_csv(sd / "moments" / f"{eid}.moments.csv", index=False)
+            for j in range(nc):
+                cl.append(dict(id=eid, cluster=j, n_original=int(rng.integers(1, 4)), n_kept=1, u_mm=0, v_mm=0, w_mm=0,
+                               t_ns=0, energy_transfer_eV=30.0, along_chord_mm=0))
+            Q = float(N.sum())
+            x = {"U": (wmid - .1 * umid) / 1.7, "V": (wmid + .1 * umid) / 1.7}
+            nb = 700
+            strips, ions, eles = {}, {}, {}
+            for p in "UV":
+                ns = int(rng.choice([11, 12, 13]))
+                lab = np.round(x[p]).astype(int) - 5 + np.arange(ns)
+                prof = np.exp(-np.abs(lab - x[p]) / 0.9)
+                prof /= prof.sum()
+                tt = np.arange(nb) * 10 + 5
+                shape = 1 / (1 + tt / 50) ** 1.2
+                shape /= shape.sum() * 10
+                ions[p] = (0.3 * Q * prof[:, None] * shape[None, :]).astype(np.float32)
+                e = np.zeros((ns, nb), np.float32)
+                e[:, 0] = 0.02 * Q * prof / 10
+                eles[p] = e
+                strips[p] = lab
+            row = dict(id=eid, source=name, station="1", edep_eV=1500.0, n_primaries=nc, **{"class": "STRICT"},
+                       k2a_usable="true", strict_usable="true", k2a_status="OK", n_clouds=nc, charge_fC=Q, nbins=nb,
+                       dt_ns=10, U_strips=" ".join(map(str, strips["U"])), V_strips=" ".join(map(str, strips["V"])),
+                       wf_offset=off, nU=len(strips["U"]), nV=len(strips["V"]), neU=len(strips["U"]), neV=len(strips["V"]))
+            for T in TIMES:
+                k = int(T // 10)
+                for p in "UV":
+                    row[f"{p}_ion_fC_t{T}"] = float(ions[p][:, :k].astype(float).sum() * 10)
+                    row[f"{p}_electron_fC_t{T}"] = float(eles[p][:, :k].astype(float).sum() * 10)
+            rows.append(row)
+            blob = ions["U"].tobytes() + ions["V"].tobytes()
+            for p in "UV":
+                t = np.zeros(len(strips[p]), TRI)
+                t["s"] = np.arange(len(strips[p]))
+                t["b"] = 0
+                t["v"] = eles[p][:, 0]
+                blob += t.tobytes()
+            wf += blob
+            off += len(blob)
+        pd.DataFrame(rows).to_csv(sd / "run" / "events.csv", index=False)
+        (sd / "run" / "waveforms.f32").write_bytes(bytes(wf))
+        pd.DataFrame(columns=["id", "primary", "wire", "status", "omitted"]).to_csv(sd / "run" / "clouds_flagged.csv", index=False)
+        (sd / "run" / "run.json").write_text(json.dumps(dict(complete=True, driver="mock", kernel_id="mock", config={},
+                                                             manifest_sha256="mock")))
+        pd.DataFrame(cl).to_csv(sd / "heed" / "clusters.csv", index=False)
+
+
+def cmd_selftest(a):
+    import tempfile
+    tmp = Path(tempfile.mkdtemp())
+    make_mock(tmp)
+    ns = argparse.Namespace
+    cmd_extract(ns(root=str(tmp), out=str(tmp / "ex"), workers=4))
+    s = Sample(tmp / "ex", "native")
+    # centroid of the mock profile sits on the truth (symmetric profile, window fully containing it)
+    st = plane_stats(*s.q("U", 7000), s.E.x_U.to_numpy())
+    assert np.nanmax(np.abs(st["res"])) < 0.6, "centroid far from truth on the mock"
+    # charges round-trip: plane sum equals the run integrals (checked inside extract); lead +- n monotone retention
+    _, f1, _ = recon_lead(*s.q("U", 100), s.E.x_U.to_numpy(), 1)
+    _, f3, _ = recon_lead(*s.q("U", 100), s.E.x_U.to_numpy(), 3)
+    assert (f3 >= f1 - 1e-9).all()
+    for c, f in (("study1", cmd_study1), ("study3", cmd_study3), ("study4", cmd_study4), ("study6", cmd_study6)):
+        f(ns(extract=str(tmp / "ex"), out=str(tmp / c)))
+    print("selftest passed", tmp)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    p = sp.add_parser("extract")
+    p.add_argument("--root", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--workers", type=int, default=4)
+    for c in ("study1", "study3", "study4", "study6"):
+        p = sp.add_parser(c)
+        p.add_argument("extract")
+        p.add_argument("--out", required=True)
+    sp.add_parser("selftest")
+    a = ap.parse_args()
+    {"extract": cmd_extract, "study1": cmd_study1, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
+     "selftest": cmd_selftest}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()

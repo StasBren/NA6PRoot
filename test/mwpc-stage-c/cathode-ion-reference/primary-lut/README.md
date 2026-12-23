@@ -391,3 +391,11 @@ bash $R oracle "$LUT2" "$EXTRACT"; bash $R validate "$LUT2" "$EXTRACT"; bash $R 
   conditions need new archives.
 * **Speed.** The fast stages are a Python prototype on a different machine from the Garfield++ campaign; a C++ port
   and timing on the campaign machine are needed before quoting a production speed-up.
+
+## Basic MWPC response study (2026-12-23, branch dev/claude-mwpc-response-study-20261223)
+
+Plan, data inventory, feasibility and costs: `RESPONSE_STUDY_PLAN_20261223.md`.
+`mwpc_response.py` (+ `atlas_style.py`): `extract` (one pass over `strip_incidence_v2` native and scan runs) then
+`study1` (individual muons), `study3` (strips needed, paired lead ± n), `study4` (U/V correlation and asymmetry),
+`study6` (cluster width drivers); `selftest` runs everything on a mock run in the real file layouts. Existing data
+only; every output directory is new.
