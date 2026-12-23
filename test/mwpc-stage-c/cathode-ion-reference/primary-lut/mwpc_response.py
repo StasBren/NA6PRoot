@@ -1072,7 +1072,11 @@ def cmd_study8cmp(a):
     for spec in a.vmm:
         name, path = spec.split("=", 1)
         v = pd.read_csv(path)
+        # the VMM table has counts in U, V, either, both and fractions in *_frac: keep the fractions only
+        v = v.drop(columns=[c for c in ("U", "V", "either", "both") if c in v.columns])
         v = v.rename(columns={"both_frac": "both", "u_sigma68": "u_s68", "w_sigma68": "w_s68"})
+        if v.columns.duplicated().any():
+            die(f"{path}: duplicated columns after renaming")
         vmm.append((name, v))
     fig, ax = plt.subplots(2, 2, figsize=(11, 8.4))
     series = [(f"Integrated charge, 0–{T} ns", I[(I.time_ns == T) & (I.neighbours == nb)], c, nb)
@@ -1639,6 +1643,8 @@ def cmd_selftest(a):
     cmd_study8(ns(extract=str(tmp / "ex"), out=str(tmp / "study8"), hist_thresholds=[0.5, 2.0, 5.0]))
     vm = pd.read_csv(tmp / "study8" / "study8_vs_threshold.csv").query("time_ns == 100").rename(
         columns={"both": "both_frac", "u_s68": "u_sigma68", "w_s68": "w_sigma68"})
+    vm["both"] = (vm.both_frac * 977).round().astype(int)          # the real table also carries counts named 'both'
+    vm["U"], vm["V"], vm["either"] = vm["both"], vm["both"], vm["both"]
     vm.to_csv(tmp / "fake_curves.csv", index=False)
     cmd_study8cmp(ns(study8=str(tmp / "study8"), vmm=[f"mock={tmp / 'fake_curves.csv'}"], out=str(tmp / "study8cmp")))
     for c, f in (("study5", cmd_study5), ("timing", cmd_timing)):
