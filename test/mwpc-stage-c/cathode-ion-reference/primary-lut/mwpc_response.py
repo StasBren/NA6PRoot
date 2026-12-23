@@ -737,7 +737,8 @@ def cmd_study2(a):
             row = dict(time_ns=T, d_mm=d, delta_mm=dl, n=len(i), w_reco_rel_mean=np.mean(wrec[i]),
                        w_reco_rel_sem=np.std(wrec[i]) / math.sqrt(len(i)))
             for c, x in (("w", dw[i]), ("u", du[i])):
-                row |= {f"{c}_bias": np.mean(x), f"{c}_bias_sem": np.std(x) / math.sqrt(len(i)), f"{c}_s68": s68(x),
+                row |= {f"{c}_bias": np.mean(x), f"{c}_bias_sem": np.std(x) / math.sqrt(len(i)),
+                        f"{c}_median": np.median(x), f"{c}_median_err": boot(np.median, x), f"{c}_s68": s68(x),
                         f"{c}_s68_err": boot(s68, x), f"{c}_rms": np.std(x)}
             for p in "UV":
                 row[f"res_{p}_mean"] = np.mean(st[p]["res"][i])
@@ -778,17 +779,21 @@ def cmd_study2(a):
         m = M[M.time_ns == T]
         kw = dict(color="k", marker="o", mfc="k" if T == 100 else "white", ls="none", ms=4)
         ax[0, 1].errorbar(m.delta_mm, m.w_reco_rel_mean, yerr=m.w_reco_rel_sem, label=f"0–{T} ns", **kw)
-        ax[1, 0].errorbar(m.delta_mm, 1e3 * m.w_bias, yerr=1e3 * m.w_bias_sem, label=f"0–{T} ns", **kw)
+        ax[1, 0].errorbar(m.delta_mm, 1e3 * m.w_median, yerr=1e3 * m.w_median_err, label=f"Median, 0–{T} ns", **kw)
+        if T == 100:
+            ax[1, 0].errorbar(m.delta_mm + 0.012, 1e3 * m.w_bias, yerr=1e3 * m.w_bias_sem, color=S.COL["grey"], marker="s",
+                              ms=3, ls="none", mfc="white", lw=0.8, label="Mean, 0–100 ns")
         ax[1, 1].errorbar(m.delta_mm, 1e3 * m.w_s68, yerr=1e3 * m.w_s68_err, label=f"0–{T} ns", **kw)
     ax[0, 1].plot([-0.85, 0.85], [-0.85, 0.85], color="0.5", lw=0.8, ls=":", label="Ideal")
+    ax[0, 1].set_ylim(-1.0, 1.0)
     ax[1, 0].axhline(0, color="0.5", lw=0.8, ls=":")
     S.axes(ax[0, 1], "True w − strip centre [mm]", "Mean w$_{reco}$ − strip centre [mm]")
-    S.axes(ax[1, 0], "True w − strip centre [mm]", "Mean (w$_{reco}$ − w$_{true}$) [μm]")
+    S.axes(ax[1, 0], "True w − strip centre [mm]", "Bias of w$_{reco}$ − w$_{true}$ [μm]")
     S.axes(ax[1, 1], "True w − strip centre [mm]", "σ$_{68}$(w$_{reco}$ − w$_{true}$) [μm]")
     for a_, t in zip(ax.ravel(), "abcd"):
         a_.set_xlim(-0.95, 0.95)
         if a_ is not ax[0, 0]:
-            lo, hi = a_.get_ylim()
+            lo, hi = a_.get_ylim() if a_ is not ax[0, 1] else (-1.0, 1.0)
             a_.set_ylim(lo, hi + 0.6 * (hi - lo))
             S.label(a_, 0.05, 0.95, [f"Vertical μ on an anode, {n_per:,} per point"])
             a_.legend(loc="upper right")
@@ -801,10 +806,10 @@ def cmd_study2(a):
     for T, row in ((100, 0), (500, 1)):
         for d, g in D[D.time_ns == T].groupby("d_mm"):
             kw = dict(color=dcol[d], marker="o", ms=4, ls="-" if d == 0 else "none", lw=0.8, label=f"d = {d:.2f} mm")
-            ax[row, 0].errorbar(g.delta_mm, 1e3 * g.w_bias, yerr=1e3 * g.w_bias_sem, **kw)
-            ax[row, 1].errorbar(g.delta_mm, 1e3 * g.u_bias, yerr=1e3 * g.u_bias_sem, **kw)
-        S.axes(ax[row, 0], "True w − strip centre [mm]", f"Mean Δw, 0–{T} ns [μm]")
-        S.axes(ax[row, 1], "True w − strip centre [mm]", f"Mean Δu, 0–{T} ns [μm]")
+            ax[row, 0].errorbar(g.delta_mm, 1e3 * g.w_median, yerr=1e3 * g.w_median_err, **kw)
+            ax[row, 1].errorbar(g.delta_mm, 1e3 * g.u_median, yerr=1e3 * g.u_median_err, **kw)
+        S.axes(ax[row, 0], "True w − strip centre [mm]", f"Median Δw, 0–{T} ns [μm]")
+        S.axes(ax[row, 1], "True w − strip centre [mm]", f"Median Δu, 0–{T} ns [μm]")
     for a_ in ax.ravel():
         a_.axhline(0, color="0.5", lw=0.8, ls=":")
         a_.set_xlim(-0.95, 0.95)
@@ -814,7 +819,7 @@ def cmd_study2(a):
         a_.legend(loc="upper right", fontsize=S.FS * 0.8)
     fig.tight_layout()
     S.save(fig, out / "study2_pitch_scan_u_and_d")
-    print(M[M.time_ns == 100][["delta_mm", "n", "w_bias", "w_bias_sem", "w_s68", "u_bias", "u_s68"]].to_string(index=False))
+    print(D[D.time_ns == 100][["d_mm", "delta_mm", "n", "w_median", "w_median_err", "w_bias", "w_s68", "u_median", "u_s68"]].to_string(index=False))
 
 
 # =========================================================================================================== study 1
