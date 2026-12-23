@@ -16,14 +16,22 @@ from matplotlib.ticker import AutoMinorLocator, LogLocator, NullFormatter
 import argparse, csv, json
 from pathlib import Path
 from types import SimpleNamespace
-for f in ("regular", "bold", "italic", "bolditalic"):
-    fm.fontManager.addfont(f"/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreheros-{f}.otf")
+import glob
+HEROS = sorted(glob.glob("/usr/share/texmf/fonts/opentype/public/tex-gyre/texgyreheros-*.otf")
+               + glob.glob("/usr/share/texlive/texmf-dist/fonts/opentype/public/tex-gyre/texgyreheros-*.otf"))
+for f in HEROS:
+    fm.fontManager.addfont(f)
+# Helvetica clone if installed (apt install tex-gyre), else Liberation Sans / Arial (same metrics), else DejaVu Sans
+FONTS = ["TeX Gyre Heros", "Helvetica", "Nimbus Sans", "Liberation Sans", "Arial", "DejaVu Sans"]
 FS = 8.0
 d = None
+FONT = next(f for f in FONTS if any(e.name == f for e in fm.fontManager.ttflist))
+
+
 def style():
   plt.rcParams.update({
-    "font.family": "TeX Gyre Heros", "mathtext.fontset": "custom", "mathtext.rm": "TeX Gyre Heros",
-    "mathtext.it": "TeX Gyre Heros:italic", "mathtext.bf": "TeX Gyre Heros:bold", "font.size": FS,
+    "font.family": "sans-serif", "font.sans-serif": FONTS, "mathtext.fontset": "custom", "mathtext.rm": FONT,
+    "mathtext.it": FONT + ":italic", "mathtext.bf": FONT + ":bold", "font.size": FS,
     "axes.labelsize": FS, "xtick.labelsize": FS, "ytick.labelsize": FS, "legend.fontsize": FS * 0.9,
     "axes.linewidth": 0.8, "xtick.direction": "in", "ytick.direction": "in", "xtick.top": True, "ytick.right": True,
     "xtick.minor.visible": True, "ytick.minor.visible": True, "xtick.major.size": 6, "ytick.major.size": 6,
@@ -155,7 +163,7 @@ def main():
         for ext in ("png", "pdf"):
             g.savefig(out / f"cluster_shape_{k}.{ext}", dpi=300)
         plt.close(g)
-    print("wrote", out)
+    print("wrote", out, "font:", FONT)
 
 
 if __name__ == "__main__":
