@@ -17,7 +17,10 @@ plot writes figures and small plot-data CSVs (plotdata/) and summary.json:
   * per-muon RMS width (positive charges, as pi_questions.py), median and 16-84 % against |theta_w|;
   * number of strips with >= 5 % / >= 10 % of the plane charge;
   * charge on the two outermost strips of the window, negative charge fraction, and an estimate of the charge beyond
-    the window from an exponential fit to the mean profile tail (offsets 2.5-5 strips from the track).
+    the window from an exponential fit to the mean profile tail (offsets 2.5-5 strips from the track, crossings with
+    the minimum window only).
+The window per plane is the strips under the track's ionisation plus 5 on each side (K2A half_strips = 5): 11 for a
+track normal to the chamber, more for tilted tracks; plot handles windows of any width (padded arrays).
 Every output directory is new (refuses to overwrite).
 """
 import argparse
@@ -146,83 +149,99 @@ def plot(a):
     import matplotlib.pyplot as plt
     d = Path(a.dir)
     z = np.load(d / "charges.npz")
-    Q, L, NS, X, G = z["Q"].astype(float), z["labels"], z["n_strips"], z["x_track"], z["geo"]
-    if not (NS == NS.flat[0]).all():
-        die("planes with different strip counts: not handled")
-    n = int(NS.flat[0])
+    Q, L, NS, X, G = z["Q"].astype(float), z["labels"].astype(float), z["n_strips"].astype(int), z["x_track"], z["geo"]
+    N, _, _, nmax = Q.shape
+    k = np.arange(nmax)
+    valid = k[None, None, :] < NS[..., None]                       # N x 2 x nmax
+    L = np.where(valid, L, np.nan)
     pd_dir = fresh(d / "plotdata")
-    summ = dict(crossings=int(Q.shape[0]), strips_per_plane=n, times_ns=TIMES)
+    nmin = int(NS.min())
+    counts = np.bincount(NS.ravel())
+    summ = dict(crossings=int(N), window_strips_min=nmin, window_strips_max=int(NS.max()),
+                window_strips_fraction_min=float((NS == nmin).mean()),
+                window_strips_median=float(np.median(NS)), times_ns=TIMES,
+                note="window = strips under the track's ionisation plus 5 on each side (K2A half_strips = 5)")
     off_edges = np.arange(-7.5, 7.51, 1.0)
     offc = .5 * (off_edges[1:] + off_edges[:-1])
-    prof_rows, cont_rows, width_rows, nstr_rows, tw_rows = [], [], [], [], []
+    lead_edges = np.arange(-10.5, 10.51, 1.0)
+    leadc = .5 * (lead_edges[1:] + lead_edges[:-1])
+    prof_rows, cont_rows, width_rows, nstr_rows, tw_rows, win_rows = [], [], [], [], [], []
+    for m_ in range(len(counts)):
+        if counts[m_]:
+            win_rows.append(dict(window_strips=m_, muon_planes=int(counts[m_])))
     tw_edges = np.array([0, 5, 10, 15, 20, 25, 30, 35, 40, 45])
-    hist_edges = np.arange(0.5, 3.01, 0.05)
-    M = {}
+    hist_edges = np.arange(0.5, 4.01, 0.05)
+    atw = np.repeat(G[:, 0:1], 2, 1)
+    narrow = NS == nmin                                            # windows of the minimum width: untruncated tracks
     for t, T in enumerate(TIMES):
-        q = Q[:, :, t, :]                                  # N x 2 x n
-        Lf = L.astype(float)
-        mt = {}
-        # metrics per plane (labels differ per muon: compute per element)
-        tot = q.sum(-1)
-        qp = np.clip(q, 0, None)
+        q = np.where(valid, Q[:, :, t, :], np.nan)
+        tot = np.nansum(q, -1)
+        qp = np.clip(np.nan_to_num(q), 0, None)
+        Lz = np.nan_to_num(L)
         with np.errstate(invalid="ignore", divide="ignore"):
-            cen = (qp * Lf).sum(-1) / qp.sum(-1)
-            width = np.sqrt(np.clip((qp * (Lf - cen[..., None]) ** 2).sum(-1) / qp.sum(-1), 0, None))
+            cen = (qp * Lz).sum(-1) / qp.sum(-1)
+            width = np.sqrt(np.clip((qp * (Lz - cen[..., None]) ** 2).sum(-1) / qp.sum(-1), 0, None))
             frac = q / tot[..., None]
-        lead = np.argmax(q, -1)
-        k = np.arange(n)
+        lead = np.nanargmax(np.where(valid, q, -np.inf), -1)
         dist = np.abs(k[None, None, :] - lead[..., None])
-        cont = np.stack([np.where(dist <= m, frac, 0).sum(-1) for m in range(6)], -1)
+        fz = np.nan_to_num(frac)
+        cont = np.stack([np.where(dist <= m, fz, 0).sum(-1) for m in range(6)], -1)
         ok = np.isfinite(width) & (tot > 0)
-        mt.update(width=width, frac=frac, cont=cont, n5=(frac >= .05).sum(-1), n10=(frac >= .10).sum(-1),
-                  edge=frac[..., 0] + frac[..., -1], neg=-np.clip(frac, None, 0).sum(-1), ok=ok,
-                  lead_frac=np.take_along_axis(frac, lead[..., None], -1)[..., 0])
-        M[T] = mt
-        # profile against offset from the track and from the lead strip (pooled planes)
-        off_track = (Lf - X[..., None])[ok]
-        off_lead = (k[None, None, :] - lead[..., None])[ok].astype(float)
-        f = frac[ok]
-        for kind, off in (("track", off_track), ("lead", off_lead)):
-            s, _ = np.histogram(off.ravel(), off_edges, weights=f.ravel())
-            c, _ = np.histogram(off.ravel(), off_edges)
-            mean = s / ok.sum()     # mean fraction per muon-plane in this 1-strip offset bin (0 outside the window)
-            for o, m_, cc in zip(offc, mean, c):
-                prof_rows.append(dict(time_ns=T, reference=kind, offset_strips=o, mean_fraction=m_, entries=int(cc)))
-        # containment
+        n5, n10 = (fz >= .05).sum(-1), (fz >= .10).sum(-1)
+        last = NS - 1
+        edge = fz[..., 0] + np.take_along_axis(fz, last[..., None], -1)[..., 0]
+        neg = -np.clip(fz, None, 0).sum(-1)
+        lead_frac = np.take_along_axis(fz, lead[..., None], -1)[..., 0]
+        # mean profile against offset from the track (minimum-width windows only) and from the lead strip (all)
+        sel = ok & narrow
+        off_track = (L - X[..., None])[sel]
+        f = fz[sel]
+        vv = valid[sel]
+        s_, _ = np.histogram(off_track[vv], off_edges, weights=f[vv])
+        for o, m_ in zip(offc, s_ / sel.sum()):
+            prof_rows.append(dict(time_ns=T, reference="track_min_window", offset_strips=o, mean_fraction=m_))
+        off_lead = (k[None, None, :] - lead[..., None]).astype(float)[ok]
+        f2, v2 = fz[ok], valid[ok]
+        s2, _ = np.histogram(off_lead[v2], lead_edges, weights=f2[v2])
+        for o, m_ in zip(leadc, s2 / ok.sum()):
+            prof_rows.append(dict(time_ns=T, reference="lead_all", offset_strips=o, mean_fraction=m_))
         for m_ in range(6):
             v = cont[..., m_][ok]
             cont_rows.append(dict(time_ns=T, lead_plus_minus=m_, mean=float(v.mean()), p05=float(np.percentile(v, 5)),
                                   p01=float(np.percentile(v, 1))))
-        h, _ = np.histogram(width[ok], hist_edges)
+        h, _ = np.histogram(np.clip(width[ok], None, hist_edges[-1] - 1e-9), hist_edges)
         for lo, hi, cc in zip(hist_edges[:-1], hist_edges[1:], h):
             width_rows.append(dict(time_ns=T, width_lo=lo, width_hi=hi, count=int(cc)))
-        for m_ in range(0, n + 1):
-            nstr_rows.append(dict(time_ns=T, n_strips=m_, count_ge5=int(((mt["n5"] == m_) & ok).sum()),
-                                  count_ge10=int(((mt["n10"] == m_) & ok).sum())))
-        atw = np.repeat(G[:, 0:1], 2, 1)
+        for m_ in range(0, 16):
+            nstr_rows.append(dict(time_ns=T, n_strips=m_, count_ge5=int(((n5 == m_) & ok).sum()),
+                                  count_ge10=int(((n10 == m_) & ok).sum())))
         for lo, hi in zip(tw_edges[:-1], tw_edges[1:]):
-            sel = ok & (atw >= lo) & (atw < hi)
-            if sel.sum() > 20:
-                v = width[sel]
-                tw_rows.append(dict(time_ns=T, theta_w_lo=lo, theta_w_hi=hi, n=int(sel.sum()), median=float(np.median(v)),
-                                    p16=float(np.percentile(v, 16)), p84=float(np.percentile(v, 84))))
-        tr = [r for r in prof_rows if r["time_ns"] == T and r["reference"] == "track"]
+            sl = ok & (atw >= lo) & (atw < hi)
+            if sl.sum() > 20:
+                v = width[sl]
+                tw_rows.append(dict(time_ns=T, theta_w_lo=lo, theta_w_hi=hi, n=int(sl.sum()), median=float(np.median(v)),
+                                    p16=float(np.percentile(v, 16)), p84=float(np.percentile(v, 84)),
+                                    edge_mean=float(edge[sl].mean()), window_median=float(np.median(NS[sl]))))
+        tr = [r for r in prof_rows if r["time_ns"] == T and r["reference"] == "track_min_window"]
         out_est, slope = tail_outside(np.array([r["offset_strips"] for r in tr]), np.array([r["mean_fraction"] for r in tr]),
-                                      half_window=(n - 1) / 2)
+                                      half_window=(nmin - 1) / 2)
         summ[f"t{T}"] = dict(
-            muon_planes=int(ok.sum()),
+            muon_planes=int(ok.sum()), min_window_muon_planes=int(sel.sum()),
             width_median=float(np.median(width[ok])), width_mean=float(width[ok].mean()),
             width_p16=float(np.percentile(width[ok], 16)), width_p84=float(np.percentile(width[ok], 84)),
             width_median_theta_w_lt10=float(np.median(width[ok & (atw < 10)])),
-            n5_median=float(np.median(mt["n5"][ok])), n10_median=float(np.median(mt["n10"][ok])),
-            lead_frac_median=float(np.median(mt["lead_frac"][ok])),
+            width_median_min_window=float(np.median(width[sel])),
+            n5_median=float(np.median(n5[ok])), n10_median=float(np.median(n10[ok])),
+            lead_frac_median=float(np.median(lead_frac[ok])),
             contained_lead_pm1_mean=float(cont[..., 1][ok].mean()), contained_lead_pm2_mean=float(cont[..., 2][ok].mean()),
             contained_lead_pm2_p01=float(np.percentile(cont[..., 2][ok], 1)),
-            edge_strips_mean=float(mt["edge"][ok].mean()), edge_strips_p99=float(np.percentile(mt["edge"][ok], 99)),
-            negative_fraction_mean=float(mt["neg"][ok].mean()),
-            beyond_window_tail_estimate=out_est, tail_log_slope_per_strip=slope)
+            contained_lead_pm5_mean=float(cont[..., 5][ok].mean()),
+            edge_strips_mean=float(edge[ok].mean()), edge_strips_p99=float(np.percentile(edge[ok], 99)),
+            edge_strips_mean_min_window=float(edge[sel].mean()),
+            negative_fraction_mean=float(neg[ok].mean()),
+            beyond_min_window_tail_estimate=out_est, tail_log_slope_per_strip=slope)
     for name, rows in (("profile", prof_rows), ("containment", cont_rows), ("width_hist", width_rows),
-                       ("nstrips", nstr_rows), ("width_vs_theta_w", tw_rows)):
+                       ("nstrips", nstr_rows), ("width_vs_theta_w", tw_rows), ("window_sizes", win_rows)):
         with open(pd_dir / f"{name}.csv", "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(rows[0]))
             w.writeheader()
@@ -233,23 +252,25 @@ def plot(a):
     col = {100: "#1F5FBF", 500: "#D55E00", 7000: "#6A3D9A"}
     fig, ax = plt.subplots(1, 3, figsize=(16, 4.8))
     for T in TIMES:
-        tr = [r for r in prof_rows if r["time_ns"] == T and r["reference"] == "track"]
+        tr = [r for r in prof_rows if r["time_ns"] == T and r["reference"] == "track_min_window"]
         o = np.array([r["offset_strips"] for r in tr]); m = np.array([r["mean_fraction"] for r in tr])
         ax[0].plot(o[m > 0], m[m > 0], "o-", color=col[T], label=f"{T} ns")
         if (m < 0).any():
             ax[0].plot(o[m < 0], -m[m < 0], "o", mfc="white", color=col[T])
         cr = [r for r in cont_rows if r["time_ns"] == T]
         ax[1].plot([r["lead_plus_minus"] for r in cr], [r["mean"] for r in cr], "o-", color=col[T], label=f"{T} ns, mean")
-        ax[1].plot([r["lead_plus_minus"] for r in cr], [r["p01"] for r in cr], "s--", color=col[T], mfc="white", label=f"{T} ns, 1st percentile")
+        ax[1].plot([r["lead_plus_minus"] for r in cr], [r["p01"] for r in cr], "s--", color=col[T], mfc="white",
+                   label=f"{T} ns, 1st percentile")
         wr = [r for r in width_rows if r["time_ns"] == T]
         ax[2].stairs([r["count"] for r in wr], [wr[0]["width_lo"]] + [r["width_hi"] for r in wr], color=col[T], label=f"{T} ns")
-    ax[0].axvspan(-7.5, -(n - 1) / 2 - .5 + 0.0, color="#B3261E", alpha=.06)
-    ax[0].axvspan((n - 1) / 2 + .5, 7.5, color="#B3261E", alpha=.06)
-    ax[0].set_yscale("log"); ax[0].set_xlabel("strip offset from the track (strips)"); ax[0].set_ylabel("mean |fraction of plane charge| (open: negative)")
-    ax[1].set_xlabel("strips kept: lead ± n"); ax[1].set_ylabel("fraction of the plane charge"); ax[1].set_ylim(0, 1.05)
+    ax[0].set_yscale("log"); ax[0].set_xlabel(f"strip offset from the track ({nmin}-strip windows)")
+    ax[0].set_ylabel("mean |fraction of plane charge| (open: negative)")
+    ax[1].set_xlabel("strips kept: lead +- n"); ax[1].set_ylabel("fraction of the plane charge"); ax[1].set_ylim(0, 1.05)
     ax[2].set_xlabel("RMS cluster width per muon and plane (strips)"); ax[2].set_ylabel("muon-planes")
-    for x in ax: x.legend(frameon=False, fontsize=8)
-    fig.tight_layout(); fig.savefig(d / "cluster_shape.png", dpi=150)
+    for x in ax:
+        x.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(d / "cluster_shape.png", dpi=150)
     print(json.dumps(summ, indent=2))
 
 
