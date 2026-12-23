@@ -823,6 +823,70 @@ def cmd_study2(a):
 
 
 
+
+# ====================================================================================================== study 2 sep
+def cmd_study2sep(a):
+    """split the periodic w bias of the strip-pitch scan (d = 0) into window truncation and discrete sampling.
+    Model: continuous mean strip profile f(o) from the scan's own sharing fractions (|o| <= 2.5 strips) continued by the
+    measured exponential tail (ratio --tail-ratio per strip, cluster_shape_v1); centroid over the 11-strip window
+    (= model of the run) and over all strips (= sampling only); truncation = difference."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    D = pd.read_csv(a.study2_csv)
+    out = fresh(a.out)
+    rows = []
+    for T in (100, 500):
+        M = D[(D.time_ns == T) & (D.d_mm == 0)].sort_values("delta_mm")
+        dl = M.delta_mm.to_numpy()
+        o_pts = np.concatenate([k - dl / PITCH for k in range(-2, 3)])
+        f_pts = np.concatenate([M[f"frac_U_k{k:+d}"].to_numpy() for k in range(-2, 3)])
+        srt = np.argsort(o_pts)
+        o_pts, lf = o_pts[srt], np.log(f_pts[srt])
+        edge = 0.5 * (np.exp(np.interp(2.5, o_pts, lf)) + np.exp(np.interp(-2.5, o_pts, lf)))
+        f = lambda o: np.where(np.abs(o) <= 2.5, np.exp(np.interp(o, o_pts, lf)), edge * a.tail_ratio ** (np.abs(o) - 2.5))
+        K = np.arange(-60, 61)
+        win = np.abs(K) <= 5
+        for d_, ph, wm, we in zip(dl, dl / PITCH, M.w_median.to_numpy(), M.w_median_err.to_numpy()):
+            q = f(K - ph)
+            ci = (K * q).sum() / q.sum() - ph
+            cw = (K[win] * q[win]).sum() / q[win].sum() - ph
+            rows.append(dict(time_ns=T, delta_mm=d_, measured_median_um=1e3 * wm, measured_err_um=1e3 * we,
+                             model_window_um=1e3 * 2 * 0.85 * cw, sampling_only_um=1e3 * 2 * 0.85 * ci,
+                             truncation_um=1e3 * 2 * 0.85 * (cw - ci)))
+    B = pd.DataFrame(rows)
+    B.to_csv(out / "study2_bias_separation.csv", index=False, float_format="%.4f")
+    summ = {}
+    for T in (100, 500):
+        b = B[(B.time_ns == T) & (B.delta_mm.abs() < 0.79)]
+        summ[T] = dict(corr_measured_model=float(np.corrcoef(b.measured_median_um, b.model_window_um)[0, 1]),
+                       **{f"rms_{c}": float(np.sqrt((b[c] ** 2).mean())) for c in
+                          ("measured_median_um", "model_window_um", "sampling_only_um", "truncation_um")},
+                       sampling_only_mean_um=float(b.sampling_only_um.mean()))
+    jdump(out / "summary.json", dict(version=VERSION, tail_ratio=a.tail_ratio, note="interior points |delta| < 0.79 mm; "
+                                     "at the boundary the run's window has 12 strips (symmetric), the model assumes 11",
+                                     results=summ))
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4.6))
+    for a_, T in zip(ax, (100, 500)):
+        b = B[B.time_ns == T]
+        a_.errorbar(b.delta_mm, b.measured_median_um, yerr=b.measured_err_um, fmt="o", color="k", ms=4,
+                    label="Simulation: median bias")
+        a_.plot(b.delta_mm, b.model_window_um, "-", color=S.COL["V"], lw=1.5, label="Model: 11-strip window")
+        a_.plot(b.delta_mm, b.truncation_um, "--", color=S.COL["orange"], lw=1.2, label="of which: window truncation")
+        a_.plot(b.delta_mm, b.sampling_only_um, ":", color=S.COL["U"], lw=1.5, label="of which: discrete sampling")
+        a_.axhline(0, color="0.6", lw=0.7, ls=":")
+        a_.set_xlim(-0.95, 0.95)
+        a_.set_ylim(-28, 38)
+        S.axes(a_, "True w − strip centre [mm]", f"Bias of w$_{{reco}}$ − w$_{{true}}$, 0–{T} ns [μm]")
+        S.label(a_, 0.04, 0.95, [f"Vertical μ on an anode, 2,000 per point",
+                                 f"r(simulation, model) = {summ[T]['corr_measured_model']:.3f} (|w| < 0.79 mm)"])
+        a_.legend(loc="lower left", fontsize=S.FS * 0.75)
+    for a_, t in zip(ax, "ab"):
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study2_bias_separation")
+    print(json.dumps(summ, indent=1))
+
 # =========================================================================================================== study 7
 def t_eff(T):
     """integration end actually used: floor(T / 10 ns) bins of 10 ns (25 ns -> 0-20 ns)."""
@@ -848,8 +912,8 @@ def cmd_study7(a):
             dw = 0.85 * (st["U"]["res"] + st["V"]["res"])
             du = 8.5 * (st["V"]["res"] - st["U"]["res"])
             row = dict(selection=sel, time_ns=T, t_eff_ns=t_eff(T), n=int(m.sum()),
-                       w_median=np.median(dw[m]), w_s68=s68(dw[m]), w_s68_err=boot(s68, dw[m], n=100),
-                       u_median=np.median(du[m]), u_s68=s68(du[m]), u_s68_err=boot(s68, du[m], n=100))
+                       n_with_charge=int((m & np.isfinite(dw)).sum()), w_median=np.nanmedian(dw[m]), w_s68=s68(dw[m]), w_s68_err=boot(s68, dw[m], n=100),
+                       u_median=np.nanmedian(du[m]), u_s68=s68(du[m]), u_s68_err=boot(s68, du[m], n=100))
             for p in "UV":
                 L, q = s.q(p, T)
                 _, qf = s.q(p, final)
@@ -859,18 +923,23 @@ def cmd_study7(a):
                 k = np.arange(L.shape[1])[None, :]
                 for n in (0, 1, 2):
                     cont = np.where(valid & (np.abs(k - lead[:, None]) <= n), q, 0).sum(1) / tot
-                    row[f"{p}_contain_{2 * n + 1}"] = np.mean(cont[m])
-                row[f"{p}_width_median"] = np.median(st[p]["width"][m])
-                row[f"{p}_plane_over_final"] = np.mean((tot / totf)[m])
+                    row[f"{p}_contain_{2 * n + 1}"] = np.nanmean(cont[m])      # planes with no charge yet excluded
+                row[f"{p}_width_median"] = np.nanmedian(st[p]["width"][m])
+                row[f"{p}_plane_over_final"] = np.nanmean((tot / totf)[m])
                 if sel in ("normal", "tw20_45"):
                     off = (L - E[f"x_{p}"].to_numpy()[:, None])[m]
                     for norm, den in (("final", totf), ("self", tot)):
                         f = (q / den[:, None])[m]
                         ok = np.isfinite(f)
                         h, _ = np.histogram(off[ok], edges, weights=f[ok])
-                        for c, v in zip(cen, h / m.sum()):
+                        # a bin is shown only where >= 90 % of the crossings have a strip in it (window edges otherwise)
+                        cov = np.array([((off >= lo) & (off < hi) & np.isfinite(q[m])).any(1).mean()
+                                        for lo, hi in zip(edges[:-1], edges[1:])])
+                        for c, v, cv in zip(cen, h / max(int(ok.any(1).sum()), 1), cov):
+                            if cv < 0.9:
+                                continue
                             prof.append(dict(selection=sel, plane=p, time_ns=T, t_eff_ns=t_eff(T), norm=norm,
-                                             offset_strips=c, mean_fraction=v))
+                                             offset_strips=c, mean_fraction=v, coverage=cv))
             rows.append(row)
     D, P = pd.DataFrame(rows), pd.DataFrame(prof)
     D.to_csv(out / "study7_vs_time.csv", index=False, float_format="%.6g")
@@ -887,7 +956,7 @@ def cmd_study7(a):
         a_.set_ylim(1e-4, 30)
         a_.set_xlim(-6.6, 6.6)
         S.axes(a_, "Strip offset from the track [strips]",
-               "⟨Q$_k$(t)⟩ / Q$_{plane}$(7 μs)" if norm == "final" else "⟨Q$_k$(t) / Σ$_j$Q$_j$(t)⟩")
+               "Mean Q$_k$(t) / Q$_{plane}$(7 μs)" if norm == "final" else "Mean Q$_k$(t) / Σ$_j$Q$_j$(t)")
         S.label(a_, 0.04, 0.95, [f"Geant4 μ, {SEL_TEXT[sel]}, {int(selection(E, sel).sum()):,} crossings", "U and V averaged"])
         a_.legend(loc="upper right", fontsize=S.FS * 0.7, ncol=2)
     for a_, t in zip(ax.ravel(), "abcd"):
@@ -1336,6 +1405,7 @@ def cmd_selftest(a):
     cmd_extract(ns(root=str(tmp), out=str(tmp / "exp"), workers=4, run_dir="strip_incidence_pitch", samples="scan"))
     cmd_study2(ns(extract=str(tmp / "exp"), out=str(tmp / "study2")))
     cmd_study7(ns(extract=str(tmp / "ex"), out=str(tmp / "study7")))
+    cmd_study2sep(ns(study2_csv=str(tmp / "study2" / "study2_pitch_scan.csv"), out=str(tmp / "study2sep"), tail_ratio=0.327))
     for c, f in (("study5", cmd_study5), ("timing", cmd_timing)):
         f(ns(extract=str(tmp / "ex"), root=str(tmp), run_dir="strip_incidence_v2", out=str(tmp / c), workers=4, max_events=100000))
     print("selftest passed", tmp)
@@ -1354,6 +1424,10 @@ def main():
         p = sp.add_parser(c)
         p.add_argument("extract")
         p.add_argument("--out", required=True)
+    p = sp.add_parser("study2sep")
+    p.add_argument("study2_csv")
+    p.add_argument("--out", required=True)
+    p.add_argument("--tail-ratio", type=float, default=0.327, help="strip-to-strip tail ratio (cluster_shape_v1: 0.327)")
     for c in ("study5", "timing"):
         p = sp.add_parser(c)
         p.add_argument("extract")
@@ -1364,7 +1438,7 @@ def main():
         p.add_argument("--max-events", type=int, default=100000)
     sp.add_parser("selftest")
     a = ap.parse_args()
-    {"extract": cmd_extract, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
+    {"extract": cmd_extract, "study2sep": cmd_study2sep, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
      "timing": cmd_timing, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
      "selftest": cmd_selftest}[a.cmd](a)
 
