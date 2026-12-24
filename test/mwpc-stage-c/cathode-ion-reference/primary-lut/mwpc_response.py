@@ -1499,8 +1499,6 @@ def aligned_panel(a_, s, i, T, title, S, n_sub=None):
         st[p] = cen - x
         a_.plot(L - x, q / tot, mk + "-", color=S.COL[p], mfc="white" if p == "V" else S.COL[p], ms=6, lw=1.2,
                 label=f"{p}: centroid − truth = {cen - x:+.3f} strip")
-        a_.axvline(cen - x, color=S.COL[p], lw=1.1)
-    a_.axvline(0, color="k", ls="--", lw=1.1)
     dw = 0.85 * (st["U"] + st["V"])
     du = 8.5 * (st["V"] - st["U"])
     info = [f"{r.id}" + (f"  (median Q$_{{aval}}$ of {n_sub} such muons)" if n_sub else ""),
@@ -1515,6 +1513,32 @@ def aligned_panel(a_, s, i, T, title, S, n_sub=None):
     a_.text(0.97, 0.96, title, transform=a_.transAxes, ha="right", va="top", fontsize=S.FS * 0.95)
     a_.legend(loc="upper right", bbox_to_anchor=(1, 0.70), fontsize=S.FS * 0.8)
     return dict(rU_strip=st["U"], rV_strip=st["V"], dw_mm=dw, du_mm=du)
+
+
+def centroid_offsets_figure(rows, T, path, S):
+    """zoom on what the profiles cannot show: each plane's centroid minus its own truth (r_U, r_V) for the example muons,
+    with dw = 0.85 (r_U + r_V) and du = 8.5 (r_V - r_U). rows: dicts with case, U_res, V_res, dw_mm, du_mm."""
+    import matplotlib.pyplot as plt
+    fig, a_ = plt.subplots(figsize=(7.5, 0.9 + 0.75 * len(rows)))
+    lim = max(0.1, 1.15 * max(max(abs(r["U_res"]), abs(r["V_res"])) for r in rows))
+    for k, r in enumerate(rows):
+        y = len(rows) - 1 - k
+        a_.plot([r["U_res"], r["V_res"]], [y, y], color="0.6", lw=1, zorder=1)
+        a_.plot(r["U_res"], y, "o", color=S.COL["U"], ms=8, zorder=3, label="U" if k == 0 else None)
+        a_.plot(r["V_res"], y, "s", color=S.COL["V"], mfc="white", ms=8, mew=1.6, zorder=3, label="V" if k == 0 else None)
+        a_.text(-lim * 0.98, y + 0.28, r["case"], fontsize=S.FS * 0.85, va="bottom")
+        a_.text(lim * 0.98, y + 0.28, f"Δw = {r['dw_mm'] * 1e3:+.0f} μm,  Δu = {r['du_mm'] * 1e3:+.0f} μm".replace("-", "−"),
+                fontsize=S.FS * 0.85, va="bottom", ha="right")
+    a_.axvline(0, color="k", ls="--", lw=1)
+    a_.set_xlim(-lim, lim)
+    a_.set_ylim(-0.6, len(rows) - 0.1)
+    a_.set_yticks([])
+    S.axes(a_, f"Centroid − true strip coordinate, same plane [strips], 0–{T} ns", "")
+    sec = a_.secondary_xaxis("top", functions=(lambda x: 1.7 * x, lambda x: x / 1.7))
+    sec.set_xlabel("same offset [mm]", fontsize=S.FS * 0.85)
+    a_.legend(loc="lower right", ncol=2, fontsize=S.FS * 0.85)
+    fig.tight_layout()
+    S.save(fig, path)
 
 
 def cmd_study1(a):
@@ -1548,11 +1572,10 @@ def cmd_study1(a):
         fig, ax = plt.subplots(2, 2, figsize=(12.5, 9.5))
         for a_, (title, i, n, med) in zip(ax.ravel(), picks):
             aligned_panel(a_, sc, i, T, title, S, n_sub=n)
-        ha = [Line2D([], [], color="k", ls="--", label="True position (0 in both planes)"),
-              Line2D([], [], color="k", ls="-", label="Charge-weighted centroid of each plane")]
-        fig.legend(handles=ha, loc="lower center", ncol=2, bbox_to_anchor=(0.5, 0.0))
-        fig.tight_layout(rect=(0, 0.04, 1, 1))
+        fig.tight_layout()
         S.save(fig, out / f"study1_individual_muons_aligned_t{T}")
+        centroid_offsets_figure([r_ for r_ in rows if r_["time_ns"] == T and "n_in_class" in r_], T,
+                                out / f"study1_centroid_offsets_t{T}", S)
         fig, a_ = plt.subplots(figsize=(7.5, 5.6))
         r = En.loc[iu]
         rec = event_panel(a_, na, iu, T, "largest Heed cluster", S,
