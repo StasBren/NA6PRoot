@@ -1612,8 +1612,11 @@ def cmd_study1(a):
 S9_TIMES = [100, 200, 400, 500]
 S9_COLT = {100: "black", 200: "#2B5BA8", 400: "#1A9850", 500: "#D7191C"}
 S9_VARS = [  # name, column, edges or categories, base selection, x label
-    ("theta_w", "abs_tw", [0, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45], "all", "|θ$_w$|, tilt along the wires [deg]"),
-    ("theta_u", "abs_tu", [0, 2, 5, 10, 15, 20, 30, 45], "tw10", "|θ$_u$|, tilt across the wires [deg]"),
+    # signed angles: parallax has the sign of theta_w, so |theta| bins would cancel the mean and inflate the spread
+    ("theta_w", "theta_w_deg", [-45, -40, -35, -30, -25, -20, -15, -10, -5, -2, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45], "all",
+     "θ$_w$, tilt along the wires (signed) [deg]"),
+    ("theta_u", "theta_u_deg", [-45, -30, -20, -15, -10, -5, -2, 2, 5, 10, 15, 20, 30, 45], "tw10",
+     "θ$_u$, tilt across the wires (signed) [deg]"),
     ("d_anode", "d_anode_mm", list(np.round(np.linspace(-1.5, 1.5, 13), 3)), "tw10", "d, true u − u of the nearest anode [mm]"),
     ("n_anodes", "n_anodes", [1, 2, 3], "tw10", "Anodes with > 5% of the avalanche charge"),
 ]
@@ -1673,10 +1676,13 @@ def cmd_study9(a):
         for r_, c in enumerate(("dw", "du")):
             for j, T in enumerate(a.times):
                 g = G[(G.coord == c) & (G.time_ns == T)].sort_values("x")
+                if g.empty:
+                    continue
                 dx = (j - (len(a.times) - 1) / 2) * 0.012 * width
                 kw = dict(color=S9_COLT.get(T, None), marker="o", ms=5, lw=1, capsize=0, label=f"0–{T} ns")
-                ax[r_, 0].errorbar(g.x + dx, g.mean_mm, yerr=g.sem_mm, **kw)
-                ax[r_, 1].errorbar(g.x + dx, g.s68_mm, yerr=g.s68_err_mm, **kw)
+                # bins too small for a bootstrap carry no error bar (some matplotlib versions refuse an all-NaN yerr)
+                ax[r_, 0].errorbar(g.x + dx, g.mean_mm, yerr=np.nan_to_num(g.sem_mm.to_numpy()), **kw)
+                ax[r_, 1].errorbar(g.x + dx, g.s68_mm, yerr=np.nan_to_num(g.s68_err_mm.to_numpy()), **kw)
             ax[r_, 0].axhline(0, color="0.6", lw=0.7, ls=":")
             S.axes(ax[r_, 0], xl, f"Mean {names[c]} [mm]")
             S.axes(ax[r_, 1], xl, f"σ$_{{68}}$ of {names[c].split(' =')[0]} [mm]")
@@ -1728,6 +1734,51 @@ def cmd_study9(a):
                                          f"outside ±{rng:g} mm not shown"])
             fig.tight_layout()
             S.save(fig, out / f"study9_{var}_dist_t{T}")
+    # the anode-count effect depends on the sign of d: show dw and du against d separately for 1 and 2 anodes
+    dvar = next(v for v in S9_VARS if v[0] == "d_anode")
+    rows2 = []
+    for na_lab, na_mask in (("1 anode", (E.n_anodes == 1).to_numpy()), ("2 anodes", (E.n_anodes == 2).to_numpy())):
+        for lab, xc, m in s9_bins(E, "d_anode", "d_anode_mm", dvar[2], sel["tw10"] & na_mask):
+            for T in a.times:
+                for c in ("dw", "du"):
+                    v = res[T][c][m]
+                    v = v[np.isfinite(v)]
+                    if len(v) < a.min_n:
+                        continue
+                    p16, p50, p84 = band(v)
+                    rows2.append(dict(variable="d_anode_by_anodes", selection="tw10", anodes=na_lab, bin=lab, x=xc, time_ns=T,
+                                      coord=c, n=len(v), mean_mm=v.mean(), sem_mm=v.std() / math.sqrt(len(v)), sd_mm=v.std(),
+                                      median_mm=p50, s68_mm=0.5 * (p84 - p16), s68_err_mm=boot(s68, v, n=100)))
+    B2 = pd.DataFrame(rows2, columns=["variable", "selection", "anodes", "bin", "x", "time_ns", "coord", "n", "mean_mm", "sem_mm",
+                                      "sd_mm", "median_mm", "s68_mm", "s68_err_mm"])
+    B2.to_csv(out / "study9_d_anode_by_anodes.csv", index=False, float_format="%.6g")
+    fig, ax = plt.subplots(2, 2, figsize=(12.5, 9.5))
+    show_t = [T for T in (min(a.times), max(a.times))]
+    for r_, c in enumerate(("dw", "du")):
+        for na_lab, col_ in (("1 anode", "black"), ("2 anodes", "#D7191C")):
+            for T in show_t:
+                g = B2[(B2.coord == c) & (B2.time_ns == T) & (B2.anodes == na_lab)].sort_values("x")
+                if g.empty:
+                    continue
+                kw = dict(color=col_, marker="o", ms=5, lw=1, mfc=col_ if T == show_t[0] else "white",
+                          ls="-" if T == show_t[0] else "--", label=f"{na_lab}, 0–{T} ns")
+                ax[r_, 0].errorbar(g.x, g.mean_mm, yerr=np.nan_to_num(g.sem_mm.to_numpy()), **kw)
+                ax[r_, 1].errorbar(g.x, g.s68_mm, yerr=np.nan_to_num(g.s68_err_mm.to_numpy()), **kw)
+        ax[r_, 0].axhline(0, color="0.6", lw=0.7, ls=":")
+        S.axes(ax[r_, 0], dvar[4], f"Mean {names[c]} [mm]")
+        S.axes(ax[r_, 1], dvar[4], f"σ$_{{68}}$ of {names[c].split(' =')[0]} [mm]")
+        ax[r_, 1].set_ylim(0, None)
+    n1, n2 = int((sel["tw10"] & (E.n_anodes == 1).to_numpy()).sum()), int((sel["tw10"] & (E.n_anodes == 2).to_numpy()).sum())
+    n3 = int((sel["tw10"] & (E.n_anodes >= 3).to_numpy()).sum())
+    for a_ in ax.ravel():
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(lo, hi + 0.45 * (hi - lo))
+        S.label(a_, 0.04, 0.95, [f"{a.sample} sample, |θ$_w$| < 10°", f"1 anode: {n1:,}; 2 anodes: {n2:,} ({n3} with ≥ 3 not shown)"])
+        a_.legend(loc="upper right", fontsize=S.FS * 0.75, ncol=2)
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study9_d_anode_by_anodes")
     jdump(out / "summary.json", dict(version=VERSION, sample=a.sample, times_ns=a.times, n_crossings=len(E),
                                      selections={k: int(v.sum()) for k, v in sel.items()},
                                      definitions=dict(dw="0.85 (r_U + r_V) mm", du="8.5 (r_V - r_U) mm",
