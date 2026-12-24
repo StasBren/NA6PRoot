@@ -1469,7 +1469,7 @@ def event_panel(a_, s, i, T, title, S, n_sub=None, med=None, extra=""):
     dw = 0.85 * (st["U"]["res"] + st["V"]["res"])
     du = 8.5 * (st["V"]["res"] - st["U"]["res"])
     wires = f"{int(r.n_wires_5pct)} (lead {r.wire_frac_1:.2f}, 2nd {r.wire_frac_2:.2f})"
-    info = [f"{r.id}" + (f"  ({n_sub} in class, median Q$_{{aval}}$)" if n_sub else ""),
+    info = [f"{r.id}" + (f"  (median Q$_{{aval}}$ of {n_sub} such muons)" if n_sub else ""),
             f"θ$_w$ = {r.theta_w_deg:+.1f}°, θ$_u$ = {r.theta_u_deg:+.1f}°, d$_{{anode}}$ = {r.d_anode_mm:+.2f} mm",
             f"{int(r.n_primaries)} primaries, {int(r.n_clouds)} avalanches, Q$_{{aval}}$ = {r.Q_aval_fC:.0f} fC",
             f"Anodes > 5%: {wires}",
