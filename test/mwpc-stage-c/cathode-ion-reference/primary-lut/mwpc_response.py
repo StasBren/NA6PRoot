@@ -49,6 +49,12 @@ def die(msg):
     sys.exit(f"MWPC-RESPONSE FAILED: {msg}")
 
 
+def eb(ax, *args, yerr=None, xerr=None, **kw):
+    """errorbar with undefined errors drawn as none: some matplotlib versions refuse an error array with no finite value."""
+    fix = lambda e: None if e is None else np.nan_to_num(np.asarray(e, float), nan=0.0, posinf=0.0, neginf=0.0)
+    return ax.errorbar(*args, yerr=fix(yerr), xerr=fix(xerr), **kw)
+
+
 def fresh(p):
     p = Path(p)
     if p.exists():
@@ -386,11 +392,11 @@ def cmd_study3(a):
         for i, (c, lab) in enumerate((("w", "w"), ("u", "u"))):
             y, e = series(T, "all", f"{c}_s68")
             a_ = ax[0, 1] if c == "w" else ax[1, 0]
-            a_.errorbar(xs, y, yerr=e, **kw)
+            eb(a_, xs, y, yerr=e, **kw)
         for c, col in (("w", S.COL["U"]), ("u", S.COL["V"])):
             y, e = series(T, "all", f"{c}_d_s68")
             y0, _ = series(T, "all", f"{c}_s68")
-            ax[1, 1].errorbar(xs, 100 * y / y0[-1], yerr=100 * e / y0[-1], color=col, marker="o" if T == 100 else "s",
+            eb(ax[1, 1], xs, 100 * y / y0[-1], yerr=100 * e / y0[-1], color=col, marker="o" if T == 100 else "s",
                               mfc=col if T == 100 else "white", ls=S.LS[T], label=f"{c}, 0–{T} ns")
     for a_ in ax.ravel():
         a_.set_xticks(xs, xl)
@@ -421,7 +427,7 @@ def cmd_study3(a):
         for sel, col in zip(sels, cols):
             y, e = series(T, sel, f"{c}_s68")
             nsel = int(selection(E, sel).sum())
-            a_.errorbar(xs, y, yerr=e, color=col, marker="o", mfc=col if T == 100 else "white", ls=S.LS[T],
+            eb(a_, xs, y, yerr=e, color=col, marker="o", mfc=col if T == 100 else "white", ls=S.LS[T],
                         label=f"{SEL_TEXT[sel]} ({nsel:,})")
         a_.set_xticks(xs, xl)
         a_.set_xlim(0, 14)
@@ -541,7 +547,7 @@ def cmd_study4(a):
         ax[1, 0].legend(loc="upper right", handlelength=0)
         b = dep["Q_aval_fC"]
         ax[1, 1].fill_between(b.x_mean, b.p16, b.p84, color=S.COL["band"], lw=0, label="Central 68%")
-        ax[1, 1].errorbar(b.x_mean, b["mean"], yerr=b["sem"], fmt="o", color="k", label="Mean")
+        eb(ax[1, 1], b.x_mean, b["mean"], yerr=b["sem"], fmt="o", color="k", label="Mean")
         ax[1, 1].plot(b.x_mean, b.rms, "s--", color=S.COL["V"], mfc="white", label="SD about the bin mean")
         ax[1, 1].axhline(0, color="0.6", lw=0.8, ls=":")
         ax[1, 1].set_xscale("log")
@@ -562,8 +568,8 @@ def cmd_study4(a):
         for a_, (var, xl) in zip(ax.ravel(), (("n_primaries", "Primary electrons"), ("n_wires_5pct", "Anodes with > 5% of the charge"),
                                               ("abs_theta_u", "|θ$_u$| [deg]"), ("f_up", "Avalanche charge fraction above the anode plane"))):
             b = dep[var]
-            a_.errorbar(b.x_mean, b.rms, yerr=b.rms_err, fmt="o", color="k", label="SD(A$_{UV}$) about the bin mean")
-            a_.errorbar(b.x_mean, b["mean"], yerr=b["sem"], fmt="s", color=S.COL["V"], mfc="white", label="Mean A$_{UV}$")
+            eb(a_, b.x_mean, b.rms, yerr=b.rms_err, fmt="o", color="k", label="SD(A$_{UV}$) about the bin mean")
+            eb(a_, b.x_mean, b["mean"], yerr=b["sem"], fmt="s", color=S.COL["V"], mfc="white", label="Mean A$_{UV}$")
             a_.axhline(0, color="0.6", lw=0.8, ls=":")
             S.axes(a_, xl, "A$_{UV}$")
             lo, hi2 = a_.get_ylim()
@@ -788,12 +794,12 @@ def cmd_study2(a):
     for T in (100, 500):
         m = M[M.time_ns == T]
         kw = dict(color="k", marker="o", mfc="k" if T == 100 else "white", ls="none", ms=4)
-        ax[0, 1].errorbar(m.delta_mm, m.w_reco_rel_mean, yerr=m.w_reco_rel_sem, label=f"0–{T} ns", **kw)
-        ax[1, 0].errorbar(m.delta_mm, 1e3 * m.w_median, yerr=1e3 * m.w_median_err, label=f"Median, 0–{T} ns", **kw)
+        eb(ax[0, 1], m.delta_mm, m.w_reco_rel_mean, yerr=m.w_reco_rel_sem, label=f"0–{T} ns", **kw)
+        eb(ax[1, 0], m.delta_mm, 1e3 * m.w_median, yerr=1e3 * m.w_median_err, label=f"Median, 0–{T} ns", **kw)
         if T == 100:
-            ax[1, 0].errorbar(m.delta_mm + 0.012, 1e3 * m.w_bias, yerr=1e3 * m.w_bias_sem, color=S.COL["grey"], marker="s",
+            eb(ax[1, 0], m.delta_mm + 0.012, 1e3 * m.w_bias, yerr=1e3 * m.w_bias_sem, color=S.COL["grey"], marker="s",
                               ms=3, ls="none", mfc="white", lw=0.8, label="Mean, 0–100 ns")
-        ax[1, 1].errorbar(m.delta_mm, 1e3 * m.w_s68, yerr=1e3 * m.w_s68_err, label=f"0–{T} ns", **kw)
+        eb(ax[1, 1], m.delta_mm, 1e3 * m.w_s68, yerr=1e3 * m.w_s68_err, label=f"0–{T} ns", **kw)
     ax[0, 1].plot([-0.85, 0.85], [-0.85, 0.85], color="0.5", lw=0.8, ls=":", label="Ideal")
     ax[0, 1].set_ylim(-1.0, 1.0)
     ax[1, 0].axhline(0, color="0.5", lw=0.8, ls=":")
@@ -816,8 +822,8 @@ def cmd_study2(a):
     for T, row in ((100, 0), (500, 1)):
         for d, g in D[D.time_ns == T].groupby("d_mm"):
             kw = dict(color=dcol[d], marker="o", ms=4, ls="-" if d == 0 else "none", lw=0.8, label=f"d = {d:.2f} mm")
-            ax[row, 0].errorbar(g.delta_mm, 1e3 * g.w_median, yerr=1e3 * g.w_median_err, **kw)
-            ax[row, 1].errorbar(g.delta_mm, 1e3 * g.u_median, yerr=1e3 * g.u_median_err, **kw)
+            eb(ax[row, 0], g.delta_mm, 1e3 * g.w_median, yerr=1e3 * g.w_median_err, **kw)
+            eb(ax[row, 1], g.delta_mm, 1e3 * g.u_median, yerr=1e3 * g.u_median_err, **kw)
         S.axes(ax[row, 0], "True w − strip centre [mm]", f"Median Δw, 0–{T} ns [μm]")
         S.axes(ax[row, 1], "True w − strip centre [mm]", f"Median Δu, 0–{T} ns [μm]")
     for a_ in ax.ravel():
@@ -879,7 +885,7 @@ def cmd_study2sep(a):
     fig, ax = plt.subplots(1, 2, figsize=(11, 4.6))
     for a_, T in zip(ax, (100, 500)):
         b = B[B.time_ns == T]
-        a_.errorbar(b.delta_mm, b.measured_median_um, yerr=b.measured_err_um, fmt="o", color="k", ms=4,
+        eb(a_, b.delta_mm, b.measured_median_um, yerr=b.measured_err_um, fmt="o", color="k", ms=4,
                     label="Simulation: median bias")
         a_.plot(b.delta_mm, b.model_window_um, "-", color=S.COL["V"], lw=1.5, label="Model: 11-strip window")
         a_.plot(b.delta_mm, b.truncation_um, "--", color=S.COL["orange"], lw=1.2, label="of which: window truncation")
@@ -1009,7 +1015,7 @@ def cmd_study8(a):
         for T in (100, 500):
             for nb, ls in ((False, "-"), (True, "--")):
                 g = D[(D.time_ns == T) & (D.neighbours == nb)]
-                a_.errorbar(g.qth_fC, g[col], yerr=g[err] if err else None, color="k" if T == 100 else S.COL["V"],
+                eb(a_, g.qth_fC, g[col], yerr=g[err] if err else None, color="k" if T == 100 else S.COL["V"],
                             marker="o" if not nb else "s", mfc="white" if nb else None, ms=3.5, ls=ls, lw=1.0,
                             label=f"0–{T} ns" + (", + neighbours" if nb else ""))
         a_.set_xscale("log")
@@ -1213,8 +1219,8 @@ def cmd_study7(a):
             ax[0, 0].plot(t, 0.5 * (g[f"U_contain_{n}"] + g[f"V_contain_{n}"]), mk + "-", color=col, ms=4, lw=0.9,
                           label=f"{n} strip{'s' if n > 1 else ''}" if sel == "normal" else None)
         ax[0, 1].plot(t, 0.5 * (g.U_width_median + g.V_width_median), "o-", color=col, label=lab)
-        ax[1, 0].errorbar(t, 1e3 * g.w_s68, yerr=1e3 * g.w_s68_err, fmt="o-", color=col, label=lab)
-        ax[1, 1].errorbar(t, g.u_s68, yerr=g.u_s68_err, fmt="o-", color=col, label=lab)
+        eb(ax[1, 0], t, 1e3 * g.w_s68, yerr=1e3 * g.w_s68_err, fmt="o-", color=col, label=lab)
+        eb(ax[1, 1], t, g.u_s68, yerr=g.u_s68_err, fmt="o-", color=col, label=lab)
     for a_ in ax.ravel():
         a_.set_xscale("log")
     ax[0, 0].set_ylim(0, 1.35)
@@ -1681,8 +1687,8 @@ def cmd_study9(a):
                 dx = (j - (len(a.times) - 1) / 2) * 0.012 * width
                 kw = dict(color=S9_COLT.get(T, None), marker="o", ms=5, lw=1, capsize=0, label=f"0–{T} ns")
                 # bins too small for a bootstrap carry no error bar (some matplotlib versions refuse an all-NaN yerr)
-                ax[r_, 0].errorbar(g.x + dx, g.mean_mm, yerr=np.nan_to_num(g.sem_mm.to_numpy()), **kw)
-                ax[r_, 1].errorbar(g.x + dx, g.s68_mm, yerr=np.nan_to_num(g.s68_err_mm.to_numpy()), **kw)
+                eb(ax[r_, 0], g.x + dx, g.mean_mm, yerr=np.nan_to_num(g.sem_mm.to_numpy()), **kw)
+                eb(ax[r_, 1], g.x + dx, g.s68_mm, yerr=np.nan_to_num(g.s68_err_mm.to_numpy()), **kw)
             ax[r_, 0].axhline(0, color="0.6", lw=0.7, ls=":")
             S.axes(ax[r_, 0], xl, f"Mean {names[c]} [mm]")
             S.axes(ax[r_, 1], xl, f"σ$_{{68}}$ of {names[c].split(' =')[0]} [mm]")
@@ -1762,8 +1768,8 @@ def cmd_study9(a):
                     continue
                 kw = dict(color=col_, marker="o", ms=5, lw=1, mfc=col_ if T == show_t[0] else "white",
                           ls="-" if T == show_t[0] else "--", label=f"{na_lab}, 0–{T} ns")
-                ax[r_, 0].errorbar(g.x, g.mean_mm, yerr=np.nan_to_num(g.sem_mm.to_numpy()), **kw)
-                ax[r_, 1].errorbar(g.x, g.s68_mm, yerr=np.nan_to_num(g.s68_err_mm.to_numpy()), **kw)
+                eb(ax[r_, 0], g.x, g.mean_mm, yerr=np.nan_to_num(g.sem_mm.to_numpy()), **kw)
+                eb(ax[r_, 1], g.x, g.s68_mm, yerr=np.nan_to_num(g.s68_err_mm.to_numpy()), **kw)
         ax[r_, 0].axhline(0, color="0.6", lw=0.7, ls=":")
         S.axes(ax[r_, 0], dvar[4], f"Mean {names[c]} [mm]")
         S.axes(ax[r_, 1], dvar[4], f"σ$_{{68}}$ of {names[c].split(' =')[0]} [mm]")
