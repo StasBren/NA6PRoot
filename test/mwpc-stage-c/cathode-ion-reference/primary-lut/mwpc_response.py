@@ -1793,6 +1793,272 @@ def cmd_study9(a):
                                      min_n=a.min_n))
     print(B.to_string(index=False, max_rows=40))
 
+
+# ========================================================================================================== study 10
+def s10_clusters(lab0, q, thr, valley):
+    """clusters in one plane from contiguous strip charges q (labels lab0, lab0+1, ...): peaks above thr; two neighbouring
+    peaks stay separate if the lowest strip between them is below valley x the smaller peak; the valley strip is shared
+    half and half; only strips >= thr enter a cluster. Returns [(centroid label, charge)] sorted by centroid."""
+    n = len(q)
+    pk = [i for i in range(n) if q[i] >= thr and (i == 0 or q[i] > q[i - 1]) and (i == n - 1 or q[i] >= q[i + 1])]
+    if not pk:
+        return []
+    keep, cuts = [pk[0]], []
+    for j in pk[1:]:
+        i = keep[-1]
+        v = i + int(np.argmin(q[i:j + 1]))
+        if q[v] < valley * min(q[i], q[j]):
+            keep.append(j)
+            cuts.append(v)
+        elif q[j] > q[i]:
+            keep[-1] = j
+    bounds = [0] + cuts + [n - 1]
+    out = []
+    for c in range(len(keep)):
+        lo, hi = bounds[c], bounds[c + 1]
+        w = q[lo:hi + 1].copy()
+        if c > 0:
+            w[0] *= 0.5
+        if c < len(keep) - 1:
+            w[-1] *= 0.5
+        w = np.where(q[lo:hi + 1] >= thr, w, 0.0)
+        tot = w.sum()
+        if tot > 0:
+            out.append((lab0 + lo + float((w * np.arange(hi - lo + 1)).sum() / tot), float(tot)))
+    return sorted(out)
+
+
+def s10_plane(L, q, i):
+    ok = np.isfinite(q[i])
+    return L[i][ok].astype(int), q[i][ok]
+
+
+def s10_overlay(la, qa, lb, qb):
+    lo, hi = min(la.min(), lb.min()), max(la.max(), lb.max())
+    arr = np.zeros(hi - lo + 1)
+    np.add.at(arr, la - lo, qa)
+    np.add.at(arr, lb - lo, qb)
+    return lo, arr
+
+
+def s10_dense(la, qa):
+    lo = la.min()
+    arr = np.zeros(la.max() - lo + 1)
+    np.add.at(arr, la - lo, qa)
+    return lo, arr
+
+
+def cmd_study10(a):
+    """two tracks close together: exact overlays of two Geant4 crossings (induced charge is linear), the second moved
+    along the wire by an integer number of strips (both strip planes repeat every 1.7 mm in w); cluster separation,
+    centroid pull, U/V pairing by charge and the extra position error, against the separation in each plane."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    s = Sample(a.extract, a.sample)
+    missing = [T for T in a.times if T not in s.times]
+    if missing:
+        die(f"extract has no integral at {missing} ns (has {s.times})")
+    E = s.E
+    sel = selection(E, a.selection)
+    phase = np.round(np.mod((E.u_mid_mm - E.d_anode_mm).to_numpy(), 3.0), 3) % 3.0
+    rng = np.random.default_rng(a.seed)
+    idx = np.where(sel)[0]
+    groups = {}
+    for i in idx:
+        groups.setdefault(phase[i], []).append(i)
+    groups = {k: np.array(sorted(v, key=lambda j: E.u_mid_mm.iat[j])) for k, v in groups.items() if len(v) > 1}
+    if not groups:
+        die("no two crossings share a wire grid")
+    keys = list(groups)
+    wts = np.array([len(groups[k]) for k in keys], float)
+    xU, xV, um = E.x_U.to_numpy(), E.x_V.to_numpy(), E.u_mid_mm.to_numpy()
+    pairs = []
+    tries = 0
+    while len(pairs) < a.pairs and tries < 50 * a.pairs:
+        tries += 1
+        g = groups[keys[rng.choice(len(keys), p=wts / wts.sum())]]
+        ia = g[rng.integers(len(g))]
+        lo, hi = np.searchsorted(um[g], [um[ia] - a.du_max, um[ia] + a.du_max])
+        if hi - lo < 2:
+            continue
+        ib = g[lo + rng.integers(hi - lo)]
+        if ib == ia:
+            continue
+        target = rng.uniform(-a.sep_max, a.sep_max)
+        k = int(round(target - (xU[ib] - xU[ia])))
+        pairs.append((ia, ib, k))
+    if len(pairs) < a.pairs:
+        die(f"only {len(pairs)} pairs found within |du| < {a.du_max} mm")
+    out = fresh(a.out)
+    rows, examples = [], {}
+    for T in a.times:
+        P = {p: s.q(p, T) for p in "UV"}
+        single = {}
+        for p in "UV":
+            L, q = P[p]
+            for i in set([i for pr in pairs for i in pr[:2]]):
+                la, qa = s10_plane(L, q, i)
+                lo, arr = s10_dense(la, qa)
+                single[(p, i)] = s10_clusters(lo, arr, a.thr, a.valley)
+        for n_, (ia, ib, k) in enumerate(pairs):
+            r = dict(time_ns=T, pair=n_, a=E.id.iat[ia], b=E.id.iat[ib], shift_strips=k)
+            truth = {"A": (xU[ia], xV[ia]), "B": (xU[ib] + k, xV[ib] + k)}
+            r["sep_U"] = truth["B"][0] - truth["A"][0]
+            r["sep_V"] = truth["B"][1] - truth["A"][1]
+            r["dw_true_mm"] = 0.85 * (r["sep_U"] + r["sep_V"])
+            r["du_true_mm"] = 8.5 * (r["sep_V"] - r["sep_U"])
+            cl = {}
+            for p, j in (("U", 0), ("V", 1)):
+                L, q = P[p]
+                la, qa = s10_plane(L, q, ia)
+                lb, qb = s10_plane(L, q, ib)
+                lo, arr = s10_overlay(la, qa, lb + k, qb)
+                c = s10_clusters(lo, arr, a.thr, a.valley)
+                cl[p] = c
+                sa, sb = single[(p, ia)], single[(p, ib)]
+                r[f"n_{p}"] = len(c)
+                r[f"single_ok_{p}"] = int(len(sa) == 1 and len(sb) == 1)
+                if len(c) == 2 and len(sa) == 1 and len(sb) == 1:
+                    ca, cb = sa[0][0], sb[0][0] + k
+                    first_a = ca <= cb
+                    c_a, c_b = (c[0], c[1]) if first_a else (c[1], c[0])
+                    away = 1.0 if cb >= ca else -1.0          # pull counted positive towards the other track
+                    r[f"pull_A_{p}"] = (c_a[0] - ca) * away
+                    r[f"pull_B_{p}"] = -(c_b[0] - cb) * away
+                    r[f"res_A_{p}"], r[f"res_B_{p}"] = c_a[0] - truth["A"][j], c_b[0] - truth["B"][j]
+                    r[f"Q_A_{p}"], r[f"Q_B_{p}"] = c_a[1], c_b[1]
+                    r[f"single_res_A_{p}"], r[f"single_res_B_{p}"] = ca - truth["A"][j], cb - truth["B"][j]
+            if r["n_U"] == 2 and r["n_V"] == 2 and "Q_A_U" in r and "Q_A_V" in r:
+                asym = lambda x, y: abs(x - y) / (x + y)
+                good = asym(r["Q_A_U"], r["Q_A_V"]) + asym(r["Q_B_U"], r["Q_B_V"])
+                swap = asym(r["Q_A_U"], r["Q_B_V"]) + asym(r["Q_B_U"], r["Q_A_V"])
+                r["pair_correct"] = int(good <= swap)
+                r["charge_ratio"] = min(r["Q_A_U"] + r["Q_A_V"], r["Q_B_U"] + r["Q_B_V"]) / max(r["Q_A_U"] + r["Q_A_V"], r["Q_B_U"] + r["Q_B_V"])
+                for t in "AB":
+                    r[f"ddw_{t}_mm"] = 0.85 * ((r[f"res_{t}_U"] + r[f"res_{t}_V"]) - (r[f"single_res_{t}_U"] + r[f"single_res_{t}_V"]))
+                    r[f"ddu_{t}_mm"] = 8.5 * ((r[f"res_{t}_V"] - r[f"res_{t}_U"]) - (r[f"single_res_{t}_V"] - r[f"single_res_{t}_U"]))
+            rows.append(r)
+            if T == a.times[0]:
+                for tgt in (1.5, 2.5, 3.5, 5.0):
+                    dist = abs(abs(r["sep_U"]) - tgt)
+                    if dist < examples.get(tgt, (9, None))[0] and r.get("single_ok_U"):
+                        examples[tgt] = (dist, (ia, ib, k, r["sep_U"]))
+    R_ = pd.DataFrame(rows)
+    R_.to_csv(out / "study10_pairs.csv", index=False, float_format="%.6g")
+    # ---- binned summaries against |separation| in that plane
+    edges = np.arange(0, a.sep_max + 1e-9, 0.25)
+    B = []
+    for T in a.times:
+        G = R_[R_.time_ns == T]
+        for p in "UV":
+            sep = G[f"sep_{p}"].abs().to_numpy()
+            ok = G[f"single_ok_{p}"].to_numpy() == 1
+            for lo, hi in zip(edges[:-1], edges[1:]):
+                m = ok & (sep >= lo) & (sep < hi)
+                if m.sum() < a.min_n:
+                    continue
+                g = G[m]
+                res2 = (g[f"n_{p}"] == 2)
+                pulls = np.concatenate([g[f"pull_A_{p}"].dropna(), g[f"pull_B_{p}"].dropna()])
+                row = dict(time_ns=T, plane=p, lo=lo, hi=hi, x=0.5 * (lo + hi), n=int(m.sum()),
+                           p_two=float(res2.mean()), p_two_err=float(math.sqrt(max(res2.mean() * (1 - res2.mean()), 1e-12) / m.sum())),
+                           p_one=float((g[f"n_{p}"] == 1).mean()), p_more=float((g[f"n_{p}"] > 2).mean()))
+                if len(pulls) >= a.min_n:
+                    row.update(pull_mean=float(pulls.mean()), pull_sem=float(pulls.std() / math.sqrt(len(pulls))),
+                               pull_s68=s68(pulls), pull_s68_err=boot(s68, pulls, n=100))
+                B.append(row)
+        sepU = G.sep_U.abs().to_numpy()
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            m = (sepU >= lo) & (sepU < hi) & G.pair_correct.notna().to_numpy() if "pair_correct" in G else np.zeros(len(G), bool)
+            if m.sum() < a.min_n:
+                continue
+            g = G[m]
+            ddw = np.concatenate([g.ddw_A_mm, g.ddw_B_mm]); ddu = np.concatenate([g.ddu_A_mm, g.ddu_B_mm])
+            both = ((G.n_U == 2) & (G.n_V == 2))[(sepU >= lo) & (sepU < hi)].mean()
+            B.append(dict(time_ns=T, plane="UV", lo=lo, hi=hi, x=0.5 * (lo + hi), n=int(m.sum()), p_both=float(both),
+                          pair_correct=float(g.pair_correct.mean()),
+                          pair_correct_err=float(math.sqrt(max(g.pair_correct.mean() * (1 - g.pair_correct.mean()), 1e-12) / m.sum())),
+                          ddw_mean=float(np.mean(ddw)), ddw_s68=s68(ddw), ddu_mean=float(np.mean(ddu)), ddu_s68=s68(ddu)))
+    B = pd.DataFrame(B)
+    B.to_csv(out / "study10_bins.csv", index=False, float_format="%.6g")
+    # fake splits of single tracks (reference)
+    fake = {T: {p: float(np.mean([len(v) != 1 for (pp, i), v in single.items() if pp == p])) for p in "UV"} for T in a.times[-1:]}
+    # ---- figures
+    colT = {a.times[0]: "black", a.times[-1]: "#D7191C"}
+    info = [f"{a.sample} sample, {SEL_TEXT[a.selection]}: {len(pairs):,} overlaid pairs", f"strip threshold {a.thr:g} fC, valley < {a.valley:g} × smaller peak"]
+    fig, ax = plt.subplots(2, 2, figsize=(12.5, 9.5))
+    for T in a.times:
+        c_ = colT.get(T, None)
+        for p, mk in (("U", "o"), ("V", "s")):
+            g = B[(B.time_ns == T) & (B.plane == p)]
+            eb(ax[0, 0], g.x, g.p_two, yerr=g.p_two_err, color=c_, marker=mk, mfc=c_ if p == "U" else "white", ls="-", label=f"{p}, 0–{T} ns")
+            gg = g.dropna(subset=["pull_mean"])
+            eb(ax[1, 0], gg.x, gg.pull_mean, yerr=gg.pull_sem, color=c_, marker=mk, mfc=c_ if p == "U" else "white", ls="-", label=f"{p}, 0–{T} ns")
+            eb(ax[1, 1], gg.x, gg.pull_s68, yerr=gg.pull_s68_err, color=c_, marker=mk, mfc=c_ if p == "U" else "white", ls="-", label=f"{p}, 0–{T} ns")
+        g = B[(B.time_ns == T) & (B.plane == "UV")]
+        if len(g):
+            eb(ax[0, 1], g.x, g.pair_correct, yerr=g.pair_correct_err, color=c_, marker="D", ls="-", label=f"correct U/V pairing, 0–{T} ns")
+            ax[0, 1].plot(g.x, g.p_both, color=c_, ls=":", label=f"both planes split, 0–{T} ns")
+    S.axes(ax[0, 0], "|separation| in that plane [strips]", "Probability of two clusters")
+    S.axes(ax[0, 1], "|separation| in U [strips]", "Fraction")
+    S.axes(ax[1, 0], "|separation| in that plane [strips]", "Mean centroid pull towards the other track [strips]")
+    S.axes(ax[1, 1], "|separation| in that plane [strips]", "σ$_{68}$ of the pull [strips]")
+    for a_ in ax.ravel():
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(min(lo, 0), hi + 0.5 * (hi - lo))
+        S.label(a_, 0.04, 0.95, info)
+        a_.legend(loc="upper right", fontsize=S.FS * 0.7, ncol=2)
+    ax[1, 0].axhline(0, color="0.6", lw=0.7, ls=":")
+    for a_ in (ax[0, 0], ax[0, 1]):
+        a_.set_ylim(0, 1.5)
+    for a_, t in zip(ax.ravel(), "abcd"):
+        S.tag(a_, f"({t})")
+    fig.tight_layout()
+    S.save(fig, out / "study10_two_tracks")
+    # extra position error for correctly paired, split tracks
+    fig, ax = plt.subplots(1, 2, figsize=(12.5, 5.2))
+    for T in a.times:
+        g = B[(B.time_ns == T) & (B.plane == "UV")]
+        if not len(g):
+            continue
+        c_ = colT.get(T, None)
+        ax[0].plot(g.x, g.ddw_s68, "o-", color=c_, label=f"σ$_{{68}}$, 0–{T} ns"); ax[0].plot(g.x, g.ddw_mean, "o--", color=c_, mfc="white", label=f"mean, 0–{T} ns")
+        ax[1].plot(g.x, g.ddu_s68, "o-", color=c_, label=f"σ$_{{68}}$, 0–{T} ns"); ax[1].plot(g.x, g.ddu_mean, "o--", color=c_, mfc="white", label=f"mean, 0–{T} ns")
+    S.axes(ax[0], "|separation| in U [strips]", "Extra Δw from the other track [mm]")
+    S.axes(ax[1], "|separation| in U [strips]", "Extra Δu from the other track [mm]")
+    for a_ in ax:
+        a_.axhline(0, color="0.6", lw=0.7, ls=":")
+        lo, hi = a_.get_ylim()
+        a_.set_ylim(lo, hi + 0.5 * (hi - lo))
+        S.label(a_, 0.04, 0.95, info[:1] + ["both planes split into two; change w.r.t. the same track alone"])
+        a_.legend(loc="upper right", fontsize=S.FS * 0.75, ncol=2)
+    fig.tight_layout()
+    S.save(fig, out / "study10_extra_error")
+    # examples: U strips of single overlays
+    T = a.times[0]
+    L, q = s.q("U", T)
+    fig, ax = plt.subplots(1, len(examples), figsize=(3.4 * max(1, len(examples)), 4.2), squeeze=False)
+    for a_, (tgt, (_, (ia, ib, k, sepu))) in zip(ax[0], sorted(examples.items())):
+        la, qa = s10_plane(L, q, ia); lb, qb = s10_plane(L, q, ib)
+        lo, arr = s10_overlay(la, qa, lb + k, qb)
+        a_.bar(la - lo, qa, width=1, fill=False, edgecolor="0.5", lw=1, label="track A alone")
+        a_.bar(lb + k - lo, qb, width=1, fill=False, edgecolor="#2B5BA8", lw=1, ls="--", label="track B alone")
+        a_.step(np.arange(len(arr)), arr, where="mid", color="black", lw=1.6, label="sum")
+        for cx, cq in s10_clusters(lo, arr, a.thr, a.valley):
+            a_.axvline(cx - lo, color="#D7191C", lw=1.2)
+        S.axes(a_, "U strip (relative)", f"Charge per strip, 0–{T} ns [fC]")
+        lo_, hi_ = a_.get_ylim(); a_.set_ylim(0, hi_ * 1.45)
+        a_.set_title(f"separation {abs(sepu):.2f} strips", fontsize=S.FS)
+        a_.legend(loc="upper right", fontsize=S.FS * 0.65)
+    fig.tight_layout()
+    S.save(fig, out / "study10_examples")
+    jdump(out / "summary.json", dict(version=VERSION, sample=a.sample, selection=a.selection, pairs=len(pairs), times_ns=a.times,
+                                     thr_fC=a.thr, valley=a.valley, du_max_mm=a.du_max, sep_max_strips=a.sep_max, seed=a.seed,
+                                     wire_grid_phases=len(groups), single_track_not_one_cluster=fake,
+                                     method="exact overlay of two crossings; second moved by an integer number of strips along w"))
+    print(B.to_string(index=False, max_rows=60))
+
 # ========================================================================================================== selftest
 def make_mock(root, n=400, seed=3, pitch=False):
     """fake strip_incidence_v2 tree in the real file layouts (events.csv, waveforms.f32, extract jsons, moments, heed)."""
@@ -1899,6 +2165,15 @@ def cmd_selftest(a):
     except SystemExit:
         pass
     cmd_study9(ns(extract=str(tmp / "ex400"), out=str(tmp / "study9"), sample="native", times=S9_TIMES, min_n=5))
+    cmd_study10(ns(extract=str(tmp / "ex"), out=str(tmp / "study10"), sample="native", selection="all", times=[100, 500],
+                   pairs=400, thr=0.5, valley=0.8, du_max=30.0, sep_max=8.0, min_n=5, seed=10))
+    P10 = pd.read_csv(tmp / "study10" / "study10_pairs.csv")
+    assert len(P10) == 800 and {"n_U", "n_V", "sep_U", "sep_V"} <= set(P10.columns)
+    far = P10[(P10.sep_U.abs() > 6) & (P10.single_ok_U == 1)]
+    assert len(far) == 0 or (far.n_U == 2).mean() > 0.9, "well separated mock tracks not split"
+    # cluster finder on a hand-made profile: two peaks 4 strips apart split, 1 strip apart merge
+    two = np.array([0, 1, 5, 1, 0.2, 1, 5, 1, 0.0]); one = np.array([0, 1, 5, 4, 1, 0])
+    assert len(s10_clusters(0, two, 0.5, 0.8)) == 2 and len(s10_clusters(0, one, 0.5, 0.8)) == 1
     B9 = pd.read_csv(tmp / "study9" / "study9_bins.csv")
     assert set(B9.time_ns) == set(S9_TIMES) and set(B9.coord) == {"dw", "du"}
     # centroid of the mock profile sits on the truth (symmetric profile, window fully containing it)
@@ -1975,6 +2250,19 @@ def main():
     p.add_argument("--sample", default="native")
     p.add_argument("--times", type=int, nargs="+", default=S9_TIMES)
     p.add_argument("--min-n", type=int, default=30, help="bins with fewer crossings are not shown")
+    p = sp.add_parser("study10")
+    p.add_argument("extract")
+    p.add_argument("--out", required=True)
+    p.add_argument("--sample", default="native")
+    p.add_argument("--selection", default="all", choices=sorted(SEL_TEXT))
+    p.add_argument("--times", type=int, nargs="+", default=[100, 500])
+    p.add_argument("--pairs", type=int, default=20000)
+    p.add_argument("--thr", type=float, default=0.5, help="strip threshold on integrated charge [fC]")
+    p.add_argument("--valley", type=float, default=0.8, help="split two peaks if the valley is below this fraction of the smaller")
+    p.add_argument("--du-max", type=float, default=6.0, help="max |u_B - u_A| [mm] of a pair (keeps the V separation close to U)")
+    p.add_argument("--sep-max", type=float, default=8.0, help="max |separation| in U [strips]")
+    p.add_argument("--min-n", type=int, default=30)
+    p.add_argument("--seed", type=int, default=10)
     sp.add_parser("selftest")
     a = ap.parse_args()
     out = Path(a.out).expanduser() if getattr(a, "out", None) else None
@@ -1994,7 +2282,7 @@ def main():
 def run_cmd(a):
     {"extract": cmd_extract, "study2sep": cmd_study2sep, "study8": cmd_study8, "study8cmp": cmd_study8cmp, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
      "timing": cmd_timing, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
-     "study9": cmd_study9, "selftest": cmd_selftest}[a.cmd](a)
+     "study9": cmd_study9, "study10": cmd_study10, "selftest": cmd_selftest}[a.cmd](a)
 
 
 if __name__ == "__main__":
