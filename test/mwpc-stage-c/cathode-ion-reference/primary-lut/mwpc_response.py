@@ -1483,6 +1483,40 @@ def event_panel(a_, s, i, T, title, S, n_sub=None, med=None, extra=""):
     return dict(id=r.id, dw_mm=dw, du_mm=du, **{f"{p}_{k}": v for p in "UV" for k, v in st[p].items()})
 
 
+def aligned_panel(a_, s, i, T, title, S, n_sub=None):
+    """the same muon as event_panel, each plane drawn against strip minus ITS OWN true strip coordinate, as a fraction
+    of that plane's charge: both truths sit at 0, so the two profiles and their centroid offsets compare directly."""
+    r = s.E.iloc[i]
+    st = {}
+    for p, mk in (("U", "o"), ("V", "s")):
+        L, q = s.q(p, T)
+        L, q = L[i], q[i]
+        ok = np.isfinite(q)
+        L, q = L[ok], q[ok]
+        x = r[f"x_{p}"]
+        tot = q.sum()
+        cen = (q * L).sum() / tot
+        st[p] = cen - x
+        a_.plot(L - x, q / tot, mk + "-", color=S.COL[p], mfc="white" if p == "V" else S.COL[p], ms=6, lw=1.2,
+                label=f"{p}: centroid − truth = {cen - x:+.3f} strip")
+        a_.axvline(cen - x, color=S.COL[p], lw=1.1)
+    a_.axvline(0, color="k", ls="--", lw=1.1)
+    dw = 0.85 * (st["U"] + st["V"])
+    du = 8.5 * (st["V"] - st["U"])
+    info = [f"{r.id}" + (f"  (median Q$_{{aval}}$ of {n_sub} such muons)" if n_sub else ""),
+            f"θ$_w$ = {r.theta_w_deg:+.1f}°, θ$_u$ = {r.theta_u_deg:+.1f}°, d$_{{anode}}$ = {r.d_anode_mm:+.2f} mm",
+            f"Δw = 0.85 (r$_U$ + r$_V$) = {dw * 1e3:+.0f} μm",
+            f"Δu = 8.5 (r$_V$ − r$_U$) = {du * 1e3:+.0f} μm"]
+    a_.set_xlim(-6.5, 6.5)
+    lo, hi = a_.get_ylim()
+    a_.set_ylim(0, hi * 1.75)
+    S.axes(a_, "Strip − true strip coordinate of the same plane [strips]", f"Fraction of plane charge, 0–{T} ns")
+    S.label(a_, 0.03, 0.96, info, step=0.062)
+    a_.text(0.97, 0.96, title, transform=a_.transAxes, ha="right", va="top", fontsize=S.FS * 0.95)
+    a_.legend(loc="upper right", bbox_to_anchor=(1, 0.70), fontsize=S.FS * 0.8)
+    return dict(rU_strip=st["U"], rV_strip=st["V"], dw_mm=dw, du_mm=du)
+
+
 def cmd_study1(a):
     import atlas_style as S
     import matplotlib.pyplot as plt
@@ -1511,6 +1545,14 @@ def cmd_study1(a):
         fig.legend(handles=h, loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0))
         fig.tight_layout(rect=(0, 0.04, 1, 1))
         S.save(fig, out / f"study1_individual_muons_t{T}")
+        fig, ax = plt.subplots(2, 2, figsize=(12.5, 9.5))
+        for a_, (title, i, n, med) in zip(ax.ravel(), picks):
+            aligned_panel(a_, sc, i, T, title, S, n_sub=n)
+        ha = [Line2D([], [], color="k", ls="--", label="True position (0 in both planes)"),
+              Line2D([], [], color="k", ls="-", label="Charge-weighted centroid of each plane")]
+        fig.legend(handles=ha, loc="lower center", ncol=2, bbox_to_anchor=(0.5, 0.0))
+        fig.tight_layout(rect=(0, 0.04, 1, 1))
+        S.save(fig, out / f"study1_individual_muons_aligned_t{T}")
         fig, a_ = plt.subplots(figsize=(7.5, 5.6))
         r = En.loc[iu]
         rec = event_panel(a_, na, iu, T, "largest Heed cluster", S,
