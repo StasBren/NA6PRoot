@@ -109,7 +109,8 @@ def aval_of(path):
                 lead_wire=int(q.index[0]), f_up=float((N * (1 + m.A.to_numpy(float)) / 2).sum() / tot) if tot > 0 else np.nan)
 
 
-def extract_sample(sd, out, workers):
+def extract_sample(sd, out, workers, times=None):
+    times = list(times or TIMES)
     import mip_chain_c33 as MC
     t0 = time.time()
     run = MC.Run(sd / "run")
@@ -142,7 +143,7 @@ def extract_sample(sd, out, workers):
         die(f"{sd.name}: moments cloud count differs from the K2A run")
     # strips
     planes = {p: dict(off=[0], lab=[], ion=[], ele=[]) for p in "UV"}
-    nb_t = [int(math.floor(T / 10.0 + 1e-9)) for T in TIMES]
+    nb_t = [int(math.floor(T / 10.0 + 1e-9)) for T in times]
     for i, r in enumerate(acc.itertuples(index=False)):
         if float(r.dt_ns) != 10.0:
             die("dt != 10 ns")
@@ -166,17 +167,21 @@ def extract_sample(sd, out, workers):
         arr[f"{p}_ele"] = np.concatenate(P["ele"])
         E[f"n_strips_{p}"] = np.diff(arr[f"{p}_off"])
     # parity with the run's own plane integrals (ion+electron per plane) at every time
+    unchecked = [T for T in times if f"U_ion_fC_t{T}" not in acc.columns]
     for p in "UV":
-        for k, T in enumerate(TIMES):
+        for k, T in enumerate(times):
+            if T in unchecked:      # the run stores no integral at this time: the same waveforms, no independent check
+                continue
             s = np.add.reduceat(arr[f"{p}_ion"][:, k] + arr[f"{p}_ele"][:, k], arr[f"{p}_off"][:-1])
             ref = acc[f"{p}_ion_fC_t{T}"].to_numpy(float) + acc[f"{p}_electron_fC_t{T}"].to_numpy(float)
             if not np.allclose(s, ref, rtol=1e-4, atol=1e-4):
                 die(f"{sd.name}: plane {p} charge at {T} ns differs from the run's integral")
     o = fresh(out / sd.name)
     E.drop(columns=["k2a_clouds"]).to_csv(o / "events.csv", index=False, float_format="%.9g")
-    np.savez_compressed(o / "strips.npz", times=np.array(TIMES), **arr)
+    np.savez_compressed(o / "strips.npz", times=np.array(times), **arr)
     print(f"  wrote {o} ({time.time() - t0:.0f} s)", flush=True)
-    return dict(crossings=len(E), seconds=time.time() - t0, run=str(sd / "run"),
+    return dict(crossings=len(E), seconds=time.time() - t0, run=str(sd / "run"), times_ns=times,
+                times_without_run_integral=unchecked,
                 run_meta={k: run.meta[k] for k in ("driver", "kernel_id", "config", "manifest_sha256")})
 
 
@@ -186,10 +191,14 @@ def cmd_extract(a):
     for s in a.samples.split(","):
         if not (base / s / "run" / "run.json").is_file():
             die(f"{base / s}/run/run.json missing: is the run complete?")
+    extra = list(getattr(a, "extra_times", None) or [])
+    if any(T % 10 or T <= 0 or T > 7000 for T in extra):
+        die("added integration times must be multiples of 10 ns in (0, 7000]")
+    times = sorted(set(TIMES) | set(extra))
     out = fresh(Path(a.out).expanduser())
-    man = dict(version=VERSION, source=str(base), times_ns=TIMES, samples={})
+    man = dict(version=VERSION, source=str(base), times_ns=times, samples={})
     for s in a.samples.split(","):
-        man["samples"][s] = extract_sample(base / s, out, a.workers)
+        man["samples"][s] = extract_sample(base / s, out, a.workers, times)
     jdump(out / "manifest.json", man)
     print("done", out)
 
@@ -1598,6 +1607,135 @@ def cmd_study1(a):
     print(P.to_string(index=False))
 
 
+
+# =========================================================================================================== study 9
+S9_TIMES = [100, 200, 400, 500]
+S9_COLT = {100: "black", 200: "#2B5BA8", 400: "#1A9850", 500: "#D7191C"}
+S9_VARS = [  # name, column, edges or categories, base selection, x label
+    ("theta_w", "abs_tw", [0, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45], "all", "|θ$_w$|, tilt along the wires [deg]"),
+    ("theta_u", "abs_tu", [0, 2, 5, 10, 15, 20, 30, 45], "tw10", "|θ$_u$|, tilt across the wires [deg]"),
+    ("d_anode", "d_anode_mm", list(np.round(np.linspace(-1.5, 1.5, 13), 3)), "tw10", "d, true u − u of the nearest anode [mm]"),
+    ("n_anodes", "n_anodes", [1, 2, 3], "tw10", "Anodes with > 5% of the avalanche charge"),
+]
+S9_SEL = {"all": "|θ$_w$| < 45°", "tw10": "|θ$_w$| < 10°"}
+
+
+def s9_bins(E, var, col, edges, base):
+    """list of (label, x, mask) for one variable: numeric bins, or the anode-count classes 1, 2, >= 3."""
+    x = E[col].to_numpy(float)
+    if var == "n_anodes":
+        return [(lab, k, base & m) for lab, k, m in (("1", 1, x == 1), ("2", 2, x == 2), ("≥3", 3, x >= 3))]
+    out = []
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        out.append((f"{lo:g} to {hi:g}", 0.5 * (lo + hi), base & (x >= lo) & (x < hi)))
+    return out
+
+
+def cmd_study9(a):
+    """dw = w_reco - w_true and du = u_reco - u_true (full-window centroids, as slides 18-19) against |theta_w|, |theta_u|,
+    the signed distance from the anode and the number of anodes with > 5% of the avalanche charge, at 100/200/400/500 ns."""
+    import atlas_style as S
+    import matplotlib.pyplot as plt
+    S.style(11)
+    s = Sample(a.extract, a.sample)
+    missing = [T for T in a.times if T not in s.times]
+    if missing:
+        die(f"extract has no integral at {missing} ns (has {s.times}): make a new extract with --extra-times {' '.join(map(str, missing))}")
+    E = s.E.copy()
+    E["abs_tw"], E["abs_tu"] = E.theta_w_deg.abs(), E.theta_u_deg.abs()
+    E["n_anodes"] = E.n_wires_5pct
+    sel = {"all": (E.abs_tw < 45).to_numpy(), "tw10": (E.abs_tw < 10).to_numpy()}
+    out = fresh(a.out)
+    res = {}
+    for T in a.times:
+        st = {p: plane_stats(*s.q(p, T), E[f"x_{p}"].to_numpy()) for p in "UV"}
+        res[T] = dict(dw=0.85 * (st["U"]["res"] + st["V"]["res"]), du=8.5 * (st["V"]["res"] - st["U"]["res"]))
+    rows = []
+    for var, col, edges, base, xl in S9_VARS:
+        for lab, xc, m in s9_bins(E, var, col, edges, sel[base]):
+            for T in a.times:
+                for c in ("dw", "du"):
+                    v = res[T][c][m]
+                    v = v[np.isfinite(v)]
+                    if len(v) < a.min_n:
+                        continue
+                    p16, p50, p84 = band(v)
+                    rows.append(dict(variable=var, selection=base, bin=lab, x=xc, time_ns=T, coord=c, n=len(v),
+                                     mean_mm=v.mean(), sem_mm=v.std() / math.sqrt(len(v)), sd_mm=v.std(), median_mm=p50,
+                                     s68_mm=0.5 * (p84 - p16), s68_err_mm=boot(s68, v, n=100)))
+    B = pd.DataFrame(rows)
+    B.to_csv(out / "study9_bins.csv", index=False, float_format="%.6g")
+    names = {"dw": "Δw = w$_{reco}$ − w$_{true}$", "du": "Δu = u$_{reco}$ − u$_{true}$"}
+    for var, col, edges, base, xl in S9_VARS:
+        G = B[B.variable == var]
+        fig, ax = plt.subplots(2, 2, figsize=(12.5, 9.5))
+        width = (edges[-1] - edges[0]) if var != "n_anodes" else 2
+        for r_, c in enumerate(("dw", "du")):
+            for j, T in enumerate(a.times):
+                g = G[(G.coord == c) & (G.time_ns == T)].sort_values("x")
+                dx = (j - (len(a.times) - 1) / 2) * 0.012 * width
+                kw = dict(color=S9_COLT.get(T, None), marker="o", ms=5, lw=1, capsize=0, label=f"0–{T} ns")
+                ax[r_, 0].errorbar(g.x + dx, g.mean_mm, yerr=g.sem_mm, **kw)
+                ax[r_, 1].errorbar(g.x + dx, g.s68_mm, yerr=g.s68_err_mm, **kw)
+            ax[r_, 0].axhline(0, color="0.6", lw=0.7, ls=":")
+            S.axes(ax[r_, 0], xl, f"Mean {names[c]} [mm]")
+            S.axes(ax[r_, 1], xl, f"σ$_{{68}}$ of {names[c].split(' =')[0]} [mm]")
+            ax[r_, 1].set_ylim(0, None)
+        n_base = int(sel[base].sum())
+        for a_ in ax.ravel():
+            if var == "n_anodes":
+                a_.set_xticks([1, 2, 3]); a_.set_xticklabels(["1", "2", "≥3"]); a_.set_xlim(0.5, 3.5)
+            lo, hi = a_.get_ylim()
+            a_.set_ylim(lo, hi + 0.45 * (hi - lo))
+            S.label(a_, 0.04, 0.95, [f"{a.sample} sample, {S9_SEL[base]}: {n_base:,} crossings", "full-window centroids; error bars: stat."])
+            a_.legend(loc="upper right", fontsize=S.FS * 0.8, ncol=2)
+        for a_, t in zip(ax.ravel(), "abcd"):
+            S.tag(a_, f"({t})")
+        fig.tight_layout()
+        S.save(fig, out / f"study9_{var}")
+        # distributions behind every point: 2D histogram (continuous variables) or one histogram per class (anodes)
+        from matplotlib.colors import LogNorm
+        for T in a.times:
+            fig, ax = plt.subplots(1, 2, figsize=(12.5, 5.4))
+            for a_, c, rng in ((ax[0], "dw", 1.5), (ax[1], "du", 3.0)):
+                if var == "n_anodes":
+                    for lab, xc, m in s9_bins(E, var, col, edges, sel[base]):
+                        v = res[T][c][m]
+                        v = v[np.isfinite(v)]
+                        if len(v) >= a.min_n:
+                            a_.hist(v, bins=120, range=(-rng, rng), histtype="step", lw=1.4, density=True,
+                                    color={1: "black", 2: "#2B5BA8", 3: "#D7191C"}[xc], label=f"{lab} anode(s): {len(v):,}")
+                    a_.set_yscale("log")
+                    lo, hi = a_.get_ylim()
+                    a_.set_ylim(lo, hi * 60)
+                    S.axes(a_, f"{names[c]} [mm], 0–{T} ns", "Normalised to 1")
+                    a_.legend(loc="upper right", fontsize=S.FS * 0.8)
+                else:
+                    m = sel[base]
+                    xv, yv = E[col].to_numpy(float)[m], res[T][c][m]
+                    ok = np.isfinite(yv)
+                    h, xe, ye = np.histogram2d(xv[ok], yv[ok], bins=[60, 120], range=[[edges[0], edges[-1]], [-rng, rng]])
+                    pc = a_.pcolormesh(xe, ye, np.where(h > 0, h, np.nan).T, norm=LogNorm(), cmap="viridis", rasterized=True)
+                    fig.colorbar(pc, ax=a_, pad=0.01, label="Crossings")
+                    g = G[(G.coord == c) & (G.time_ns == T)].sort_values("x")
+                    a_.plot(g.x, g.median_mm, "o-", color="#D7191C", ms=4, lw=1.3, label="median")
+                    a_.plot(g.x, g.median_mm + g.s68_mm, "--", color="#D7191C", lw=1, label="median ± σ$_{68}$")
+                    a_.plot(g.x, g.median_mm - g.s68_mm, "--", color="#D7191C", lw=1)
+                    S.axes(a_, xl, f"{names[c]} [mm], 0–{T} ns")
+                    a_.set_ylim(-rng, rng * 1.6)
+                    a_.legend(loc="upper right", fontsize=S.FS * 0.8)
+                S.label(a_, 0.04, 0.95, [f"{a.sample} sample, {S9_SEL[base]}: {int(sel[base].sum()):,} crossings",
+                                         f"outside ±{rng:g} mm not shown"])
+            fig.tight_layout()
+            S.save(fig, out / f"study9_{var}_dist_t{T}")
+    jdump(out / "summary.json", dict(version=VERSION, sample=a.sample, times_ns=a.times, n_crossings=len(E),
+                                     selections={k: int(v.sum()) for k, v in sel.items()},
+                                     definitions=dict(dw="0.85 (r_U + r_V) mm", du="8.5 (r_V - r_U) mm",
+                                                      r="full-window charge-weighted centroid minus the plane's true strip coordinate",
+                                                      n_anodes="n_wires_5pct", d_anode="signed, true u minus u of the nearest anode"),
+                                     min_n=a.min_n))
+    print(B.to_string(index=False, max_rows=40))
+
 # ========================================================================================================== selftest
 def make_mock(root, n=400, seed=3, pitch=False):
     """fake strip_incidence_v2 tree in the real file layouts (events.csv, waveforms.f32, extract jsons, moments, heed)."""
@@ -1688,6 +1826,24 @@ def cmd_selftest(a):
     ns = argparse.Namespace
     cmd_extract(ns(root=str(tmp), out=str(tmp / "ex"), workers=4, run_dir="strip_incidence_v2", samples="native,scan"))
     s = Sample(tmp / "ex", "native")
+    # extra integration time: same waveforms, shared times identical, 400 ns between 200 and 500 ns (positive mock currents)
+    cmd_extract(ns(root=str(tmp), out=str(tmp / "ex400"), workers=4, run_dir="strip_incidence_v2", samples="native",
+                   extra_times=[400]))
+    s4 = Sample(tmp / "ex400", "native")
+    assert 400 in s4.times and all(T in s4.times for T in TIMES)
+    for p in "UV":
+        for T in TIMES:
+            assert np.array_equal(s.q(p, T)[1], s4.q(p, T)[1], equal_nan=True), f"extra time changed {p} at {T} ns"
+        q2, q4, q5 = (np.nansum(s4.q(p, T)[1], 1) for T in (200, 400, 500))
+        assert np.all(q2 <= q4 + 1e-6) and np.all(q4 <= q5 + 1e-6), "400 ns plane charge not between 200 and 500 ns"
+    try:
+        cmd_study9(ns(extract=str(tmp / "ex"), out=str(tmp / "s9_refused"), sample="native", times=S9_TIMES, min_n=5))
+        raise AssertionError("study9 accepted an extract without 400 ns")
+    except SystemExit:
+        pass
+    cmd_study9(ns(extract=str(tmp / "ex400"), out=str(tmp / "study9"), sample="native", times=S9_TIMES, min_n=5))
+    B9 = pd.read_csv(tmp / "study9" / "study9_bins.csv")
+    assert set(B9.time_ns) == set(S9_TIMES) and set(B9.coord) == {"dw", "du"}
     # centroid of the mock profile sits on the truth (symmetric profile, window fully containing it)
     st = plane_stats(*s.q("U", 7000), s.E.x_U.to_numpy())
     assert np.nanmax(np.abs(st["res"])) < 0.6, "centroid far from truth on the mock"
@@ -1730,6 +1886,8 @@ def main():
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--run-dir", default="strip_incidence_v2", help="run directory under --root")
     p.add_argument("--samples", default="native,scan")
+    p.add_argument("--extra-times", type=int, nargs="*", default=[],
+                   help="integration times in ns added to the default set (e.g. 400); checked against the run only where it stores an integral")
     for c in ("study1", "study2", "study3", "study4", "study6", "study7"):
         p = sp.add_parser(c)
         p.add_argument("extract")
@@ -1754,6 +1912,12 @@ def main():
         p.add_argument("--out", required=True)
         p.add_argument("--workers", type=int, default=4)
         p.add_argument("--max-events", type=int, default=100000)
+    p = sp.add_parser("study9")
+    p.add_argument("extract")
+    p.add_argument("--out", required=True)
+    p.add_argument("--sample", default="native")
+    p.add_argument("--times", type=int, nargs="+", default=S9_TIMES)
+    p.add_argument("--min-n", type=int, default=30, help="bins with fewer crossings are not shown")
     sp.add_parser("selftest")
     a = ap.parse_args()
     out = Path(a.out).expanduser() if getattr(a, "out", None) else None
@@ -1773,7 +1937,7 @@ def main():
 def run_cmd(a):
     {"extract": cmd_extract, "study2sep": cmd_study2sep, "study8": cmd_study8, "study8cmp": cmd_study8cmp, "study1": cmd_study1, "study2": cmd_study2, "study5": cmd_study5, "study7": cmd_study7,
      "timing": cmd_timing, "study3": cmd_study3, "study4": cmd_study4, "study6": cmd_study6,
-     "selftest": cmd_selftest}[a.cmd](a)
+     "study9": cmd_study9, "selftest": cmd_selftest}[a.cmd](a)
 
 
 if __name__ == "__main__":
