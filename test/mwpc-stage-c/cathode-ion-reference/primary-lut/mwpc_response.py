@@ -1685,7 +1685,7 @@ def cmd_study9(a):
                     p16, p50, p84 = band(v)
                     rows.append(dict(variable=var, selection=base, bin=lab, x=xc, time_ns=T, coord=c, n=len(v),
                                      mean_mm=v.mean(), sem_mm=v.std() / math.sqrt(len(v)), sd_mm=v.std(), median_mm=p50,
-                                     s68_mm=0.5 * (p84 - p16), s68_err_mm=boot(s68, v, n=100)))
+                                     s68_mm=0.5 * (p84 - p16), s68_err_mm=boot(s68, v, n=100), frac_abs_gt_0p3mm=float(np.mean(np.abs(v) > 0.3))))
     B = pd.DataFrame(rows)
     B.to_csv(out / "study9_bins.csv", index=False, float_format="%.6g")
     names = {"dw": "Δw = w$_{reco}$ − w$_{true}$", "du": "Δu = u$_{reco}$ − u$_{true}$"}
@@ -1768,9 +1768,10 @@ def cmd_study9(a):
                     p16, p50, p84 = band(v)
                     rows2.append(dict(variable="d_anode_by_anodes", selection="tw10", anodes=na_lab, bin=lab, x=xc, time_ns=T,
                                       coord=c, n=len(v), mean_mm=v.mean(), sem_mm=v.std() / math.sqrt(len(v)), sd_mm=v.std(),
-                                      median_mm=p50, s68_mm=0.5 * (p84 - p16), s68_err_mm=boot(s68, v, n=100)))
+                                      median_mm=p50, s68_mm=0.5 * (p84 - p16), s68_err_mm=boot(s68, v, n=100),
+                                      frac_abs_gt_0p3mm=float(np.mean(np.abs(v) > 0.3))))
     B2 = pd.DataFrame(rows2, columns=["variable", "selection", "anodes", "bin", "x", "time_ns", "coord", "n", "mean_mm", "sem_mm",
-                                      "sd_mm", "median_mm", "s68_mm", "s68_err_mm"])
+                                      "sd_mm", "median_mm", "s68_mm", "s68_err_mm", "frac_abs_gt_0p3mm"])
     B2.to_csv(out / "study9_d_anode_by_anodes.csv", index=False, float_format="%.6g")
     fig, ax = plt.subplots(2, 2, figsize=(12.5, 9.5))
     show_t = [T for T in (min(a.times), max(a.times))]
