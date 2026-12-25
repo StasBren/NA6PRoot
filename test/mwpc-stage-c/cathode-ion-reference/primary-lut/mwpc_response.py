@@ -1243,6 +1243,11 @@ def cmd_study7(a):
 
 
 # =========================================================================================================== study 5
+def ratio(num, den):
+    """num / den, NaN when den is zero (no charge yet at an early time): no warning per plane."""
+    return float(num / den) if den != 0 else float("nan")
+
+
 def cmd_study5(a):
     """electron and ion currents per strip from the run waveforms (native sample)."""
     import atlas_style as S
@@ -1296,7 +1301,7 @@ def cmd_study5(a):
                 tq = {f: float(tcen[np.searchsorted(Q, f * Q[-1])]) for f in (0.1, 0.5, 0.9)}
                 per.append(dict(sel=sel, id=eid, plane=p, t_max_ns=float(tcen[np.argmax(Ip)]),
                                 e_frac_final=float(ele.sum() / tot.sum()),
-                                **{f"e_frac_t{t_eff(T)}": float(ele[:, :t_eff(T) // 10].sum() / tot[:, :t_eff(T) // 10].sum())
+                                **{f"e_frac_t{t_eff(T)}": ratio(ele[:, :t_eff(T) // 10].sum(), tot[:, :t_eff(T) // 10].sum())
                                    for T in (25, 50, 100, 200, 500)},
                                 **{f"Q_t{t_eff(T)}_over_7us": float(Q[t_eff(T) // 10 - 1] / Q[-1]) for T in (25, 50, 100, 200, 500, 1000)},
                                 **{f"Q_t{t_eff(T)}_over_Qtot": float(Q[t_eff(T) // 10 - 1] / Qa) for T in (25, 50, 100, 200, 500, 1000)},
