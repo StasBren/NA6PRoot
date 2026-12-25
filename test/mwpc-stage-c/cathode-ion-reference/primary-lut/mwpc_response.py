@@ -1253,6 +1253,9 @@ def cmd_study5(a):
     run = MC.Run(R / a.run_dir / "native" / "run")
     E = pd.read_csv(Path(a.extract) / "native" / "events.csv")
     acc = run.accepted().set_index("id")
+    norm = getattr(a, "norm", "plane7us")          # plane7us: each plane's own charge at 7 us (end of the K2A window); qtot: the crossing's avalanche charge
+    qtot = E.set_index("id").Q_aval_fC
+    DEN = {"plane7us": "Q$_{plane}$(7 μs)", "qtot": "Q$_{tot}$"}[norm]
     out = fresh(a.out)
     nb, dt = 700, 10.0
     tcen = (np.arange(nb) + 0.5) * dt
@@ -1270,8 +1273,10 @@ def cmd_study5(a):
             for p in "UV":
                 lab, ion, ele = w[p]
                 tot = ion + ele
-                Qf = tot.sum() * dt
-                if not Qf > 0:
+                Qp = tot.sum() * dt
+                Qa = float(qtot.loc[eid])
+                Qf = Qp if norm == "plane7us" else Qa
+                if not (Qp > 0 and Qf > 0):
                     continue
                 q100 = tot[:, :10].sum(1)
                 ld = int(np.argmax(q100))
@@ -1294,6 +1299,8 @@ def cmd_study5(a):
                                 **{f"e_frac_t{t_eff(T)}": float(ele[:, :t_eff(T) // 10].sum() / tot[:, :t_eff(T) // 10].sum())
                                    for T in (25, 50, 100, 200, 500)},
                                 **{f"Q_t{t_eff(T)}_over_7us": float(Q[t_eff(T) // 10 - 1] / Q[-1]) for T in (25, 50, 100, 200, 500, 1000)},
+                                **{f"Q_t{t_eff(T)}_over_Qtot": float(Q[t_eff(T) // 10 - 1] / Qa) for T in (25, 50, 100, 200, 500, 1000)},
+                                Q_7us_over_Qtot=float(Q[-1] / Qa),
                                 t10_ns=tq[0.1], t50_ns=tq[0.5], t90_ns=tq[0.9]))
                 npl += 1
         for k in acc_cur:
@@ -1304,6 +1311,8 @@ def cmd_study5(a):
         summ = {c: dict(median=float(Pe[c].median()), p16=float(Pe[c].quantile(.16)), p84=float(Pe[c].quantile(.84)))
                 for c in Pe.columns if c not in ("sel", "id", "plane")}
         summ["planes"] = npl
+        summ["normalisation"] = {"plane7us": "each plane's own charge at 7 us", "qtot": "the crossing's total avalanche charge Q_tot (Q_aval_fC)"}[norm]
+        summ["mean_Q_over_Qtot"] = {c: float(Pe[c].mean()) for c in Pe.columns if c.endswith("_over_Qtot")}
         summ["fraction_with_negative_current_bin"] = {g: neg[g] / npl for g in groups}
         summ["negative_over_positive_current_integral_median"] = {g: float(np.median(neg_frac[g])) for g in groups}
         jdump(out / f"summary_{sel}.json", summ)
@@ -1325,7 +1334,7 @@ def cmd_study5(a):
             a_.set_xlim(0, 520)
             lo, hi = a_.get_ylim()
             a_.set_ylim(lo, hi + 0.7 * (hi - lo))
-            S.axes(a_, "Time [ns]", "Mean current / Q$_{plane}$(7 μs) [10$^{-3}$ ns$^{-1}$]")
+            S.axes(a_, "Time [ns]", f"Mean current / {DEN} [10$^{{-3}}$ ns$^{{-1}}$]")
             S.label(a_, 0.04, 0.95, [names[g], f"Geant4 μ, {SEL_TEXT[sel]}, {npl:,} planes", "10 ns bins"])
             a_.legend(loc="upper right", fontsize=S.FS * 0.75)
         for a_, t in zip(ax.ravel(), "abcd"):
@@ -1344,7 +1353,7 @@ def cmd_study5(a):
             a_.set_xlim(10, 7000)
             lo, hi = a_.get_ylim()
             a_.set_ylim(min(lo, 0), hi + 0.7 * (hi - lo))
-            S.axes(a_, "Integration time [ns]", "Mean Q(t) / Q$_{plane}$(7 μs)")
+            S.axes(a_, "Integration time [ns]", f"Mean Q(t) / {DEN}")
             S.label(a_, 0.04, 0.95, [names[g], f"Geant4 μ, {SEL_TEXT[sel]}, {npl:,} planes",
                                      "7 μs = end of the K2A window, not the end of the ion drift"])
             a_.legend(loc="lower right", fontsize=S.FS * 0.75)
@@ -2206,6 +2215,13 @@ def cmd_selftest(a):
     cmd_study8cmp(ns(study8=str(tmp / "study8"), vmm=[f"mock={tmp / 'fake_curves.csv'}"], out=str(tmp / "study8cmp")))
     for c, f in (("study5", cmd_study5), ("timing", cmd_timing)):
         f(ns(extract=str(tmp / "ex"), root=str(tmp), run_dir="strip_incidence_v2", out=str(tmp / c), workers=4, max_events=100000))
+    cmd_study5(ns(extract=str(tmp / "ex"), root=str(tmp), run_dir="strip_incidence_v2", out=str(tmp / "study5_qtot"), workers=4,
+                  max_events=100000, norm="qtot"))
+    a7 = pd.read_csv(tmp / "study5" / "study5_mean_currents_normal.csv"); aq = pd.read_csv(tmp / "study5_qtot" / "study5_mean_currents_normal.csv")
+    sq = json.loads((tmp / "study5_qtot" / "summary_normal.json").read_text())
+    assert sq["normalisation"].startswith("the crossing") and 0 < sq["mean_Q_over_Qtot"]["Q_7us_over_Qtot"] < 1.5
+    assert abs((aq.plane_ion + aq.plane_ele).sum() * 10 - sq["mean_Q_over_Qtot"]["Q_7us_over_Qtot"]) < 1e-3 * max(1, sq["mean_Q_over_Qtot"]["Q_7us_over_Qtot"])
+    assert abs((a7.plane_ion + a7.plane_ele).sum() * 10 - 1) < 1e-3
     print("selftest passed", tmp)
 
 
@@ -2244,6 +2260,9 @@ def main():
         p.add_argument("--out", required=True)
         p.add_argument("--workers", type=int, default=4)
         p.add_argument("--max-events", type=int, default=100000)
+        if c == "study5":
+            p.add_argument("--norm", choices=("plane7us", "qtot"), default="plane7us",
+                           help="denominator of currents and charges: each plane's charge at 7 us (default, as before) or the crossing's total avalanche charge Q_tot")
     p = sp.add_parser("study9")
     p.add_argument("extract")
     p.add_argument("--out", required=True)
