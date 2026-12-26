@@ -52,6 +52,9 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--sample", default="native")
     ap.add_argument("--gun", action="store_true", help="table from charge_scan_gun.py (fixed points)")
+    ap.add_argument("--offsets", type=float, nargs=3, default=(0.0, 0.75, 1.45),
+                    help="--gun: the three entry offsets d_in [mm] for the rows (default 0 0.75 1.45; fine design: e.g. 0 0.75 1.375)")
+    ap.add_argument("--angle", type=int, default=20, help="--gun: |theta_u| [deg] of the outer columns (-angle, 0, +angle)")
     ap.add_argument("--window", choices=("100", "500", "both"), default="both",
                     help="cathode integration window(s) to show: 0-100 ns, 0-500 ns or both (default both, as before)")
     a = ap.parse_args()
@@ -72,13 +75,18 @@ def main():
         D["d_set"], D["tu_set"], D["tw_set"] = m.d.astype(int) / 1000.0, m.tu.astype(int), m.tw.astype(int)
         X = D[D["complete"] & (D.tw_set == 0) & (D.d_set >= 0)].copy()
         p_lab = f"{float(m.p.iloc[0]):g} GeV/c"
-        ROWL = [f"d$_{{in}}$ = {d:.2f} mm" for d in (0.0, 0.75, 1.45)]
-        COLL = [f"θ$_u$ = {t:+d}°".replace("-", "−") if t else "θ$_u$ = 0°" for t in (-20, 0, 20)]
-        sel = f"particle gun, μ$^\\pm$ {p_lab}, θ$_w$ = 0, 2,000 muons per point, no folding"
+        OFF, ANG = tuple(round(d, 3) for d in a.offsets), (-a.angle, 0, a.angle)
+        X = X[X.d_set.round(3).isin(OFF) & X.tu_set.isin(ANG)].copy()
+        if X.groupby(["d_set", "tu_set"]).ngroups != 9:
+            sys.exit(f"--gun: the table does not hold all nine points d_in {OFF} x theta_u {ANG}")
+        ROWL = [f"d$_{{in}}$ = {d:g} mm" for d in OFF]
+        COLL = [f"θ$_u$ = {t:+d}°".replace("-", "−") if t else "θ$_u$ = 0°" for t in ANG]
+        nper = int(X.groupby(["d_set", "tu_set"]).size().median())
+        sel = f"particle gun, μ$^\\pm$ {p_lab}, θ$_w$ = 0, {nper:,} muons per point, no folding"
         ref = "all nine points"
 
         def group(i, j):
-            return X[(X.d_set == (0.0, 0.75, 1.45)[i]) & (X.tu_set == (-20, 0, 20)[j])]
+            return X[(X.d_set.round(3) == OFF[i]) & (X.tu_set == ANG[j])]
     else:
         X = D[(D["sample"] == a.sample) & D["complete"] & (D["theta_w_deg"].abs() < 10)].copy()
         neg = X.d_in_mm < 0
@@ -96,7 +104,7 @@ def main():
             _, tlo, thi = CLASSES[j]
             return X[(X.d_f >= dlo) & (X.d_f <= dhi) & (X.tu_f >= tlo) & (X.tu_f <= thi)]
     X["f_mid"] = np.where(X.k_mid == X.k_L, X.Q_L_fC, X.Q_R_fC) / X.Q_aval_fC
-    tag = ("gun_" + p_lab.split()[0]) if a.gun else a.sample
+    tag = ("gun_" + p_lab.split()[0] + ("" if (a.angle == 20 and tuple(a.offsets) == (0.0, 0.75, 1.45)) else f"_tu{a.angle}")) if a.gun else a.sample
 
     stats = []
     # ---- one grid per asymmetry
@@ -255,6 +263,35 @@ def main():
              ha="right", va="top", fontsize=8.5)
     S.save(fig, str(out / f"{tag}_grid_all_spectra_scaled"))
     plt.close(fig)
+    # ---- event-by-event links at each of the nine points (gun only)
+    if a.gun:
+        for xc, yc, xl, yl, ylim, nm in (("A0", "A_aval", "A$_0$", "A$_{aval}$", (-1, 1), "corr_Aaval_vs_A0"),
+                                         ("A_aval", "A_UV_t100", "A$_{aval}$", "A$_{UV}$, 0–100 ns", (-0.15, 0.15), "corr_AUV_vs_Aaval"),
+                                         ("A0", "A_UV_t100", "A$_0$", "A$_{UV}$, 0–100 ns", (-0.15, 0.15), "corr_AUV_vs_A0")):
+            if not keep(yc):
+                continue
+            fig, axs = plt.subplots(3, 3, figsize=(12, 9), sharex=True, sharey=True)
+            for i in range(3):
+                for j in range(3):
+                    ax = axs[i, j]
+                    G = group(i, j)
+                    x, y = G[xc].to_numpy(float), G[yc].to_numpy(float)
+                    ax.hist2d(x, y, bins=[np.linspace(-1, 1, 41), np.linspace(*ylim, 41)], cmap="viridis", cmin=1)
+                    r, sl = np.corrcoef(x, y)[0, 1], np.polyfit(x, y, 1)[0]
+                    ax.text(0.04, 0.95, f"r = {r:+.3f}\nslope {sl:+.3f}", transform=ax.transAxes, va="top", fontsize=8.5,
+                            color="white", bbox=dict(fc="black", alpha=0.5, ec="none"))
+                    stats.append(dict(quantity=f"{yc}_vs_{xc}", row=ROWL[i], column=COLL[j], n=int(len(G)), r=float(r), slope=float(sl)))
+                    if i == 0:
+                        ax.set_title(COLL[j], fontsize=10, color=colr[j])
+                    if j == 0:
+                        ax.set_ylabel(f"{ROWL[i]}\n{yl}", fontsize=9)
+                    if i == 2:
+                        ax.set_xlabel(xl)
+            fig.tight_layout(rect=(0, 0, 1, 0.95))
+            S.label(axs[0, 0], 0.0, 1.3, [], step=0.07)
+            fig.text(0.99, 0.985, sel + " · one muon = one entry; r and slope per point", ha="right", va="top", fontsize=8.5)
+            S.save(fig, str(out / f"{tag}_grid_{nm}"))
+            plt.close(fig)
     pd.DataFrame(stats).to_csv(out / f"{tag}_grid_stats.csv", index=False, float_format="%.6g")
     (out / "grids.json").write_text(json.dumps(dict(table=str(a.table), sample=("gun " + p_lab) if a.gun else a.sample,
                                                     n_selected=int(len(X)), sd_all=sd_all, median_all=med_all), indent=1))
