@@ -12,6 +12,11 @@ unit area), with N, mean and SD.
 Superimposed grid: A0, A_aval, A_UV (100 ns) and A_UV (500 ns) on one axis.  They differ in size by a factor ~10, so
 each is divided by its own SD over all selected crossings ("A / SD_all"); the grey reference then has unit spread
 for every asymmetry, and the panels compare shapes and shifts in units of each stage's overall spread.
+Charge spectra in the same layout (log scale; last bin = overflow): N0, Q_aval, the share of Q_aval on the nearest
+wire, Q_U and Q_V at 100 and 500 ns; plus one grid with N0, Q_aval, Q_U and Q_V (100 ns) superimposed, each divided by
+its median over all selected crossings, so that the shapes (peak, width, tail) of the four stages can be compared.
+--gun: a crossing table of charge_scan_gun.py (ids cg_p..._d..._tu..._tw...): rows are the exact entry offsets
+0, 0.75, 1.45 mm, columns theta_u = -20, 0, +20 deg, theta_w = 0 only, no folding (the mirror point is left out).
 Reads the crossing table only (read-only); every output directory is new.
 """
 import argparse
@@ -46,25 +51,46 @@ def main():
     ap.add_argument("table")
     ap.add_argument("--out", required=True)
     ap.add_argument("--sample", default="native")
+    ap.add_argument("--gun", action="store_true", help="table from charge_scan_gun.py (fixed points)")
     a = ap.parse_args()
     import atlas_style as S
     import matplotlib.pyplot as plt
     S.style(10.5)
     D = pd.read_csv(Path(a.table).expanduser())
-    X = D[(D["sample"] == a.sample) & D["complete"] & (D["theta_w_deg"].abs() < 10)].copy()
-    neg = X.d_in_mm < 0
-    X["d_f"] = np.where(neg, -X.d_in_mm, X.d_in_mm)
-    X["tu_f"] = np.where(neg, -X.theta_u_deg, X.theta_u_deg)
-    X["A_LR"] = np.where(neg, -X.A_LR, X.A_LR)
     out = fresh(a.out)
     colr = [S.COL["U"], "black", S.COL["V"]]
-    what = "Geant4 muon crossings" if a.sample == "native" else "controlled muons"
-    sel = f"{what}, complete, |θ$_w$| < 10°, folded to d$_{{in}}$ ≥ 0"
+    if a.gun:
+        m = D.id.str.extract(r"^cg_p(?P<p>[0-9.]+)_d(?P<d>[+-]\d{4})_tu(?P<tu>[+-]\d{2})_tw(?P<tw>[+-]\d{2})_\d{5}$")
+        if m.isna().any().any():
+            sys.exit("--gun: ids are not charge_scan_gun ids")
+        D["d_set"], D["tu_set"], D["tw_set"] = m.d.astype(int) / 1000.0, m.tu.astype(int), m.tw.astype(int)
+        X = D[D["complete"] & (D.tw_set == 0) & (D.d_set >= 0)].copy()
+        p_lab = f"{float(m.p.iloc[0]):g} GeV/c"
+        ROWL = [f"d$_{{in}}$ = {d:.2f} mm" for d in (0.0, 0.75, 1.45)]
+        COLL = [f"θ$_u$ = {t:+d}°".replace("-", "−") if t else "θ$_u$ = 0°" for t in (-20, 0, 20)]
+        sel = f"particle gun, μ$^\\pm$ {p_lab}, θ$_w$ = 0, 2,000 muons per point, no folding"
+        ref = "all nine points"
 
-    def group(i, j):
-        _, dlo, dhi = ROWS[i]
-        _, tlo, thi = CLASSES[j]
-        return X[(X.d_f >= dlo) & (X.d_f <= dhi) & (X.tu_f >= tlo) & (X.tu_f <= thi)]
+        def group(i, j):
+            return X[(X.d_set == (0.0, 0.75, 1.45)[i]) & (X.tu_set == (-20, 0, 20)[j])]
+    else:
+        X = D[(D["sample"] == a.sample) & D["complete"] & (D["theta_w_deg"].abs() < 10)].copy()
+        neg = X.d_in_mm < 0
+        X["d_f"] = np.where(neg, -X.d_in_mm, X.d_in_mm)
+        X["tu_f"] = np.where(neg, -X.theta_u_deg, X.theta_u_deg)
+        X["A_LR"] = np.where(neg, -X.A_LR, X.A_LR)
+        ROWL = [f"|d$_{{in}}$| {r[0]} mm" for r in ROWS]
+        COLL = [c[0] for c in CLASSES]
+        what = "Geant4 muon crossings" if a.sample == "native" else "controlled muons"
+        sel = f"{what}, complete, |θ$_w$| < 10°, folded to d$_{{in}}$ ≥ 0"
+        ref = "all selected crossings"
+
+        def group(i, j):
+            _, dlo, dhi = ROWS[i]
+            _, tlo, thi = CLASSES[j]
+            return X[(X.d_f >= dlo) & (X.d_f <= dhi) & (X.tu_f >= tlo) & (X.tu_f <= thi)]
+    X["f_mid"] = np.where(X.k_mid == X.k_L, X.Q_L_fC, X.Q_R_fC) / X.Q_aval_fC
+    tag = ("gun_" + p_lab.split()[0]) if a.gun else a.sample
 
     stats = []
     # ---- one grid per asymmetry
@@ -83,21 +109,21 @@ def main():
                 ax.text(0.03, 0.95, f"N = {len(v):,}\nmean {v.mean():+.3f}\nSD {v.std(ddof=1):.3f}",
                         transform=ax.transAxes, va="top", fontsize=8)
                 if i == 0:
-                    ax.set_title(CLASSES[j][0], fontsize=10, color=colr[j])
+                    ax.set_title(COLL[j], fontsize=10, color=colr[j])
                 if j == 0:
-                    ax.set_ylabel(f"|d$_{{in}}$| {ROWS[i][0]} mm\nfraction per unit", fontsize=9)
+                    ax.set_ylabel(f"{ROWL[i]}\nfraction per unit", fontsize=9)
                 if i == 2:
                     ax.set_xlabel(ql, fontsize=9.5)
-                stats.append(dict(quantity=q, d_rows=ROWS[i][0], theta_u_class=CLASSES[j][0].replace("θ$_u$", "theta_u"),
+                stats.append(dict(quantity=q, row=ROWL[i], column=COLL[j],
                                   n=int(len(v)), mean=float(v.mean()), sd=float(v.std(ddof=1)),
                                   mean_over_sd_all=float(v.mean() / allv.std(ddof=1)),
                                   sd_over_sd_all=float(v.std(ddof=1) / allv.std(ddof=1))))
         fig.tight_layout(rect=(0, 0, 1, 0.93))
         S.label(axs[0, 0], 0.0, 1.3, [], step=0.07)
         fig.text(0.99, 0.975, sel, ha="right", va="top", fontsize=8.5)
-        fig.text(0.99, 0.952, f"grey: all {len(allv):,} selected crossings (unit area) · line: the group · dashed: group mean",
+        fig.text(0.99, 0.952, f"grey: {ref} ({len(allv):,} crossings, unit area) · line: the group · dashed: group mean",
                  ha="right", va="top", fontsize=8.5)
-        S.save(fig, str(out / f"{a.sample}_grid_{q}"))
+        S.save(fig, str(out / f"{tag}_grid_{q}"))
         plt.close(fig)
     # ---- the four upper/lower asymmetries superimposed, each in units of its overall SD
     SUP = (("A0", "A$_0$", dict(color="0.65", fill=True, alpha=0.55, histtype="stepfilled")),
@@ -120,24 +146,104 @@ def main():
             ax.axvline(0, color="0.55", lw=0.6)
             ax.text(0.03, 0.95, f"N = {len(G):,}\n" + "\n".join(lines), transform=ax.transAxes, va="top", fontsize=7)
             if i == 0:
-                ax.set_title(CLASSES[j][0], fontsize=10, color=colr[j])
+                ax.set_title(COLL[j], fontsize=10, color=colr[j])
             if j == 0:
-                ax.set_ylabel(f"|d$_{{in}}$| {ROWS[i][0]} mm\nfraction per unit", fontsize=9)
+                ax.set_ylabel(f"{ROWL[i]}\nfraction per unit", fontsize=9)
             if i == 2:
-                ax.set_xlabel("A / SD of A over all selected crossings", fontsize=9.5)
+                ax.set_xlabel(f"A / SD of A over {ref}", fontsize=9.5)
     fig.tight_layout(rect=(0, 0, 0.84, 0.93))
     h, l = axs[0, 2].get_legend_handles_labels()
     fig.legend(h, l, loc="upper left", bbox_to_anchor=(0.845, 0.86), fontsize=8.5, frameon=False,
-               title="each divided by its SD\nover all selected crossings", title_fontsize=8)
+               title=f"each divided by its SD\nover {ref}", title_fontsize=8)
     S.label(axs[0, 0], 0.0, 1.3, [], step=0.07)
     fig.text(0.99, 0.975, sel, ha="right", va="top", fontsize=8.5)
     fig.text(0.99, 0.952, "panel text: mean ± SD in units of SD$_{all}$ · same crossings in every curve of a panel",
              ha="right", va="top", fontsize=8.5)
-    S.save(fig, str(out / f"{a.sample}_grid_all_asymmetries_scaled"))
+    S.save(fig, str(out / f"{tag}_grid_all_asymmetries_scaled"))
     plt.close(fig)
-    pd.DataFrame(stats).to_csv(out / f"{a.sample}_grid_stats.csv", index=False, float_format="%.6g")
-    (out / "grids.json").write_text(json.dumps(dict(table=str(a.table), sample=a.sample, n_selected=int(len(X)),
-                                                    sd_all=sd_all), indent=1))
+    # ---- charge spectra, one grid each (log scale, last bin = overflow)
+    SPEC = (("N0", "primary electrons N$_0$", 250.0, S.COL["U"]),
+            ("Q_aval_fC", "Q$_{aval}$ [fC]", 1500.0, None),
+            ("f_mid", "share of Q$_{aval}$ on the wire nearest the track at v = 0", 1.0, None),
+            ("Q_U_t100_fC", "Q$_U$, all stored strips, 0–100 ns [fC]", 200.0, None),
+            ("Q_V_t100_fC", "Q$_V$, all stored strips, 0–100 ns [fC]", 200.0, None),
+            ("Q_U_t500_fC", "Q$_U$, all stored strips, 0–500 ns [fC]", 350.0, None),
+            ("Q_V_t500_fC", "Q$_V$, all stored strips, 0–500 ns [fC]", 350.0, None))
+    for q, ql, hi, _ in SPEC:
+        e = np.linspace(0, hi, 41)
+        allv = X[q].replace([np.inf, -np.inf], np.nan).dropna().to_numpy(float)
+        fig, axs = plt.subplots(3, 3, figsize=(12, 8.4), sharex=True, sharey=True)
+        for i in range(3):
+            for j in range(3):
+                ax = axs[i, j]
+                v = group(i, j)[q].replace([np.inf, -np.inf], np.nan).dropna().to_numpy(float)
+                ax.hist(np.clip(allv, 0, hi - 1e-9), e, density=True, color="0.82")
+                ax.hist(np.clip(v, 0, hi - 1e-9), e, density=True, histtype="step", color=colr[j], lw=1.6)
+                ax.axvline(np.median(v), color=colr[j], ls="--", lw=1)
+                ax.set_yscale("log")
+                p16, p50, p84 = np.percentile(v, [15.87, 50, 84.13])
+                sk = (p84 + p16 - 2 * p50) / (p84 - p16) if p84 > p16 else float("nan")
+                fmt = ".3f" if q == "f_mid" else ".3g"
+                ax.text(0.97 if q != "f_mid" else 0.03, 0.95,
+                        f"N = {len(v):,}\nmedian {p50:{fmt}}\n16–84%: {p16:{fmt}}–{p84:{fmt}}\nrobust skew {sk:.2f}",
+                        transform=ax.transAxes, va="top", ha="right" if q != "f_mid" else "left", fontsize=8)
+                if i == 0:
+                    ax.set_title(COLL[j], fontsize=10, color=colr[j])
+                if j == 0:
+                    ax.set_ylabel(f"{ROWL[i]}\nfraction per unit", fontsize=9)
+                if i == 2:
+                    ax.set_xlabel(ql, fontsize=9.5)
+                stats.append(dict(quantity=q, row=ROWL[i], column=COLL[j], n=int(len(v)), median=float(p50),
+                                  p16=float(p16), p84=float(p84), robust_skew=float(sk), mean=float(v.mean()),
+                                  median_over_median_all=float(p50 / np.median(allv))))
+        fig.tight_layout(rect=(0, 0, 1, 0.93))
+        S.label(axs[0, 0], 0.0, 1.3, [], step=0.07)
+        fig.text(0.99, 0.975, sel, ha="right", va="top", fontsize=8.5)
+        fig.text(0.99, 0.952, f"grey: {ref} ({len(allv):,} crossings, unit area) · line: the group · dashed: group median · "
+                 "robust skew = (P84 + P16 − 2 P50)/(P84 − P16) · last bin holds the overflow", ha="right", va="top", fontsize=8)
+        S.save(fig, str(out / f"{tag}_grid_{q}"))
+        plt.close(fig)
+    # ---- four charge spectra superimposed, each divided by its median over the reference
+    SUPS = (("N0", "N$_0$", dict(color="0.65", alpha=0.55, histtype="stepfilled")),
+            ("Q_aval_fC", "Q$_{aval}$", dict(color="black", lw=1.5, histtype="step")),
+            ("Q_U_t100_fC", "Q$_U$ 100 ns", dict(color=S.COL["V"], lw=1.5, histtype="step")),
+            ("Q_V_t100_fC", "Q$_V$ 100 ns", dict(color=S.COL["U"], lw=1.4, ls="--", histtype="step")))
+    med_all = {q: float(X[q].median()) for q, _, _ in SUPS}
+    e = np.linspace(0, 6, 49)
+    fig, axs = plt.subplots(3, 3, figsize=(14, 8.6), sharex=True, sharey=True)
+    for i in range(3):
+        for j in range(3):
+            ax = axs[i, j]
+            G = group(i, j)
+            lines = []
+            for q, lab, kw in SUPS:
+                v = G[q].dropna().to_numpy(float) / med_all[q]
+                ax.hist(np.clip(v, 0, 6 - 1e-9), e, density=True,
+                        label=f"{lab} / {med_all[q]:.3g}" if (i, j) == (0, 2) else None, **kw)
+                p16, p50, p84 = np.percentile(v, [15.87, 50, 84.13])
+                lines.append(f"{lab}: median {p50:.2f}, 84% {p84:.2f}")
+            ax.set_yscale("log")
+            ax.axvline(1, color="0.55", lw=0.6)
+            ax.text(0.97, 0.95, f"N = {len(G):,}\n" + "\n".join(lines), transform=ax.transAxes, va="top", ha="right", fontsize=7)
+            if i == 0:
+                ax.set_title(COLL[j], fontsize=10, color=colr[j])
+            if j == 0:
+                ax.set_ylabel(f"{ROWL[i]}\nfraction per unit", fontsize=9)
+            if i == 2:
+                ax.set_xlabel(f"charge / its median over {ref}", fontsize=9.5)
+    fig.tight_layout(rect=(0, 0, 0.84, 0.93))
+    h, l = axs[0, 2].get_legend_handles_labels()
+    fig.legend(h, l, loc="upper left", bbox_to_anchor=(0.845, 0.86), fontsize=8.5, frameon=False,
+               title=f"each divided by its median\nover {ref}", title_fontsize=8)
+    S.label(axs[0, 0], 0.0, 1.3, [], step=0.07)
+    fig.text(0.99, 0.975, sel, ha="right", va="top", fontsize=8.5)
+    fig.text(0.99, 0.952, "panel text: median and 84th percentile in units of the reference median · last bin holds the overflow",
+             ha="right", va="top", fontsize=8.5)
+    S.save(fig, str(out / f"{tag}_grid_all_spectra_scaled"))
+    plt.close(fig)
+    pd.DataFrame(stats).to_csv(out / f"{tag}_grid_stats.csv", index=False, float_format="%.6g")
+    (out / "grids.json").write_text(json.dumps(dict(table=str(a.table), sample=("gun " + p_lab) if a.gun else a.sample,
+                                                    n_selected=int(len(X)), sd_all=sd_all, median_all=med_all), indent=1))
     print(f"wrote {out}")
 
 
