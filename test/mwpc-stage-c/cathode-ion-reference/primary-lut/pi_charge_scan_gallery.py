@@ -231,7 +231,10 @@ def main():
 
     # ---------------------------------------------------------------- V12 correlation per point (3x3)
     for xc, yc, xl, yl, ylim, nm in (("A_aval", "A_UV_t100", "A$_{aval}$", "A$_{UV}$, 0–100 ns", (-0.15, 0.15), "V12a_corr_grid_AUV_vs_Aaval"),
-                                     ("A0", "A_aval", "A$_0$", "A$_{aval}$", (-1, 1), "V12b_corr_grid_Aaval_vs_A0")):
+                                     ("A0", "A_aval", "A$_0$", "A$_{aval}$", (-1, 1), "V12b_corr_grid_Aaval_vs_A0"),
+                                     ("A_aval", "A_UV_t500", "A$_{aval}$", "A$_{UV}$, 0–500 ns", (-0.2, 0.2), "V12c_corr_grid_AUV500_vs_Aaval"),
+                                     ("A0", "A_UV_t100", "A$_0$", "A$_{UV}$, 0–100 ns", (-0.15, 0.15), "V12d_corr_grid_AUV_vs_A0"),
+                                     ("A0", "A_UV_t500", "A$_0$", "A$_{UV}$, 0–500 ns", (-0.2, 0.2), "V12e_corr_grid_AUV500_vs_A0")):
         fig, axs = plt.subplots(3, 3, figsize=(12, 9), sharex=True, sharey=True)
         for i, d in enumerate(DS):
             for j, tu in enumerate(TUS):

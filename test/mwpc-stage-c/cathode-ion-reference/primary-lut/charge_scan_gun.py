@@ -12,6 +12,8 @@ builds the crossing table.  Run it once per momentum (separate tags).
   python3 strip_incidence_scan.py waveforms --tag chargegun_p10_v1 --wave-bin $R/pi_c33_build_v1/k2a_waveforms_central33
   python3 pi_charge_scan.py table --tag chargegun_p10_v1 --samples scan --out NEW_TABLE_DIR
   (repeat with --momentum 4 --tag chargegun_p4_v1)
+  fine design: python3 charge_scan_gun.py prepare --design fine --momentum 10 --tag chargegun_fine_p10_v1 --per-point 1000
+               (then the same stages; analysis with pi_charge_scan_xscan.py; see run_charge_scan_fine.sh)
   python3 charge_scan_gun.py analyse NEW_TABLE_DIR_P10/crossings.csv=10 NEW_TABLE_DIR_P4/crossings.csv=4 --out NEW_DIR
 
 Points (12 x per-point crossings per momentum):
@@ -47,7 +49,20 @@ SALT = "charge-scan-gun-20261226"
 IDRE = re.compile(r"^cg_p(?P<p>[0-9.]+)_d(?P<d>[+-]\d{4})_tu(?P<tu>[+-]\d{2})_tw(?P<tw>[+-]\d{2})_(?P<k>\d{5})$")
 
 
-def points():
+# fine design (added 2026-12-26): where the tilted track crosses the wire plane decides the sign of the mean avalanche
+# asymmetry; this maps it.  d_in = 0 ... 1.375 mm in 0.125 mm steps x 9 angles at theta_w = 0.  d_in >= 0 with both signs
+# of theta_u covers every case: (d, theta_u) and (-d, -theta_u) are mirror images (checked with the main design's mirror point).
+D_FINE = tuple(round(0.125 * i, 3) for i in range(12))
+TU_FINE = (-30, -20, -10, -5, 0, 5, 10, 20, 30)
+DESIGNS = ("main", "fine")
+
+
+def points(design="main"):
+    if design == "fine":
+        for d in D_FINE:
+            for tu in TU_FINE:
+                yield d, tu, 0
+        return
     for d in D_IN:
         for tu in TU:
             yield d, tu, 0
@@ -71,9 +86,9 @@ def cmd_prepare(a):
     for k, n in (("lut_json_sha256", "lut.json"), ("lut_npz_sha256", "lut.npz")):
         SI.need(PL.sha256(ld / n) == seal[k], "LUT hash")
     V = SI.V_GAS
-    rng = PL.rng_for(SALT, f"p{a.momentum:g}")
+    rng = PL.rng_for(SALT, f"p{a.momentum:g}") if a.design == "main" else PL.rng_for(SALT, f"p{a.momentum:g}", a.design)
     rows, ev = [], {}
-    for d, tu, tw in points():
+    for d, tu, tw in points(a.design):
         du, dw = V * math.tan(math.radians(tu)), V * math.tan(math.radians(tw))
         for k in range(a.per_point):
             wire = 3.0 * int(rng.integers(20, 40))          # move the patch by whole wire pitches
@@ -87,13 +102,13 @@ def cmd_prepare(a):
     out.mkdir()
     SI.write_sample(out / "scan", j, ev)
     PL.jwrite(out / "plan.json", dict(status="PREPARED", study="PI charge scan, particle gun at fixed points",
-                                      momentum_GeV=float(a.momentum), per_point=a.per_point,
-                                      points=[dict(d_in_mm=d, theta_u_deg=tu, theta_w_deg=tw) for d, tu, tw in points()],
+                                      momentum_GeV=float(a.momentum), per_point=a.per_point, design=a.design,
+                                      points=[dict(d_in_mm=d, theta_u_deg=tu, theta_w_deg=tw) for d, tu, tw in points(a.design)],
                                       crossings=len(j), entry_face="V (v_in = -3 mm)",
                                       seed_collisions_resolved=int((j.seed != pd.DataFrame(rows).seed).sum()),
                                       lut=str(ld), scope="Fast chain with validated LUT2 and frozen central33; one LUT2 "
                                       "draw per crossing; no electronics, noise or threshold."))
-    print(f"prepared {len(j)} crossings ({len(list(points()))} points x {a.per_point}) at {a.momentum:g} GeV/c in {out}/scan")
+    print(f"prepared {len(j)} crossings ({len(list(points(a.design)))} points x {a.per_point}, design {a.design}) at {a.momentum:g} GeV/c in {out}/scan")
 
 
 # ================================================================================================== analyse
@@ -265,7 +280,7 @@ def cmd_selftest(a):
     import fast10k_prepare as F
     import strip_incidence_scan as SI
     V = SI.V_GAS
-    for d, tu, tw in points():
+    for d, tu, tw in [q for des in DESIGNS for q in points(des)]:
         du, dw = V * math.tan(math.radians(tu)), V * math.tan(math.radians(tw))
         umid = 60.0 + d + du
         row = dict(station=1, u_in_mm=umid - du, u_out_mm=umid + du, v_in_mm=-V, v_out_mm=V, w_in_mm=100.5 - dw,
@@ -278,7 +293,8 @@ def cmd_selftest(a):
         for p in (10, 4):
             m = IDRE.match(ident(p, d, tu, tw, 7))
             assert m and float(m["p"]) == p and int(m["d"]) / 1000 == d and int(m["tu"]) == tu and int(m["tw"]) == tw
-    print(f"selftest OK: {len(list(points()))} points, entry at d_in relative to the wire, slopes and ids round-trip")
+    assert len(set(points("fine"))) == 108 and len(list(points())) == 12
+    print(f"selftest OK: {len(list(points()))} + {len(list(points('fine')))} (fine) points, entry at d_in relative to the wire, slopes and ids round-trip")
 
 
 def main():
@@ -289,6 +305,9 @@ def main():
     p.add_argument("--tag", required=True)
     p.add_argument("--momentum", type=float, default=10.0)
     p.add_argument("--per-point", type=int, default=2000)
+    p.add_argument("--design", choices=DESIGNS, default="main",
+                   help="main: the 12 points of the first run (unchanged); fine: d_in 0-1.375 mm in 0.125 mm steps x theta_u "
+                        "-30,-20,-10,-5,0,5,10,20,30 deg (108 points)")
     p = sp.add_parser("analyse")
     p.add_argument("tables", nargs="+", help="crossings.csv from pi_charge_scan.py table, optionally =LABEL (e.g. =10)")
     p.add_argument("--out", required=True)

@@ -52,7 +52,13 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--sample", default="native")
     ap.add_argument("--gun", action="store_true", help="table from charge_scan_gun.py (fixed points)")
+    ap.add_argument("--window", choices=("100", "500", "both"), default="both",
+                    help="cathode integration window(s) to show: 0-100 ns, 0-500 ns or both (default both, as before)")
     a = ap.parse_args()
+    drop = {"100": "_t500", "500": "_t100"}.get(a.window)
+
+    def keep(q):
+        return drop is None or drop not in q
     import atlas_style as S
     import matplotlib.pyplot as plt
     S.style(10.5)
@@ -94,7 +100,7 @@ def main():
 
     stats = []
     # ---- one grid per asymmetry
-    for q, ql, lim in ASYM:
+    for q, ql, lim in (t for t in ASYM if keep(t[0])):
         e = np.linspace(-lim, lim, 31 if lim < 1 else 26)
         allv = X[q].dropna().to_numpy(float)
         fig, axs = plt.subplots(3, 3, figsize=(12, 8.4), sharex=True, sharey=True)
@@ -125,11 +131,12 @@ def main():
                  ha="right", va="top", fontsize=8.5)
         S.save(fig, str(out / f"{tag}_grid_{q}"))
         plt.close(fig)
-    # ---- the four upper/lower asymmetries superimposed, each in units of its overall SD
+    # ---- the upper/lower asymmetries superimposed, each in units of its overall SD
     SUP = (("A0", "A$_0$", dict(color="0.65", fill=True, alpha=0.55, histtype="stepfilled")),
            ("A_aval", "A$_{aval}$", dict(color="black", lw=1.5, histtype="step")),
            ("A_UV_t100", "A$_{UV}$ 100 ns", dict(color=S.COL["V"], lw=1.5, histtype="step")),
            ("A_UV_t500", "A$_{UV}$ 500 ns", dict(color=S.COL["U"], lw=1.4, ls="--", histtype="step")))
+    SUP = tuple(t for t in SUP if keep(t[0]))
     sd_all = {q: float(X[q].std(ddof=1)) for q, _, _ in SUP}
     e = np.linspace(-3.5, 3.5, 29)
     fig, axs = plt.subplots(3, 3, figsize=(14, 8.6), sharex=True, sharey=True)
@@ -169,7 +176,7 @@ def main():
             ("Q_V_t100_fC", "Q$_V$, all stored strips, 0–100 ns [fC]", 200.0, None),
             ("Q_U_t500_fC", "Q$_U$, all stored strips, 0–500 ns [fC]", 350.0, None),
             ("Q_V_t500_fC", "Q$_V$, all stored strips, 0–500 ns [fC]", 350.0, None))
-    for q, ql, hi, _ in SPEC:
+    for q, ql, hi, _ in (t for t in SPEC if keep(t[0])):
         e = np.linspace(0, hi, 41)
         allv = X[q].replace([np.inf, -np.inf], np.nan).dropna().to_numpy(float)
         fig, axs = plt.subplots(3, 3, figsize=(12, 8.4), sharex=True, sharey=True)
@@ -184,8 +191,12 @@ def main():
                 p16, p50, p84 = np.percentile(v, [15.87, 50, 84.13])
                 sk = (p84 + p16 - 2 * p50) / (p84 - p16) if p84 > p16 else float("nan")
                 fmt = ".3f" if q == "f_mid" else ".3g"
-                ax.text(0.97 if q != "f_mid" else 0.03, 0.95,
-                        f"N = {len(v):,}\nmedian {p50:{fmt}}\n16–84%: {p16:{fmt}}–{p84:{fmt}}\nrobust skew {sk:.2f}",
+                ovf = ""
+                if q != "f_mid":
+                    ax.axvspan(e[-2], e[-1], facecolor="none", edgecolor="0.45", hatch="////", lw=0, zorder=0)
+                    ovf = f"\noverflow > {hi:g}: {100 * np.mean(v >= hi):.1f}%"
+                ax.text(0.93 if q != "f_mid" else 0.03, 0.95,
+                        f"N = {len(v):,}\nmedian {p50:{fmt}}\n16–84%: {p16:{fmt}}–{p84:{fmt}}\nrobust skew {sk:.2f}{ovf}",
                         transform=ax.transAxes, va="top", ha="right" if q != "f_mid" else "left", fontsize=8)
                 if i == 0:
                     ax.set_title(COLL[j], fontsize=10, color=colr[j])
@@ -200,7 +211,7 @@ def main():
         S.label(axs[0, 0], 0.0, 1.3, [], step=0.07)
         fig.text(0.99, 0.975, sel, ha="right", va="top", fontsize=8.5)
         fig.text(0.99, 0.952, f"grey: {ref} ({len(allv):,} crossings, unit area) · line: the group · dashed: group median · "
-                 "robust skew = (P84 + P16 − 2 P50)/(P84 − P16) · last bin holds the overflow", ha="right", va="top", fontsize=8)
+                 "robust skew = (P84 + P16 − 2 P50)/(P84 − P16) · hatched last bin: every value above the axis (overflow)", ha="right", va="top", fontsize=8)
         S.save(fig, str(out / f"{tag}_grid_{q}"))
         plt.close(fig)
     # ---- four charge spectra superimposed, each divided by its median over the reference
@@ -208,6 +219,8 @@ def main():
             ("Q_aval_fC", "Q$_{aval}$", dict(color="black", lw=1.5, histtype="step")),
             ("Q_U_t100_fC", "Q$_U$ 100 ns", dict(color=S.COL["V"], lw=1.5, histtype="step")),
             ("Q_V_t100_fC", "Q$_V$ 100 ns", dict(color=S.COL["U"], lw=1.4, ls="--", histtype="step")))
+    if a.window == "500":
+        SUPS = tuple((q.replace("_t100", "_t500"), lab.replace("100 ns", "500 ns"), kw) for q, lab, kw in SUPS)
     med_all = {q: float(X[q].median()) for q, _, _ in SUPS}
     e = np.linspace(0, 6, 49)
     fig, axs = plt.subplots(3, 3, figsize=(14, 8.6), sharex=True, sharey=True)
@@ -223,8 +236,9 @@ def main():
                 p16, p50, p84 = np.percentile(v, [15.87, 50, 84.13])
                 lines.append(f"{lab}: median {p50:.2f}, 84% {p84:.2f}")
             ax.set_yscale("log")
+            ax.axvspan(e[-2], e[-1], facecolor="none", edgecolor="0.45", hatch="////", lw=0, zorder=0)
             ax.axvline(1, color="0.55", lw=0.6)
-            ax.text(0.97, 0.95, f"N = {len(G):,}\n" + "\n".join(lines), transform=ax.transAxes, va="top", ha="right", fontsize=7)
+            ax.text(0.94, 0.95, f"N = {len(G):,}\n" + "\n".join(lines), transform=ax.transAxes, va="top", ha="right", fontsize=7)
             if i == 0:
                 ax.set_title(COLL[j], fontsize=10, color=colr[j])
             if j == 0:
@@ -237,7 +251,7 @@ def main():
                title=f"each divided by its median\nover {ref}", title_fontsize=8)
     S.label(axs[0, 0], 0.0, 1.3, [], step=0.07)
     fig.text(0.99, 0.975, sel, ha="right", va="top", fontsize=8.5)
-    fig.text(0.99, 0.952, "panel text: median and 84th percentile in units of the reference median · last bin holds the overflow",
+    fig.text(0.99, 0.952, "panel text: median and 84th percentile in units of the reference median · hatched last bin: overflow (> 6 × median)",
              ha="right", va="top", fontsize=8.5)
     S.save(fig, str(out / f"{tag}_grid_all_spectra_scaled"))
     plt.close(fig)
