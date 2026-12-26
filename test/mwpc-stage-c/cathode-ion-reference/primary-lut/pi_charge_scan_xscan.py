@@ -109,8 +109,10 @@ def main():
                 ax.errorbar(Pt[xc], Pt[f"{q}_mean"], yerr=Pt[f"{q}_sem"], fmt="o-" if xc == "d_in_mm" else "o",
                             ms=4, lw=1.3, color=col[t], label=lab[t], mfc="white" if (t == 0 and xc == "x_mm") else col[t])
                 if PR is not None and q == "A_aval" and t != 0 and (PR.theta_u_deg == t).any():
-                    R = PR[PR.theta_u_deg == t].sort_values(xc)
-                    ax.plot(R[xc], R.A_pred_cells, "-", color=col[t], lw=1, alpha=0.8)
+                    R = PR[PR.theta_u_deg == t].sort_values("d_in_mm")
+                    xs, ys = R[xc].to_numpy(float), R.A_pred_cells.to_numpy(float)
+                    cut = np.flatnonzero(np.abs(np.diff(xs)) > 0.5) + 1      # x wraps at the cell boundary
+                    ax.plot(np.insert(xs, cut, np.nan), np.insert(ys, cut, np.nan), "-", color=col[t], lw=1, alpha=0.8)
             ax.axhline(0, color="0.6", lw=0.8)
             S.axes(ax, xl, "mean " + ql)
         axs[0, 0].legend(fontsize=7.5, frameon=False, ncol=3, loc="upper left")

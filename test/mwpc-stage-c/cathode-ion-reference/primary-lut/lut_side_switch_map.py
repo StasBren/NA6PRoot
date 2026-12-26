@@ -214,9 +214,12 @@ def run(lut_dir, out, gun):
     tcol = {t: (plt.cm.Blues if t < 0 else plt.cm.Reds)(0.35 + 0.6 * abs(t) / 30) for t in PRED_TU}
     for ax, xc, xl in ((axs[0], "d_in_mm", "entry offset d$_{in}$ [mm]"), (axs[1], "x_mm", "x: where the track crosses the wire plane, from the nearest wire [mm]")):
         for t in PRED_TU:
-            Pt = P[P.theta_u_deg == t].sort_values(xc)
-            ax.plot(Pt[xc], Pt.A_pred_cells, "-", color=tcol[t], lw=1.6, label=f"θ$_u$ = {t:+d}°".replace("-", "−") if xc == "d_in_mm" else None)
-            ax.plot(Pt[xc], Pt.A_pred_records, ":", color=tcol[t], lw=1.4)
+            Pt = P[P.theta_u_deg == t].sort_values("d_in_mm").reset_index(drop=True)
+            xs, yc, yr = Pt[xc].to_numpy(float), Pt.A_pred_cells.to_numpy(float), Pt.A_pred_records.to_numpy(float)
+            cut = np.flatnonzero(np.abs(np.diff(xs)) > 0.5) + 1          # x wraps at the cell boundary: break the line there
+            xs, yc, yr = (np.insert(arr, cut, np.nan) for arr in (xs, yc, yr))
+            ax.plot(xs, yc, "-", color=tcol[t], lw=1.6, label=f"θ$_u$ = {t:+d}°".replace("-", "−") if xc == "d_in_mm" else None)
+            ax.plot(xs, yr, ":", color=tcol[t], lw=1.4)
         if G is not None:
             for t, g in G.groupby("tu_set"):
                 if t == 0:
