@@ -48,7 +48,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("table")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--rows", default="native,scan", help="native, scan or both (one figure row each)")
     a = ap.parse_args()
+    ROWSEL = [r for r in a.rows.split(",") if r]
     import atlas_style as S
     import matplotlib.pyplot as plt
     S.style(10.5)
@@ -65,10 +67,10 @@ def main():
                  ("θ$_u$ = +20°", (scn.tu_f - 20).abs() < 0.01)]}
     data = {"native": nat, "scan": scn}
     colr = [S.COL["U"], "black", S.COL["V"]]
-    fig, axs = plt.subplots(2, 4, figsize=(15, 7.4), sharex=True)
+    fig, axs = plt.subplots(len(ROWSEL), 4, figsize=(15, 3.9 * len(ROWSEL) - 0.4 * (len(ROWSEL) - 1)), sharex=True, squeeze=False)
     rows, counts = [], {}
     c = 0.5 * (DEDGES[1:] + DEDGES[:-1])
-    for i, sample in enumerate(("native", "scan")):
+    for i, sample in enumerate(ROWSEL):
         X = data[sample]
         for (lab, sel), col, off in zip(classes[sample], colr, (-0.02, 0.0, 0.02)):
             Y = X[sel.to_numpy()]
@@ -95,17 +97,18 @@ def main():
             ax.axhline(0, color="0.6", lw=0.8)
             lim = 0.6 if q in ("A0", "A_aval") else (0.06 if q == "A_UV_t100" else 0.10)
             ax.set_ylim(-lim, lim)
-            S.axes(ax, "|d$_{in}$|, entrance offset from the nearest wire [mm]" if i == 1 else "",
+            S.axes(ax, "|d$_{in}$|, entrance offset from the nearest wire [mm]" if i == len(ROWSEL) - 1 else "",
                    ("Geant4 muons: " if sample == "native" else "controlled muons: ") + "mean ± SD" if j == 0 else "")
             if i == 0:
                 ax.set_title(ql, fontsize=10.5)
         axs[i, 0].legend(loc="lower left", fontsize=8, frameon=False)
-    axs[0, 0].text(0.03, 0.97, "Geant4 muon crossings, |θ$_w$| < 10°", transform=axs[0, 0].transAxes, va="top", fontsize=8.5)
-    axs[1, 0].text(0.03, 0.97, "controlled 10 GeV/c muons, |θ$_w$| ≤ 10°", transform=axs[1, 0].transAxes, va="top",
-                   fontsize=8.5)
+    NOTE = {"native": "Geant4 muon crossings, |θ$_w$| < 10°", "scan": "controlled 10 GeV/c muons, |θ$_w$| ≤ 10°"}
+    for i, sample in enumerate(ROWSEL):
+        axs[i, 0].text(0.03, 0.97, NOTE[sample], transform=axs[i, 0].transAxes, va="top", fontsize=8.5)
     S.label(axs[0, 0], 0.03, 1.16, [], step=0.07)
     fig.tight_layout()
-    S.save(fig, str(out / "asymmetry_profiles_vs_entrance"))
+    tag = "" if ROWSEL == ["native", "scan"] else "_" + "_".join(ROWSEL)
+    S.save(fig, str(out / f"asymmetry_profiles_vs_entrance{tag}"))
     pd.DataFrame(rows).to_csv(out / "asymmetry_profiles_vs_entrance.csv", index=False, float_format="%.6g")
     (out / "profiles.json").write_text(json.dumps(dict(table=str(a.table), counts=counts, d_edges=list(DEDGES)), indent=1))
     print(f"wrote {out}")
