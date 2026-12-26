@@ -10,7 +10,8 @@ statistics and one JSON into a NEW directory (refuses to overwrite).
   python3 pi_charge_scan_wide.py TABLE_DIR/crossings.csv --out NEW_DIR [--sample native]
 
 Selection: complete traversals, |theta_w| < 10 deg.  Folding (d_in, theta_u) -> (-d_in, -theta_u) maps every
-crossing onto d_in >= 0; the upper/lower split (in v) is unchanged by the mirror u -> -u.
+crossing onto d_in >= 0; the upper/lower split (in v) is unchanged by the mirror u -> -u, while A_LR changes sign
+(left and right swap), so A_LR is sign-flipped for folded crossings.
 Stages: primary (N0, A0); avalanche (Q_aval, fraction of Q_aval on the wire nearest the track at v = 0, A_aval);
 cathode at 100 and 500 ns (Q_U, Q_V on all stored strips, A_UV); sharing (A_LR for the geometric wire pair).
 Spectra are normalised to unit area; the last bin holds the overflow.
@@ -56,6 +57,7 @@ def main():
     neg = X.d_in_mm < 0
     X["d_f"] = np.where(neg, -X.d_in_mm, X.d_in_mm)
     X["tu_f"] = np.where(neg, -X.theta_u_deg, X.theta_u_deg)
+    X["A_LR"] = np.where(neg, -X.A_LR, X.A_LR)   # left and right swap under the mirror u -> -u
     X["Q_U_plus_V_t100"] = X.Q_U_t100_fC + X.Q_V_t100_fC
     X["f_mid"] = np.where(X.k_mid == X.k_L, X.Q_L_fC, X.Q_R_fC) / X.Q_aval_fC
     out = fresh(a.out)
