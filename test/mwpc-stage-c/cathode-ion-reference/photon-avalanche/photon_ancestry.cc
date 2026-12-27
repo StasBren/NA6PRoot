@@ -22,6 +22,8 @@
 //
 // usage: photon_ancestry MODE DESIGN N OUTPREFIX [dumpseed,dumpseed,...|all|none] [seedbase] [first last]
 //   MODE    reference (A) | cascade (B) | photons (C, resonance reabsorption on = default) | notrap (C without it; stopped at 1e6 electrons)
+//           | D:KEEP:YIELD  C with every Penning electron kept with probability KEEP (sets the effective transfer to the
+//             measured one) and YIELD x the CO2-ionising photons (>13.6 eV) emitted after electron impact
 //   DESIGN  pilot | text file with lines "u_mm v_mm"
 #include "Garfield/AvalancheMicroscopic.hh"
 #include "Garfield/ComponentAnalyticField.hh"
@@ -90,11 +92,14 @@ int main(int argc, char** argv) {
   if (!ev || !ph || !pc) return 2;
   ev.precision(9); ph.precision(9); pc.precision(9);
   ev << "mode,u_mm,v_mm,rep,seed,ok,check,electrons,ions,photons,callbacks,photoion,photo_penning,n_far,penning,impact,attached,failed,wire,wire_ions,other_wire_ions,sd,arc50,arc68,arc90,arc95,arc99,mean,R2,A,A_lr,"
-        "direct_ions,direct_sd,direct_arc90,photon_frac,far_photoion_frac,far_transfer_frac,n_branches_gt1pc,max_photon_gen,r_mean_um,z_rms_um,t_first_ns,t_rms_ns,crossed_wire,out_of_gas,ph_absorbed,ph_boundary,ph_other,extra_e,cpu_s\n";
+        "direct_ions,direct_sd,direct_arc90,photon_frac,far_photoion_frac,far_transfer_frac,n_branches_gt1pc,max_photon_gen,r_mean_um,z_rms_um,t_first_ns,t_rms_ns,crossed_wire,out_of_gas,ph_absorbed,ph_boundary,ph_other,extra_e,exc_high,pen_direct,direct_A,cpu_s\n";
   ph << "mode,seed,u_mm,v_mm,photon,kind,displacement_um,energy_eV,flight_um,r0_um,phi0,r1_um,phi1,wire1,t_ns,e_energy_eV,gen,sub_ions,own_ions,own_mean_phi,own_sd,event_ions,inside_metal\n";
   pc << "mode,seed,energy_eV,flight_um,r0_um,r1_um,status,type,clearance_um\n";
 
   // Without its data files Garfield++ switches de-excitation off with a warning and carries on: refuse instead.
+  double penKeep = 1., yield = 1.; long nAsked = 0, nKept = 0; const bool isD = mode.rfind("D:", 0) == 0;
+  if (isD && (std::sscanf(mode.c_str(), "D:%lf:%lf", &penKeep, &yield) != 2 || penKeep < 0 || penKeep > 1 || yield < 0)) return 3;
+  const bool photons = isD || mode == "photons" || mode == "notrap";
   if (mode != "reference") {
     const char* g = std::getenv("GARFIELD_INSTALL");
     for (const char* f : {"OscillatorStrengths_Ar", "TransitionRates_Ar", "RateConstants_Ar_Ar", "RateConstants_Ar_CO2"})
@@ -105,7 +110,7 @@ int main(int argc, char** argv) {
   gas.SetTemperature(293.15); gas.SetPressure(760.); gas.SetMaxElectronEnergy(200.);
   gas.Initialise(false);
   if (mode == "reference") gas.EnablePenningTransfer(0.57, 0., "ar");
-  else if (mode == "cascade" || mode == "photons" || mode == "notrap") { gas.EnableDeexcitation(); if (mode == "notrap") gas.DisableRadiationTrapping(); }
+  else if (mode == "cascade" || photons) { gas.EnableDeexcitation(); if (mode == "notrap") gas.DisableRadiationTrapping(); }
   else return 3;
   ComponentAnalyticField field; field.SetMedium(&gas);
   for (int i = -4; i <= 4; ++i) field.AddWire(i * pitch, 0., .003, 2100., "anode");
@@ -122,7 +127,25 @@ int main(int argc, char** argv) {
     AvalancheMicroscopic av(&sensor); av.DisableAvalancheSizeLimit(); if (mode == "notrap") av.EnableAvalancheSizeLimit(1000000);  // this control runs away: stop at 1e6 electrons
     const bool keep = dump == "all" || dumps.count(seed); if (keep) av.EnableDriftLines(true);  // storage only, no random numbers
     std::vector<Pair> pairs; std::vector<std::array<double, 3>> phend; std::vector<int> phtype, phpar; long callbacks = 0;
-    av.EnablePhotonTransport(mode == "photons" || mode == "notrap");
+    av.EnablePhotonTransport(photons);
+    // Called at every excitation (before the products are used) and at every reabsorption of a resonance photon.
+    long nexc = 0, nloc = 0;                                          // Ar excitations above the CO2 threshold; their Penning electrons
+    av.SetUserHandleDeexcitation([&](double x, double y, double z, double, int level, Medium*, double, std::vector<Medium::Secondary>& sec) {
+      const bool re = !phend.empty() && phpar.back() == int(av.GetNumberOfElectronEndpoints()) && phtype.back() == ToInt(PhotonCollisionType::Excitation) && phend.back()[0] == x && phend.back()[1] == y && phend.back()[2] == z;
+      if (isD) {
+        std::vector<Medium::Secondary> o;
+        for (const auto& p : sec) {
+          if (p.type == Particle::Electron) { ++nAsked; if (RndmUniform() < penKeep) { ++nKept; o.push_back(p); } }
+          else if (p.type == Particle::Photon && !re && p.energy > 13.6) { int k = int(yield); k += RndmUniform() < yield - k; while (k-- > 0) o.push_back(p); }
+          else o.push_back(p);
+        }
+        sec.swap(o);
+      }
+      if (re) return;
+      static std::vector<int> hi;                                     // level table: 1 = Ar excitation above 13.6 eV
+      if (level >= int(hi.size())) hi.resize(level + 1, -1);
+      if (hi[level] < 0) { int ig, ty; std::string d; double e; hi[level] = gas.GetLevel(level, ig, ty, d, e) && ig == 0 && e > 13.6; }
+      if (hi[level]) { ++nexc; for (const auto& p : sec) nloc += p.type == Particle::Electron; } });
     av.SetUserHandleIonisation([&](double x, double y, double z, double t, int type, int, Medium*) {
       ++callbacks; const int par = av.GetNumberOfElectronEndpoints(); int kind = type == ElectronCollisionTypeExcitation ? 1 : 0, ip = -1;
       if (kind == 1 && !phend.empty() && phpar.back() == par && phtype.back() == ToInt(PhotonCollisionType::Excitation) && phend.back()[0] == x && phend.back()[1] == y && phend.back()[2] == z) { kind = 3; ip = int(phend.size()) - 1; }
@@ -202,7 +225,7 @@ int main(int argc, char** argv) {
     ev << mode << ',' << u << ',' << v << ',' << rep << ',' << seed << ',' << ok << ',' << check << ',' << ne << ',' << ni << ',' << nph << ',' << callbacks << ',' << npi << ',' << npp << ',' << roots.size() - 1 << ',' << npen << ',' << nimp
        << ',' << att << ',' << fail << ',' << (np ? W : -99) << ',' << s.n << ',' << long(np) - s.n << ',' << s.sd << ',' << s.a50 << ',' << s.a68 << ',' << s.a90 << ',' << s.a95 << ',' << s.a99 << ',' << s.mean << ',' << s.R2 << ',' << s.A << ',' << s.ALR
        << ',' << own[0] << ',' << d.sd << ',' << d.a90 << ',' << (np ? 1. - double(own[0]) / np : 0.) << ',' << (np ? double(farI) / np : 0.) << ',' << (np ? double(farT) / np : 0.) << ',' << big << ',' << mg << ',' << sr / m << ',' << std::sqrt(std::max(0., szz / m - sz * sz / m / m)) * 1e4
-       << ',' << (np ? tf : NAN) << ',' << std::sqrt(std::max(0., stt / m - st * st / m / m)) << ',' << crossed << ',' << outgas << ',' << nabs << ',' << nbound << ',' << nother << ',' << long(el.size()) - long(np) - 1 << ',' << cpu << '\n';
+       << ',' << (np ? tf : NAN) << ',' << std::sqrt(std::max(0., stt / m - st * st / m / m)) << ',' << crossed << ',' << outgas << ',' << nabs << ',' << nbound << ',' << nother << ',' << long(el.size()) - long(np) - 1 << ',' << nexc << ',' << nloc << ',' << d.A << ',' << cpu << '\n';
     ev.flush(); ph.flush(); pc.flush();
     if (mode == "notrap" && ne >= 1000000) std::cerr << "RUNAWAY (stopped at 1e6 electrons, census void) seed " << seed << '\n';
     else if (check || !ok || fail || callbacks + npi != ni) { ++bad; std::cerr << "CENSUS PROBLEM seed " << seed << " check " << check << " ok " << ok << " failed " << fail << '\n'; }
@@ -217,6 +240,11 @@ int main(int argc, char** argv) {
         q << i << ',' << e << ',' << (x0 - W * pitch) * 1e4 << ',' << y0 * 1e4 << ',' << z0 * 1e4 << ',' << t0 << ',' << (x1 - W * pitch) * 1e4 << ',' << y1 * 1e4 << ',' << z1 * 1e4 << ',' << t1 << ',' << S << ',' << phtype[i] << '\n'; }
     }
     Random::SetEngine(engine);
+  }
+  if (isD) {                                                          // the thinning must have happened as requested (5 sigma)
+    const double f = nAsked ? double(nKept) / nAsked : 0., s = nAsked ? std::sqrt(penKeep * (1 - penKeep) / nAsked) : 0.;
+    std::cout << "Penning electrons kept: " << nKept << " / " << nAsked << " = " << f << " (requested " << penKeep << ")\n";
+    if (!nAsked || std::abs(f - penKeep) > 5 * s + 1e-12) { std::cerr << "THINNING CHECK FAILED\n"; return 8; }
   }
   std::cout << mode << ": done, events with a census problem: " << bad << std::endl;
   return !ev || !ph ? 4 : bad ? 6 : 0;

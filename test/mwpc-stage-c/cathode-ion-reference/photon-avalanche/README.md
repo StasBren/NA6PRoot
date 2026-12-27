@@ -3,7 +3,8 @@
 Branch `dev/claude-photon-avalanche-20261227`. Phases I–IV of the investigation, plus a first intermediate sample
 (Phase V). LUT2, the frozen generator, the kernels and the sealed sets were not touched.
 
-**Status:** pilot reproduced exactly; missing ions closed; four broad events explained; **no LUT rebuild justified yet**.
+**Status:** pilot reproduced exactly, here and on WSL (27 Dec, PASS, commit `7d2e8d6`, Garfield++ `22147af`, ROOT 6.36.06);
+missing ions closed; four broad events explained; model D run. **For single electrons a LUT rebuild is not justified (section 6).**
 
 ## 1. Findings
 
@@ -118,26 +119,49 @@ Widths below are not all the same quantity. For a Gaussian, FWHM = 2.355 SD, so 
     boundary even if the wire is in the way (1,998 records). Harmless here, wrong if used for cathode photoemission.
 15. **Boundaries** (planes, drift area) are respected for photons that interact.
 
-## 6. Decision
+## 6. Model D: photons at the measured Penning strength, and the decision
 
-**Keep LUT2 for now, and do not adopt model C as it stands.** The photon mechanism is physically reasonable, but C
-has the wrong Penning strength and gain, and its stability hangs on one line-absorption model.
+Model C with each Penning electron kept with probability 0.677 = 0.57/0.842, so that all Penning and photoionisation
+together give 0.57 per Ar excitation above the CO2 threshold (counted directly: 0.570). Photon emission is unchanged;
+two variants scale the CO2-ionising photons by 2 and 0.5. Nothing was tuned to a width.
 
-Proposed next model, **D**: model C with local Penning electrons thinned through `SetUserHandleDeexcitation`, so that the
-total effective transfer matches the measured 0.57–0.62, photon emission unchanged. It keeps the measured gain and adds the
-photon effect. Vary the 13.9–15.4 eV photon yield and the line width by a factor of 2 as systematics. No parameter is
-tuned to a width.
+![model D](figures/model_d.png)
 
-Then: A against D at the gun positions with paired primaries (Phase V), K256 against full clouds for split avalanches
-(Phase VI), and the effect on A_UV and reconstructed u (Phase VII).
+*Left: width of single avalanches. Middle: avalanche size; the gains now agree approximately. Right: for each avalanche, how much
+its up/down asymmetry A changes when the photon-born ions are removed. Same event, so no statistical noise between models.*
+
+| | A (LUT2) | D, yield × 0.5 | **D** | D, yield × 2 |
+|---|---|---|---|---|
+| Avalanches / with ≥ 256 ions | 288 / 248 | 216 / 184 | 432 / 364 | 216 / 185 |
+| Mean ions | 38,800 ± 2,100 | 35,900 ± 2,300 | 34,000 ± 1,700 | 38,400 ± 2,800 |
+| Median angular SD | 14.4° | 14.8° | 14.5° | 14.7° |
+| SD > 20° | 5 (2.0 %) | 5 (2.7 %) | 19 (5.2 %) | 18 (9.7 %) |
+| SD > 30° | 0 | 0 | 6 (1.6 %) | 4 (2.2 %) |
+| Charge in photon-born branches | 0 | 1.2 ± 0.6 % | 3.9 ± 0.9 % | 6.5 ± 1.2 % |
+| Extra charge on the opposite side due to photons (points) | 0 | −0.1 ± 0.2 | +0.5 ± 0.4 | +0.4 ± 0.4 |
+| Avalanches whose A changes by more than 0.1 | 0 | 2 (1.1 %) | 10 (2.7 %) | 10 (5.4 %) |
+
+**Reading.** At a realistic gain about 1 avalanche in 60 is much wider than LUT2 predicts, sometimes by a lot (one reached 68°).
+Photon-born charge is about 4 % (1–6 % over the yield variants). The average shift of charge to the other side of the wire plane is below about
+1.5 % of the charge in every variant (two standard errors) and compatible with zero.
+
+**Decision: keep LUT2 and quote the photon effect as a systematic uncertainty.** This holds for avalanches from single
+electrons, which is what LUT2 stores. It does not yet cover several electrons of one muon arriving on the same piece of wire (section 7).
+
+*Void run.* A first model D sample was discarded: a shadowed variable set the keep probability to 0 instead of 0.677. It was noticed because
+the gain was ten times too low. The program now checks the kept fraction and stops on a mismatch.
+
+Next: K256 against full clouds for the split avalanches (Phase VI), and the effect on A_UV and reconstructed u with real
+muons through the chain (Phase VII).
 
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
 - `NA60_photon_audit_v2.py`, `NA60_wire_tests.pdf` and `NA60_photon_pilot_results.pdf` were not available to this review.
 - Space charge, and photons from many electrons of one muon, are not simulated.
-- The simulations here were run in a cloud workspace from the installed source, with the same compiler version. An
-  independent run on WSL is the next check.
+- The samples of sections 3 and 6 were run in a cloud workspace from the installed source with the same compiler version. The pilot is
+  confirmed on WSL; `run_model_d.sh` repeats section 6 there.
+- The resonance-line profile was not varied, only the photon yield.
 
 ## 8. Reproduce on WSL (about 5–10 min, 40 MB, new output directory)
 
@@ -154,6 +178,7 @@ Expected last lines: three rows with "0 differences from the archive", then `PAS
 |---|---|
 | `photon_ancestry.cc` | instrumented probe: full census, ancestry, geometry check, dumps |
 | `run_photon_audit.sh`, `check_against_pilot.py` | pilot rerun and exact comparison |
+| `run_model_d.sh`, `model_d_analysis.py`, `model_d_20261227/` | model D: rerun, analysis, per-event results |
 | `event_display.py`, `campaign_analysis.py` | figures |
 | `gas_tables.cc`, `gas_tables.txt` | cross-sections and de-excitation table as implemented |
 | `pilot_gn65afh1/`, `campaign_20261227/` | per-event results (sample seed bases: A 31000000, B 21000000, C 11000000 + chunk × 72648; 2 per position per chunk) |

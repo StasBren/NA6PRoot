@@ -47,5 +47,6 @@ def show(src, out, seed):
     fig.text(.06, .95, f"One primary electron, seed {seed}: start u = {float(ev['u_mm']):g} mm, v = {float(ev['v_mm']):g} mm, {len(d):,} ions", fontsize=12.5, weight="bold")
     fig.text(.06, .912, "Garfield++ microscopic, model C (explicit de-excitation + photon transport), Ar/CO$_2$ 70:30, 760 Torr, 2100 V, 30 µm wire", fontsize=9.5, color="0.35")
     fig.savefig(f"{out}/event_{seed}.png", dpi=150); plt.close(fig)
-os.makedirs(sys.argv[2], exist_ok=True)
-for s in sys.argv[3:]: show(sys.argv[1], sys.argv[2], int(s))
+if __name__ == "__main__":
+    os.makedirs(sys.argv[2], exist_ok=True)
+    for s in sys.argv[3:]: show(sys.argv[1], sys.argv[2], int(s))
