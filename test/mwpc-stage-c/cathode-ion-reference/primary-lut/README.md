@@ -4,6 +4,8 @@
 
 
 
+**New (2026-12-27) photons and the angular width of single-electron avalanches:** [photon-avalanche/README.md](../photon-avalanche/README.md) — pilot reproduced exactly, the 88 missing ions are photoionisations, broad avalanches are separate photon-started clouds. Decision: LUT2 kept, no rebuild yet.
+
 **New (2026-12-04) PI waveforms of all 977 archived muons with the central33 v2 K2A:** [PI_CENTRAL33_977_WAVEFORMS_20261204.md](PI_CENTRAL33_977_WAVEFORMS_20261204.md) — full 0–7 µs waveforms of the archived Garfield++ cloud moments (no LUT2, no transport rerun) with the bounded central33 evaluator and anode accumulation: `k2a_waveforms_central33`, `mip_chain_c33.py`, `pi_waveform_atlas_root.C`, runner `run_mip_chain_c33.sh` (check → build → pilot → full → root → pack), synthetic test `tests/test_mip_chain_c33_stub.sh`.
 
 **New 100 ns PI comparison:** [PI_100NS_FRACTION_AND_GAIN.md](PI_100NS_FRACTION_AND_GAIN.md) documents the new ROOT figure `10_geant4_vs_k2a_100ns_mean_normalized.png`, comparing Geant4 gas Edep with K2A's 100 ns U+V ion-only signal using the same 929 muons, arithmetic-mean normalized. Use a new v4 output directory.

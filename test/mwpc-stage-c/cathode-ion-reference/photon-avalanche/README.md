@@ -1,0 +1,165 @@
+# Do photons spread a single-electron avalanche around the anode wire? (2026-12-27)
+
+Branch `dev/claude-photon-avalanche-20261227`. Phases I–IV of the investigation, plus a first intermediate sample
+(Phase V). LUT2, the frozen generator, the kernels and the sealed sets were not touched.
+
+**Status:** pilot reproduced exactly; missing ions closed; four broad events explained; **no LUT rebuild justified yet**.
+
+## 1. Findings
+
+| | Finding | Kind |
+|---|---|---|
+| 1 | All 144 pilot trials reproduce exactly (electrons, ions, photon tracks, callbacks; seed by seed). | numerical check |
+| 2 | The 88 ions without a position are the 88 CO2 photoionisations. Garfield++ does not call the ionisation callback for them. They are in `GetIons()` and in `SetUserHandlePhoton`. | established from source and run |
+| 3 | There is a second photon channel that the callback does report but cannot distinguish: Ar reabsorbs a resonance photon elsewhere and then ionises CO2 by Penning transfer. 10,153 such pairs in the pilot, most within 1 µm; 92 photon-made pairs of either type lie more than 10 µm from the emission point. | simulation |
+| 4 | All four broad events are separate clouds started by one to three single photons. Without those branches their SD is 12–17°. | simulation |
+| 5 | No absorbed photon crosses the wire or leaves the gas (62,715 checked independently of Garfield++). The width is not a tunnelling artefact in this Garfield++ version. | numerical check |
+| 6 | The concentration of broad events at the cell boundary was chance: in the independent sample 3 of 62 avalanches at 1.45 mm exceed 20° and none exceed 30°. | simulation |
+| 7 | Models B and C overestimate Penning transfer: effective probability 0.83–0.84, measured 0.57–0.62. Their gain is 2.2–2.5 times that of A. | simulation against published data |
+| 8 | Without Ar reabsorption, 14 of 14 multiplying avalanches run away (stopped at 1e6 electrons). The photon result depends critically on the resonance-line model. | simulation |
+
+![one event](figures/event_57206.png)
+
+*Seed 57206. Left: wire cross-section, ion births, primary and photon-born electron paths, photons. A 14.3 eV photon
+flies 158 µm, ionises CO2 at 126 µm from the wire axis, and that electron makes its own full avalanche 1.2 ns later.*
+
+## 2. The four broad events
+
+"Own" ions are counted for the branch itself, not for later branches it starts. Colours: blue-grey direct avalanche,
+red started by CO2 photoionisation, orange started by a reabsorbed Ar photon.
+
+| Seed | SD, all ions | SD, direct only | Main photon branches (energy, displacement, own ions) |
+|---|---|---|---|
+| 57206 | 51.2° | 14.8° | photoionisation 14.3 eV, 158 µm, 37 % |
+| 54179 | 42.1° | 17.1° | photoionisation 14.3 eV, 210 µm, 36 %; reabsorbed 14.1 eV, 40 µm, 2 % |
+| 67296 | 38.0° | 11.9° | reabsorbed 14.3 eV, 66 µm, 12 %, whose avalanche emits a 14.3 eV photon: photoionisation, 94 µm, 34 % |
+| 61242 | 30.9° | 14.7° | reabsorbed 14.1 eV, 71 µm, 7 %; reabsorbed 14.3 eV, 35 µm, 1 % |
+
+The distribution does not broaden continuously: it splits into clouds, each about as narrow as an ordinary avalanche.
+Why one photon is enough: an electron released roughly 60 µm or more from the wire axis still has most of the
+multiplication ahead of it, so it can build an avalanche comparable to the first. Photons absorbed within 10–20 µm of
+the wire (the majority) give a few ions and no visible effect.
+
+61242 also shows why counting only the missing 88 ions would mislead: its second cloud contains no photoionisation.
+
+## 3. Independent sample (new seeds, |u| = 0–1.45 mm, |v| = 0.25, 1.5, 2.75 mm, both signs of v)
+
+![sample](figures/campaign.png)
+
+| | A (LUT2 physics) | B explicit de-excitation | C = B + photons |
+|---|---|---|---|
+| Avalanches / with ≥ 256 ions | 288 / 248 | 216 / 188 | 432 / 367 |
+| Mean ions, zeros included | 38,800 ± 2,100 | 85,300 ± 6,100 | 97,000 ± 5,200 |
+| Median angular SD | 14.4° | 14.4° | 15.0° |
+| SD > 20° | 2.0 % (5) | 1.1 % (2) | 13.9 % (51) |
+| SD > 30° / > 45° / > 60° | 0 / 0 / 0 | 0 / 0 / 0 | 4.4 % (16) / 0.3 % (1) / 0 |
+| \|A\| > 0.9 | 56 % | 53 % | 46 % |
+| Charge on the side opposite to the electron | 17.4 ± 1.7 % | 19.9 ± 2.4 % | 19.1 ± 1.8 % |
+| Charge in photon-born branches | 0 | 0 | 8.7 % |
+
+- Same avalanche size, 30,000–100,000 ions: SD > 20° in 2 of 135 (A) and 14 of 149 (C). Photons matter at fixed size too.
+- In C the share with SD > 20° grows with size: 0 of 63 below 30,000 ions, 19 of 46 above 200,000. Part of C's effect
+  therefore comes from its too-high gain.
+- The opposite-side charge does not differ between models within the statistical error. It is dominated by the direction in
+  which the electron arrives, as the earlier LUT2 study found.
+- Bootstrap errors; events are independent. Angular widths need ≥ 256 ions; the charge fractions use every event.
+
+## 4. What the measurements say
+
+Widths below are not all the same quantity. For a Gaussian, FWHM = 2.355 SD, so our 14.4° is about 34° FWHM.
+
+| Source | Conditions | Width | Population |
+|---|---|---|---|
+| Fischer et al. (1978), as cited by Groh | Ar/CH4 90/10, 25.4 µm wire, gain 1e4 | 50 ± 10° FWHM | measured; number of electrons not recovered from the text |
+| Okuno et al. (1978) | several gases, 12.7–127 µm wires, 55Fe and 241Am | below 100° FWHM up to 2e6 electrons | many primary electrons; 20° instrumental width |
+| Groh et al. (1990), simulation | Ar/CH4 90/10, 1013 hPa, **20 µm** wire, gain about 1e4 | 47° FWHM; smaller on a 50 µm wire | one partial avalanche, no photons |
+| Matoba et al., as cited by Groh | Ar and Ar/CO2, 25 µm wire | 30–40° FWHM | simulated avalanche |
+| This work, model A | Ar/CO2 70/30, 30 µm wire, gain 4e4 | about 34° FWHM equivalent | one primary electron |
+
+- Our width is within the range of comparable single-avalanche simulations. We found **no measurement** for one
+  electron in Ar/CO2 70/30 on a 30 µm wire.
+- Okuno et al. attribute the width to diffusion in the proportional region, and to UV photons for X-ray clusters at high
+  gain; for 55Fe the spread followed 1/[CH4]. For alpha tracks they attribute the extra width to space charge.
+  So Sasha's mechanism is real and measured, at avalanche charges well above that of one of our electrons (4e4), and it
+  weakens with more quencher.
+- One electron: 4e4 ions. A muon's cluster or an X-ray puts more charge on the same wire segment, where photons
+  and space charge add up. Neither is covered by a single-electron study.
+
+## 5. Garfield++ audit (installed commit `22147afd2b8e5f9778eb1ce74fa54876f3d50caf`, clone of 23 Sep 2026)
+
+1. **States:** 44 Ar levels from Magboltz (4s, 4p, 3d, 5s, higher, one lumped "HIGH") plus dimer and excimer. No CO2 states.
+2. **Emitters:** Ar only. Excited CO2, CO and CO2+ emission is absent; so is the Ar2* continuum (the excimer is a dead end).
+3. **Energies:** resonance lines 11.6–15.4 eV; 0.5–1.9 eV between excited states. The 4s lines (11.62, 11.83 eV)
+   are the most frequent but below the CO2 threshold; only lines from 13.86 eV up can ionise CO2.
+4. **Absorption:** tabulated CO2 cross-section and ionisation yield, plus Ar resonance lines (Voigt).
+5. **Photoionisation for Ar/CO2 is implemented.** Mean free path in 30 % CO2: 18 µm (13.86 eV), 38 µm (14.15 eV),
+   54 µm (14.30 eV), about 95 µm (14.7–15.0 eV), i.e. 1 to 6 wire radii. Values in `gas_tables.txt`; tables not
+   checked here against the original measurements.
+6. **CO2 quenching** is implemented: measured rates for 4s and 4p; Watanabe–Katsuura for resonance levels and hard-sphere rates
+   for the other 3d/5s. The Penning share is an empirical (yield)^0.4. The source marks two inputs as guesses:
+   collisional transfer to 4p, and Hornbeck–Molnar ionisation ("seems high, to be checked").
+7. **Excited atoms do not move;** energy moves only by photon. Local Penning distance is zero.
+8. **Yes, explicit de-excitation includes its own Penning and associative ionisation.**
+9. The fitted 0.57 comes from gain curves, with photon feedback fitted separately as over-exponential growth. Short-range
+   photon ionisation within the avalanche cannot be separated by that method and may be partly absorbed in 0.57 (inference).
+10. **Double counting:** the same Ar excitation would ionise twice. `EnableDeexcitation` switches Penning off, but
+    calling `EnablePenningTransfer` afterwards does not reliably switch de-excitation off despite its message. The pilot's order is safe.
+11. **Electrode photoemission is absent** (a callback exists). In the pilot every escaping photon above 4.5 eV (984) ended on
+    the anode and none reached a cathode, so cathode feedback should be negligible at 30 % CO2. An electron from the
+    anode surface is pulled straight back.
+12. **Limitations:** the header says photon transport "has not been tested thoroughly". If the data files are not found,
+    de-excitation is switched off with only a warning (this happened here once; the new code refuses to start).
+    Radiation trapping is **on by default**, so model C has always included it.
+13. **The callback misses photoionisation.** It also reports a multiply charged ion once (0.04 % extra electrons).
+14. **Wire crossing is tested** for absorbed photons. Older versions (a March 2026 mirror) test only the end point and would let
+    photons through the wire. Remaining flaw: a photon that leaves the chamber is recorded up to the outer
+    boundary even if the wire is in the way (1,998 records). Harmless here, wrong if used for cathode photoemission.
+15. **Boundaries** (planes, drift area) are respected for photons that interact.
+
+## 6. Decision
+
+**Keep LUT2 for now, and do not adopt model C as it stands.** The photon mechanism is physically reasonable, but C
+has the wrong Penning strength and gain, and its stability hangs on one line-absorption model.
+
+Proposed next model, **D**: model C with local Penning electrons thinned through `SetUserHandleDeexcitation`, so that the
+total effective transfer matches the measured 0.57–0.62, photon emission unchanged. It keeps the measured gain and adds the
+photon effect. Vary the 13.9–15.4 eV photon yield and the line width by a factor of 2 as systematics. No parameter is
+tuned to a width.
+
+Then: A against D at the gun positions with paired primaries (Phase V), K256 against full clouds for split avalanches
+(Phase VI), and the effect on A_UV and reconstructed u (Phase VII).
+
+## 7. Not done / open
+
+- Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
+- `NA60_photon_audit_v2.py`, `NA60_wire_tests.pdf` and `NA60_photon_pilot_results.pdf` were not available to this review.
+- Space charge, and photons from many electrons of one muon, are not simulated.
+- The simulations here were run in a cloud workspace from the installed source, with the same compiler version. An
+  independent run on WSL is the next check.
+
+## 8. Reproduce on WSL (about 5–10 min, 40 MB, new output directory)
+
+```bash
+cd "$HOME/na6p/src/NA6PRoot-response-study"
+git fetch origin dev/claude-photon-avalanche-20261227
+git worktree add --track -b dev/claude-photon-avalanche-20261227 "$HOME/na6p/src/NA6PRoot-photon-avalanche" origin/dev/claude-photon-avalanche-20261227
+bash "$HOME/na6p/src/NA6PRoot-photon-avalanche/test/mwpc-stage-c/cathode-ion-reference/photon-avalanche/run_photon_audit.sh"
+```
+
+Expected last lines: three rows with "0 differences from the archive", then `PASS`.
+
+| File | Purpose |
+|---|---|
+| `photon_ancestry.cc` | instrumented probe: full census, ancestry, geometry check, dumps |
+| `run_photon_audit.sh`, `check_against_pilot.py` | pilot rerun and exact comparison |
+| `event_display.py`, `campaign_analysis.py` | figures |
+| `gas_tables.cc`, `gas_tables.txt` | cross-sections and de-excitation table as implemented |
+| `pilot_gn65afh1/`, `campaign_20261227/` | per-event results (sample seed bases: A 31000000, B 21000000, C 11000000 + chunk × 72648; 2 per position per chunk) |
+
+## 9. Sources
+
+- Fischer, Okuno, Walenta, IEEE TNS 25 (1978) 794: https://www.osti.gov/servlets/purl/5228598
+- Okuno, Fischer, Radeka, Walenta (1978), BNL-25258: https://www.osti.gov/servlets/purl/6512594 (read from a poor scan; plotted values not extracted)
+- Groh, Schenuit, Spitzer, NIM A 293 (1990) 537: https://www-library.desy.de/preparch/desy/postpr/1990/desy90-023.pdf
+- Şahin, Kowalski, Veenhof, NIM A 768 (2014) 104: https://doi.org/10.1016/j.nima.2014.09.061 (0.57 and 0.61–0.62 evaluated here from its two fits)
+- Garfield++ forum thread: https://root-forum.cern.ch/t/avalanche-photons-in-garfield/65003

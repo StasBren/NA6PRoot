@@ -1,0 +1,15 @@
+photons 1 0
+photons 0 0
+reference 0 0
+photons 2 0
+cascade 0 0
+reference 1 0
+photons 3 0
+photons 4 0
+cascade 1 0
+notrap 0 137
+reference 2 0
+photons 5 0
+cascade 2 0
+reference 3 0
+notrap 1 143

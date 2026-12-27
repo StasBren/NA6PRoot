@@ -2,6 +2,8 @@
 
 New chat: first read [PROJECT_MANIFEST.md](PROJECT_MANIFEST.md), then this file. Copyable starter: [NEW_CHAT_PROMPT.md](NEW_CHAT_PROMPT.md). This is a navigation/status document, not a substitute for the detailed logs and actual source. Update after each completed experiment: distinguish committed, compiled, executed, numerical pass, and physical validation. Do not assume local runs from commits. User runs commands in WSL. Preserve all frozen models and existing runs; use fresh tags, hash manifests, no silent overwrites. Repo StasBren/NA6PRoot branch dev/primary-lut-2100v-20261129.
 
+**Update 2026-12-27 (photon investigation, highest priority):** see [../photon-avalanche/README.md](../photon-avalanche/README.md), branch `dev/claude-photon-avalanche-20261227`. Executed in a cloud workspace from the installed Garfield++ source, exact match with the WSL pilot; the WSL rerun of `run_photon_audit.sh` is pending. Large production stays on hold; next step is model D (measured Penning strength plus photons).
+
 ## Local environment
 
 ```bash
