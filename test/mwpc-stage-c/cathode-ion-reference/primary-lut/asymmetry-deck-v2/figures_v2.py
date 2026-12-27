@@ -84,7 +84,7 @@ def asy(q, xl, n, lim=1, nb=40, log=0):
     if log: rlog(a[0, 0]); a[0, 0].set_ylim(.03, 900)
     else: a[0, 0].set_ylim(0, 1.25 * a[0, 0].get_ylim()[1])
     fin(f, a, xl, 'Muons per bin [%]', n)
-asy('A0', 'Primary electrons A$_0$', 'q1_asym'); asy('A_aval', 'Avalanche charge A$_{aval}$', 'q2_asym'); asy('A_UV_t500', 'Induced charge A$_{UV}$, 0–500 ns', 'q3_asym', .2, 50); asy('A_LR', 'Right against left wire A$_{LR}$', 'b_alr', log=1)
+asy('A0', 'Primary electrons A$_0$', 'q1_asym', nb=41); asy('A_aval', 'Avalanche charge A$_{aval}$', 'q2_asym'); asy('A_UV_t500', 'Induced charge A$_{UV}$, 0–500 ns', 'q3_asym', .2, 50); asy('A_LR', 'Right against left wire A$_{LR}$', 'b_alr', log=1)
 # ------------------------------------------------------------------ geometry
 f, a = plt.subplots(figsize=(7.7, 5.25)); a.fill_between([-3.4, 5.4], 3, 3.42, color=CU, lw=0); a.fill_between([-3.4, 5.4], -3.42, -3, color=CV, lw=0); a.axhline(0, color='0.6', lw=.8, ls=':')
 for w in (-3, 0, 3): a.plot(w, 0, 'o', color='black', ms=8)
@@ -136,7 +136,7 @@ def response(d, n, ts=TS):
         a.text(.96, .05, neg(f'k = {r.k:.4f} ± {r.k_err:.4f}\nb = {r.b:+.4f} ± {r.b_err:.4f}\nr = {r.r:.3f}').replace('b = +0.0001', 'b = 0.0001'), transform=a.transAxes, ha='right', va='bottom', fontsize=10)
     lab(ax[0]); f.tight_layout(rect=(0, 0, .94, 1)); p = ax[2].get_position(); c = f.colorbar(im, cax=f.add_axes([.945, p.y0, .012, p.height])); c.set_label('Muons', loc='top'); sv(f, n)
 response(.75, 'resp')
-f, a = grid(); f0 = np.linspace(-1, 1, 41); ev = np.linspace(-.25, .25, 41)
+f, a = grid(); f0 = np.linspace(-1, 1, 42); ev = np.linspace(-.25, .25, 41)
 for i, d in enumerate(DS):
     for j, t in enumerate(TS): h = g(d, t); h2(a[i, j], h.A_aval, h.A_UV_t500, f0, ev, 40); r = RF[(RF.d_in_mm == d) & (RF.theta_u_deg == t)].iloc[0]; z = np.array([-1, 1]); a[i, j].plot(z, r.b + r.k * z, color=CV, lw=1.2); a[i, j].set_xticks((-.5, 0, .5)); a[i, j].text(.05, .94, f'k = {r.k:.3f}\nr = {r.r:.3f}', transform=a[i, j].transAxes, va='top', fontsize=9.5); a[i, j].axhline(0, color='0.5', lw=.7, ls=':'); a[i, j].axvline(0, color='0.5', lw=.7, ls=':')
 fin(f, a, 'Avalanche asymmetry A$_{aval}$', 'Cathode asymmetry A$_{UV}$, 0–500 ns', 'b_c2')
@@ -147,7 +147,7 @@ fin(f, a, 'Primary asymmetry A$_0$', 'Avalanche asymmetry A$_{aval}$', 'b_c1')
 def chain(d, t, n):
     f, ax = plt.subplots(1, 3, figsize=(11.55, 3.75)); h = g(d, t); L = {'A0': ('Primary asymmetry A$_0$', 1), 'A_aval': ('Avalanche asymmetry A$_{aval}$', 1), 'A_UV_t500': ('Cathode asymmetry A$_{UV}$', .2)}
     for a, (p, q) in zip(ax, (('A0', 'A_aval'), ('A_aval', 'A_UV_t500'), ('A0', 'A_UV_t500'))):
-        u, v = h[p].to_numpy(), h[q].to_numpy(); y = L[q][1]; im = h2(a, u, v, np.linspace(-1, 1, 41), np.linspace(-y, y, 41), 25); px, py, pe = prof(u, v, np.linspace(-1, 1, 21)); a.errorbar(px, py, pe, fmt='o', color='black', ms=4); a.set_ylim(-y, 1.35 * y); a.axhline(0, color='0.5', lw=.8, ls=':'); a.axvline(0, color='0.5', lw=.8, ls=':'); S.axes(a, L[p][0], L[q][0]); a.text(.96, .05, f'r = {np.corrcoef(u, v)[0, 1]:.2f}', transform=a.transAxes, ha='right', va='bottom', fontsize=12)
+        u, v = h[p].to_numpy(), h[q].to_numpy(); y = L[q][1]; im = h2(a, u, v, np.linspace(-1, 1, 42), np.linspace(-y, y, 41), 25); px, py, pe = prof(u, v, np.linspace(-1, 1, 21)); a.errorbar(px, py, pe, fmt='o', color='black', ms=4); a.set_ylim(-y, 1.35 * y); a.axhline(0, color='0.5', lw=.8, ls=':'); a.axvline(0, color='0.5', lw=.8, ls=':'); S.axes(a, L[p][0], L[q][0]); a.text(.96, .05, f'r = {np.corrcoef(u, v)[0, 1]:.2f}', transform=a.transAxes, ha='right', va='bottom', fontsize=12)
     for a, s in zip(ax, ('ionisation → avalanche', 'avalanche → cathodes', 'ionisation → cathodes')): a.text(.96, .95, s, transform=a.transAxes, ha='right', va='top', fontsize=10.5)
     f.tight_layout(rect=(0, 0, .94, .94)); p = ax[2].get_position(); c = f.colorbar(im, cax=f.add_axes([.945, p.y0, .012, p.height])); c.set_label('Muons', loc='top'); head(f, f'{SUB}, d$_{{in}}$ = {d:g} mm, {TL[t]}, same muons in all panels', .01, .935); sv(f, n)
 chain(.75, 20, 'chain'); chain(.75, 0, 'b_chain0')
@@ -213,12 +213,12 @@ for i, d in enumerate(DS):
     for j, t in enumerate(TS): h = g(d, t); [H(a[i, j], h[q].dropna() / sd[q], e, color=c, lw=1.4, label=LB[q]) for q, c in (('A0', '0.6'), ('A_aval', 'black'), ('A_UV_t500', CG))]; a[i, j].axvline(0, color='0.5', lw=.8, ls=':')
 a[0, 2].legend(fontsize=9.5); fin(f, a, 'Asymmetry / its SD over all nine settings', 'Muons per bin [%]', 'b_supa')
 f, ax = plt.subplots(2, 3, figsize=(7.9, 5.25))
-for a, (q, l, b) in zip(ax.flat, (('N0', 'N$_0$', np.linspace(0, 250, 41)), ('Q_aval_fC', 'Q$_{aval}$ [fC]', np.linspace(0, 1600, 41)), ('Q_U_t500_fC', 'Q$_U$ [fC]', np.linspace(0, 320, 41)), ('A0', 'A$_0$', np.linspace(-1, 1, 41)), ('A_aval', 'A$_{aval}$', np.linspace(-1, 1, 41)), ('A_UV_t500', 'A$_{UV}$', np.linspace(-.2, .2, 41)))):
+for a, (q, l, b) in zip(ax.flat, (('N0', 'N$_0$', np.linspace(0, 250, 41)), ('Q_aval_fC', 'Q$_{aval}$ [fC]', np.linspace(0, 1600, 41)), ('Q_U_t500_fC', 'Q$_U$ [fC]', np.linspace(0, 320, 41)), ('A0', 'A$_0$', np.linspace(-1, 1, 42)), ('A_aval', 'A$_{aval}$', np.linspace(-1, 1, 41)), ('A_UV_t500', 'A$_{UV}$', np.linspace(-.2, .2, 41)))):
     for ZZ, c, ls, lb in ((X, 'black', '-', '10 GeV/c'), (X4, CV, '--', '4 GeV/c')): v = ZZ[q].dropna(); H(a, v, b, color=c, ls=ls, lw=1.4, label=lb)
     (rlog(a), a.set_ylim(.02, 60)) if b[0] == 0 else a.set_ylim(0, 1.2 * a.get_ylim()[1]); S.axes(a, l, '')
 ax[0, 0].legend(fontsize=9.5); f.tight_layout(rect=(.025, 0, 1, .955)); f.text(.006, .93, 'Muons per bin [%]', rotation=90, va='top', fontsize=11.5); head(f, 'particle gun muons, nine settings together'); sv(f, 'b_mom')
 f, ax = plt.subplots(1, 3, figsize=(11.55, 3.55)); A1, A2 = g(.75, -20, M[M.w == 0]), M[M.d == -.75]
-for a, (q, l, b) in zip(ax, (('A0', 'A$_0$', np.linspace(-1, 1, 31)), ('A_aval', 'A$_{aval}$', np.linspace(-1, 1, 31)), ('A_UV_t500', 'A$_{UV}$, 0–500 ns', np.linspace(-.2, .2, 31)))): H(a, A1[q], b, color='black', lw=1.5, label='d$_{in}$ = +0.75 mm, −20°'); H(a, A2[q], b, color=CV, ls='--', lw=1.5, label='d$_{in}$ = −0.75 mm, +20°'); S.axes(a, l, 'Muons per bin [%]'); a.set_ylim(0, 1.55 * a.get_ylim()[1])
+for a, (q, l, b) in zip(ax, (('A0', 'A$_0$', np.linspace(-1, 1, 32)), ('A_aval', 'A$_{aval}$', np.linspace(-1, 1, 31)), ('A_UV_t500', 'A$_{UV}$, 0–500 ns', np.linspace(-.2, .2, 31)))): H(a, A1[q], b, color='black', lw=1.5, label='d$_{in}$ = +0.75 mm, −20°'); H(a, A2[q], b, color=CV, ls='--', lw=1.5, label='d$_{in}$ = −0.75 mm, +20°'); S.axes(a, l, 'Muons per bin [%]'); a.set_ylim(0, 1.55 * a.get_ylim()[1])
 lab(ax[0]); ax[1].legend(fontsize=10); f.tight_layout(); sv(f, 'b_mir')
 X_ = X.assign(R=(X.Q_U_t500_fC + X.Q_V_t500_fC) / X.Q_aval_fC); f, ax = plt.subplots(1, 3, figsize=(11.55, 3.55))
 for t in TS:
