@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chamber asymmetry explorer</title>
+<meta name="claude:search" content="Interactive physics calculator for a wire chamber. Sliders set where a muon enters and its angle; the page draws the track and shows the charge asymmetry of the ionisation, the avalanches and the two cathodes with mean and SD, live. A time slider shows how the induced charge on the U and V cathodes grows. White page with ROOT-style plots, also called an MWPC simulator or detector dashboard.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101317);--ink:light-dark(#111,#eceff3);--mut:light-dark(#57606c,#a3adb9);--rule:light-dark(#d5dae1,#333a44);--pan:light-dark(#f1f3f6,#1a1f26);--U:light-dark(#0000cc,#7d9bff);--V:light-dark(#cc0000,#ff7b72);--T:light-dark(#e65c00,#ff9b4a);--G:light-dark(#008a00,#5fd068)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:22px 20px 56px}h1{font-size:clamp(26px,3.6vw,36px);line-height:1.1;margin:0 0 6px}h2{font-size:21px;line-height:1.25;margin:36px 0 4px}p{margin:0 0 12px;max-width:74ch}.m{color:var(--mut);font-size:14.5px}sub{font-size:.72em;line-height:0}
+svg{display:block;width:100%}svg text{fill:var(--ink);font-size:13px}
+button{font:inherit;font-size:14.5px;min-height:44px;padding:6px 13px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--T);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body><main>
+<h1>Charge asymmetry from the geometry</h1>
+<p class="m">Set where the muon enters and how it is tilted. Everything below is recalculated for 4,000 muons.</p>
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:26px;align-items:start}.ctl{background:var(--pan);border-radius:10px;padding:14px 18px 16px}
+.s{margin-bottom:9px}.s label{display:flex;justify-content:space-between;gap:10px;font-size:15px}.s output{font-weight:700;white-space:nowrap}input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--T);cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:8px}#geo{touch-action:pan-y;cursor:grab}@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--rule);font-weight:400}th:first-child,td:first-child{text-align:left}thead th{color:var(--mut);font-size:13.5px;vertical-align:bottom}td b{font-size:18px}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 3px}td b{font-size:16px}}
+</style>
+<div class="top"><div><svg id="geo" role="img" aria-label="Cross-section of the chamber with the muon track, wires, cathodes and ions"></svg>
+<p class="m" id="geoT"></p><div class="row"><button id="next">Another muon</button><button id="play">Play time</button></div></div>
+<div class="ctl">
+<div class="s"><label for="d"><span>Entry point d<sub>in</sub> from the wire</span> <output id="dO"></output></label><input type="range" id="d" min="0" max="1.5" step="0.01" value="0.75"></div>
+<div class="s"><label for="tu"><span>Angle across the wires θ<sub>u</sub></span> <output id="tuO"></output></label><input type="range" id="tu" min="-35" max="35" step="0.5" value="20"></div>
+<div class="s"><label for="tw"><span>Angle along the wires θ<sub>w</sub></span> <output id="twO"></output></label><input type="range" id="tw" min="0" max="45" step="1" value="0"></div>
+<div class="s"><label for="t"><span>Time t after the muon</span> <output id="tO"></output></label><input type="range" id="t" min="0" max="1000" step="1" value="636"></div>
+<div class="s"><label for="sg"><span>Spread of one avalanche around the wire</span> <output id="sgO"></output></label><input type="range" id="sg" min="10" max="120" step="1" value="20"></div>
+<div class="row"><button data-p="0,26.5">0 mm, 26.5°</button><button data-p="0.75,14">0.75 mm, 14°</button><button data-p="0.75,-14">0.75 mm, −14°</button><button data-p="1.45,0">1.45 mm, 0°</button><button id="rst">Start values</button></div>
+</div></div>
+<h2 id="hd"></h2>
+<table><thead><tr><th>Quantity, per muon</th><th>Mean</th><th>SD</th><th>Full simulation: mean</th><th>SD</th></tr></thead><tbody id="tb"></tbody></table>
+<p class="m" id="cmp" style="margin-top:8px"></p>
+<style>.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px}.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 24px}@media(max-width:820px){.tri,.duo{grid-template-columns:minmax(0,1fr)}}h3{font-size:15.5px;margin:10px 0 2px}</style>
+<h2>How is the asymmetry distributed?</h2><p class="m">Line: this calculation. Points: muons of the full simulation, when it has the same setting. Dashed: mean.</p>
+<div class="tri"><div><h3>Ionisation A<sub>0</sub></h3><svg id="h0"></svg></div><div><h3>Avalanches A<sub>aval</sub></h3><svg id="ha"></svg></div><div><h3>Cathodes A<sub>UV</sub>(t)</h3><svg id="hu"></svg></div></div>
+<h2>How do the cathodes change with time?</h2><p class="m">Move the time slider, or click in a plot.</p>
+<div class="duo"><div><h3>Mean A<sub>UV</sub>(t), band: ± 1 SD</h3><svg id="ct"></svg></div><div><h3>Mean induced charge <span style="color:var(--U)">Q<sub>U</sub>(t)</span> and <span style="color:var(--V)">Q<sub>V</sub>(t)</span></h3><svg id="cq"></svg></div></div>
+<h2>How does the mean depend on angle and entry point?</h2><p class="m">Curves: average along a straight track. Open points: full simulation, at 100 or 500 ns for the cathodes. Orange: your setting.</p>
+<div class="row" role="group" aria-label="Quantity"><button data-q="a" aria-pressed="false">Avalanches A<sub>aval</sub></button><button data-q="u" aria-pressed="true">Cathodes A<sub>UV</sub>(t)</button></div>
+<div class="duo"><div><h3 id="s1T"></h3><svg id="s1"></svg></div><div><h3 id="s2T"></h3><svg id="s2"></svg></div></div>
+<h2>How is it calculated?</h2>
+<style>ol{margin:0 0 12px;padding-left:22px;max-width:78ch}li{margin-bottom:7px}</style>
+<ol><li><b>Clusters.</b> Each muon creates about 3.6 clusters per mm. Their sizes come from 15,971 clusters simulated with Heed.</li>
+<li><b>Electrons drift.</b> The electric field of the wires and cathodes gives the direction in which each electron reaches its wire, and when.</li>
+<li><b>Avalanches.</b> Each electron gets a random gain. Its ions spread around the wire by 20° (SD). This value was adjusted to our Garfield++ drift table. The electron speed and the gain fluctuations were also adjusted to the full simulation. A larger value shows what photons could do; it is not a photon simulation.</li>
+<li><b>Ions drift.</b> The ions move away from the wire. The difference between the cathodes follows from their height v: Q<sub>U</sub> − Q<sub>V</sub> = Q × v / 3 mm.</li>
+<li><b>One ratio per muon.</b> A = (above − below) / (above + below), summed over all wires. Mean and SD are taken over the muons.</li></ol>
+<p><b>How good is it?</b> At 143 settings of our full simulation, the mean A<sub>UV</sub> at 500 ns differs by typically <span id="q1">–</span> and its SD by <span id="q2">–</span>. For A<sub>aval</sub> the differences are <span id="q3">–</span> and <span id="q4">–</span>. <span class="m">Calculated now, with your spread setting at 20°.</span></p>
+<p class="m">Ar/CO₂ 70:30, 2100 V, 30 µm wires every 3 mm, cathodes at ±3 mm, 10 GeV/c muons. No electronics, noise or magnetic field. This is a fast calculation for exploring. Use the full simulation for final numbers.</p>
+</main>
+<script src="core.js"></script>
+<script type="module">
+const $=i=>document.getElementById(i),fmt=(x,n)=>x===x?(x<0&&+x.toFixed(n)!==0?'−':'')+Math.abs(x).toFixed(n):'–',sg=(x,n)=>(+x.toFixed(n)>0?'+':'')+fmt(x,n);
+const [T,SIM]=await Promise.all(['tables.json','sim.json'].map(u=>fetch(u).then(r=>r.json()))),E=makeEngine(T),rad=Math.PI/180;
+let P={},mu=7,q='u',res,cur,band,mt=null;
+const tOf=x=>5*Math.pow(1400,x/1000),xOf=t=>1000*Math.log(t/5)/Math.log(1400);
+function read(){for(const k of['d','tu','tw','sg'])P[k]=+$(k).value;let t=tOf(+$('t').value);for(const s of[100,500])if(Math.abs(t/s-1)<.012)t=s;P.t=t;P.sj=Math.min(14,.7*P.sg);
+ $('dO').textContent=P.d.toFixed(2)+' mm';$('tuO').textContent=sg(P.tu,1)+'°';$('twO').textContent=P.tw+'°';$('tO').textContent=tx(P.t);$('sgO').textContent=P.sg+'°'}
+const tx=t=>t<995?Math.round(t)+' ns':(t/1000).toFixed(2)+' µs';
+// ---------- plot frame: ticks inside on four sides, titles at the axis ends
+function frame(el,{x,y,xl,yl,h=250,lx,xt,yt,yn=2,xn=1}){const w=el.clientWidth||340,l=58,r=12,t=10,b=44,W=w-l-r,H=h-t-b;el.setAttribute('viewBox',`0 0 ${w} ${h}`);el.style.height=h+'px';const X=lx?v=>l+W*Math.log(v/x[0])/Math.log(x[1]/x[0]):v=>l+W*(v-x[0])/(x[1]-x[0]),Y=v=>t+H*(1-(v-y[0])/(y[1]-y[0]));
+ let s='';const L=(a,c,d,e)=>s+=`<path d="M${a} ${c}L${d} ${e}" stroke="var(--ink)" fill="none"/>`;for(const v of xt){L(X(v),t+H,X(v),t+H-8);L(X(v),t,X(v),t+8);s+=`<text x="${X(v)}" y="${t+H+17}" text-anchor="middle">${lx?(v>=1000?v/1000+' µs':v+' ns'):fmt(v,xn)}</text>`}for(const v of yt){L(l,Y(v),l+8,Y(v));L(l+W,Y(v),l+W-8,Y(v));s+=`<text x="${l-6}" y="${Y(v)+4.5}" text-anchor="end">${fmt(v,yn)}</text>`}
+ s+=`<rect x="${l}" y="${t}" width="${W}" height="${H}" fill="none" stroke="var(--ink)" stroke-width="1.3"/><text x="${l+W}" y="${h-7}" text-anchor="end" style="font-size:14px">${xl}</text><text transform="translate(13 ${t}) rotate(-90)" text-anchor="end" style="font-size:14px">${yl}</text>`;
+ return{X,Y,l,W,t,H,s,line:(p,c,o='')=>`<path d="${p.map((v,i)=>(i?'L':'M')+X(v[0]).toFixed(1)+' '+Y(v[1]).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2" ${o}/>`,dots:(p,c,f)=>p.map(v=>`<circle cx="${X(v[0]).toFixed(1)}" cy="${Y(v[1]).toFixed(1)}" r="3.6" fill="${f}" stroke="${c}" stroke-width="1.5"/>`).join('')}}
+const ticks=(a,b,n=5)=>{const r=(b-a)/n,p=10**Math.floor(Math.log10(r)),s=[1,2,5,10].find(k=>k*p>=r*.99)*p,o=[];for(let v=Math.ceil(a/s-1e-9)*s;v<=b+s*1e-6;v+=s)o.push(Math.abs(v)<s*1e-6?0:v);return o};
+const sim=()=>SIM.find(s=>Math.abs(s.d-P.d)<.006&&Math.abs(s.tu-P.tu)<.26&&Math.abs(s.tw-P.tw)<.1);
+function hist(id,v,lim,st,c,pts,n,xl){const B=41,h=new Float64Array(B);let N=0;for(const a of v)if(a===a){N++;h[Math.max(0,Math.min(B-1,Math.floor((a+lim)/(2*lim)*B)))]++}const p=[...h].map(k=>100*k/N),pt=pts&&pts.map(k=>100*k/n);let top=Math.max(...p,...(pt||[0]))*1.18;const f=frame($(id),{x:[-lim,lim],y:[0,top],xl,yl:'Muons per bin [%]',xt:ticks(-lim,lim,4),yt:ticks(0,top,4),yn:top<4?1:0,xn:lim<1?1:1});const e=i=>-lim+2*lim*i/B;let d=`M${f.X(-lim)} ${f.Y(0)}`;p.forEach((k,i)=>d+=`L${f.X(e(i)).toFixed(1)} ${f.Y(k).toFixed(1)}L${f.X(e(i+1)).toFixed(1)} ${f.Y(k).toFixed(1)}`);
+ const m=Math.max(-lim,Math.min(lim,st[0]));$(id).innerHTML=f.s+`<path d="M${f.X(0)} ${f.t}V${f.t+f.H}" stroke="var(--mut)" stroke-dasharray="2 4"/><path d="${d}L${f.X(lim)} ${f.Y(0)}" fill="none" stroke="${c}" stroke-width="2"/>`+(pt?f.dots(pt.map((k,i)=>[e(i+.5),k]).filter(k=>k[1]),'var(--ink)','var(--bg)'):'')+`<path d="M${f.X(m)} ${f.t}V${f.t+f.H}" stroke="${c}" stroke-width="1.6" stroke-dasharray="7 4"/>`}
+// ---------- one muon in the chamber
+const map=(()=>{let k=-1,o='';return()=>{if(k===P.sg)return o;k=P.sg;o='';const st=.1;for(let i=0;i<15;i++)for(let j=0;j<30;j++){const v=-3+(j+.5)*.2,[,ph]=E.arrive(i*st+.05,v);let up=0,W=0;for(let g=-4;g<=4;g++){const w=Math.exp(-.28*g*g);W+=w;up+=w*E.UP[Math.round((((ph+P.sj*g*.75)%360)+360)%360/2)%180]}const c=v>0?1-up/W:up/W;if(c>.03)for(const n of[-1,0,1])for(const m of[1,-1])o+=`<rect x="${(n*3+(m>0?i*st:-(i+1)*st)).toFixed(2)}" y="${(-v-.1).toFixed(2)}" width=".103" height=".203" opacity="${Math.min(1,c*1.3).toFixed(2)}"/>`}return o}})();
+let last='';
+function geo(){const el=$('geo'),x0=-3.4,x1=5.1,a=Math.tan(P.tu*rad),l=6*Math.sqrt(1+a*a+Math.tan(P.tw*rad)**2);let s=`<g style="fill:light-dark(#ffc23d,#8a6410)">${map()}</g><rect x="${x0}" y="-3.3" width="8.5" height=".3" fill="var(--U)"/><rect x="${x0}" y="3" width="8.5" height=".3" fill="var(--V)"/><path d="M${x0} 0H${x1}" stroke="var(--mut)" stroke-width=".015" stroke-dasharray=".05 .08"/>`;
+ for(const b of[-1.5,1.5,4.5])s+=`<path d="M${b} -3V3" stroke="var(--mut)" stroke-width=".02" stroke-dasharray=".1 .08"/>`;
+ let ions='',by={},cl='',n0=0;for(const[c,n,e]of E.clusters(mu)){if(c>=l)break;const v=-3+6*c/l,u=P.d+(v+3)*a,[w,ph,td]=E.arrive(u,v);n0+=n;cl+=`<circle cx="${u.toFixed(3)}" cy="${(-v).toFixed(3)}" r="${Math.min(.22,.04+.022*Math.sqrt(n)).toFixed(3)}"/>`;const y=E.ageIx(P.t-td);if(y<0)continue;
+  for(let i=0;i<Math.min(n,60);i++){const g=E.gain[e+i];if(!g)continue;by[w]=(by[w]||0)+g;for(let k=0;k<2;k++){const p=ph+P.sj*E.dev[e+i]+Math.sqrt(P.sg**2-P.sj**2)*E.dev[(e*7+i*13+k*101)%E.dev.length],b=y|0,f=y-b,h=E.raw(p,b)[0]*(1-f)+E.raw(p,b+1)[0]*f;ions+=`<circle cx="${(w*3+E.X(p,y)).toFixed(3)}" cy="${(-3*h).toFixed(3)}" r=".018"/>`}}}
+ s+=`<g id="ions" fill="var(--G)">${ions}</g>`;for(const w of[-3,0,3])s+=`<circle cx="${w}" cy="0" r=".05" fill="var(--ink)"/>`;
+ s+=`<path d="M${P.d} 3L${P.d+6*a} -3" stroke="var(--T)" stroke-width=".045"/><g fill="var(--T)" stroke="var(--bg)" stroke-width=".015">${cl}</g>`;
+ const t=(x,y,z,c='var(--ink)',an='start',fs=.2)=>`<text x="${x}" y="${y}" text-anchor="${an}" style="font-size:${fs}px;fill:${c}">${z}</text>`;
+ s+=t(5,-3.08,'cathode U (above)','var(--bg)','end')+t(5,3.22,'cathode V (below)','var(--bg)','end')+t(-3.3,-2.7,'shaded: the avalanche is shared','var(--mut)')+t(-3.3,-2.45,'between above and below','var(--mut)')+`<path d="M0 3.36V3.5M${P.d} 3.36V3.5" stroke="var(--ink)" stroke-width=".025"/>`+t(P.d/2,3.72,`d = ${P.d.toFixed(2)} mm`,'var(--ink)','middle');
+ // zoom on the wire with most charge
+ const w=+Object.keys(by).sort((p,q)=>by[q]-by[p])[0]||0,R=.62;s+=`<g transform="translate(-2.45 1.95)"><circle r=".88" fill="var(--bg)" stroke="var(--ink)" stroke-width=".025"/><clipPath id="cp"><circle r=".87"/></clipPath><g clip-path="url(#cp)"><path d="M-.9 0H.9" stroke="var(--mut)" stroke-width=".012" stroke-dasharray=".05 .05"/><use href="#ions" transform="scale(${(.88/R).toFixed(3)}) translate(${-w*3} 0)"/><circle r="${(.015*.88/R).toFixed(3)}" fill="var(--ink)"/></g></g><circle cx="${w*3}" cy="0" r="${R}" fill="none" stroke="var(--ink)" stroke-width=".018"/>`+t(-1.5,2.86,`zoom`,'var(--mut)');
+ el.setAttribute('viewBox',`${x0} -3.3 8.5 7.15`);el.innerHTML=s;const i=mu,A=(cur.U[i]-cur.V[i])/(cur.U[i]+cur.V[i]);
+ $('geoT').innerHTML=`Orange: clusters of one muon (${n0} electrons). Green: some of its ions after ${tx(P.t)}. This muon: A<sub>0</sub> ${sg(res.A0[i],2)}, A<sub>aval</sub> ${sg(res.Aa[i],2)}, A<sub>UV</sub> ${sg(A,3)}. Drag the lower end of the track to move it, the upper end to tilt it.`}
+// ---------- readings
+let S0,Sa,Su,SU,SV,Auv;
+function now(){cur=E.at(P.t);Auv=cur.U.map((u,i)=>u+cur.V[i]>0?(u-cur.V[i])/(u+cur.V[i]):NaN);Su=stat(Auv);SU=stat(cur.U);SV=stat(cur.V);const z=sim(),k=P.t===100?'1':P.t===500?'5':'',ok=z&&P.sg===20;
+ $('hd').innerHTML=`Entry ${P.d.toFixed(2)} mm, ${sg(P.tu,1)}°, after ${tx(P.t)}`;
+ const r=[['Ionisation A<sub>0</sub>',S0,3,1,z&&z.A0],['Avalanches A<sub>aval</sub>',Sa,3,1,z&&z.Aa],['Cathodes A<sub>UV</sub>(t)',Su,4,1,z&&k&&z['A'+k]],['<span style="color:var(--U)">Q<sub>U</sub>(t)</span> [fC]',SU,1,0,z&&k&&z['U'+k]],['<span style="color:var(--V)">Q<sub>V</sub>(t)</span> [fC]',SV,1,0,z&&k&&z['V'+k]]];
+ $('tb').innerHTML=r.map(([n,s,p,g,f])=>`<tr><td>${n}</td><td><b>${(g?sg:fmt)(s[0],p)}</b></td><td><b>${fmt(s[1],p)}</b></td><td>${f?(g?sg:fmt)(f[0],p):'–'}</td><td>${f?fmt(f[1],p):'–'}</td></tr>`).join('');
+ $('cmp').innerHTML=(z?`The full simulation has ${z.n.toLocaleString('en')} muons at this setting${k?'':'. Its cathode values exist at 100 and 500 ns'}.`:'The full simulation has no muons at this setting. The start values and the buttons at 0.75 mm, 14° are settings it has.')+(P.sg!==20?' It always uses the spread of our drift table (about 20°).':'');
+ const lim=.25;hist('hu',Auv,lim,Su,'var(--G)',ok&&k&&z['h'+k],z&&z.n,'A<tspan dy="3" font-size="10">UV</tspan>');if(fT&&!stale)marks()}
+const TT=[...Array(34)].map((_,i)=>5*Math.pow(1400,i/33));
+let fT,fQ;
+function curves(){band=TT.map(t=>{const{U,V}=E.at(t,700),a=stat(U.map((u,i)=>u+V[i]>0?(u-V[i])/(u+V[i]):NaN));return[t,a[2]>665?a[0]:NaN,a[1],stat(U)[0],stat(V)[0]]});const b=band.filter(r=>r[1]===r[1]&&r[2]===r[2]),m=Math.max(.06,...b.map(r=>Math.abs(r[1])+r[2]))*1.08,o={x:[5,7000],lx:1,xl:'Time t',xt:[10,100,1000],h:290};
+ fT=frame($('ct'),{...o,y:[-m,m],yl:'A<tspan dy="3" font-size="10">UV</tspan>',yt:ticks(-m,m,5)});const p=b.map(r=>[r[0],r[1]+r[2]]),n=b.map(r=>[r[0],r[1]-r[2]]).reverse();
+ fT.s+=`<path d="M5 0" /><path d="${[...p,...n].map((v,i)=>(i?'L':'M')+fT.X(v[0]).toFixed(1)+' '+fT.Y(v[1]).toFixed(1)).join('')}Z" fill="var(--G)" opacity=".18"/><path d="M${fT.l} ${fT.Y(0)}h${fT.W}" stroke="var(--mut)" stroke-dasharray="2 4"/>`+fT.line(b.map(r=>[r[0],r[1]]),'var(--G)');
+ const M=Math.max(...band.map(r=>Math.max(r[3],r[4])))*1.1;fQ=frame($('cq'),{...o,y:[0,M],yl:'Mean charge [fC]',yt:ticks(0,M,5),yn:0});fQ.s+=fQ.line(band.map(r=>[r[0],r[3]]),'var(--U)')+fQ.line(band.map(r=>[r[0],r[4]]),'var(--V)','stroke-dasharray="8 3"')}
+function marks(){const v=f=>`<path d="M${f.X(P.t)} ${f.t}V${f.t+f.H}" stroke="var(--T)" stroke-width="2"/>`,z=P.sg===20&&sim();$('ct').innerHTML=fT.s+v(fT)+(z?fT.dots([[100,z.A1[0]],[500,z.A5[0]]],'var(--ink)','var(--bg)'):'')+fT.dots([[P.t,Su[0]]],'var(--T)','var(--T)');$('cq').innerHTML=fQ.s+v(fQ)+(z?fQ.dots([[100,z.U1[0]],[500,z.U5[0]]],'var(--U)','var(--bg)')+fQ.dots([[100,z.V1[0]],[500,z.V5[0]]],'var(--V)','var(--bg)'):'')+fQ.dots([[P.t,SU[0]]],'var(--U)','var(--U)')+fQ.dots([[P.t,SV[0]]],'var(--V)','var(--V)')}
+function scans(){const j=q==='a'?0:1,k=j?(P.t===100?'A1':P.t===500?'A5':''):'Aa',A=[],D=[];for(let a=-35;a<=35;a+=1)A.push([a,E.line(P.d,a,P.sj,P.t)[j]]);for(let d=0;d<=1.5001;d+=.025)D.push([d,E.line(d,P.tu,P.sj,P.t)[j]]);const on=k&&P.sg===20&&P.tw===0,pa=on?SIM.filter(s=>s.tw===0&&Math.abs(s.d-P.d)<.006).map(s=>[s.tu,s[k][0]]):[],pd=on?SIM.filter(s=>s.tw===0&&Math.abs(s.tu-P.tu)<.26).map(s=>[s.d,s[k][0]]):[];
+ const m=Math.max(j?.03:.15,...[...A,...D,...pa,...pd].map(v=>Math.abs(v[1])||0))*1.15,yl=j?'Mean A<tspan dy="3" font-size="10">UV</tspan>':'Mean A<tspan dy="3" font-size="10">aval</tspan>',c=j?'var(--G)':'var(--ink)',here=E.line(P.d,P.tu,P.sj,P.t)[j];
+ for(const[id,x,p,s,v,xl,xt,xn]of[['s1',[-35,35],A,pa,P.tu,'θ<tspan dy="3" font-size="10">u</tspan><tspan dy="-3"> [deg]</tspan>',[-30,-20,-10,0,10,20,30],0],['s2',[0,1.5],D,pd,P.d,'d<tspan dy="3" font-size="10">in</tspan><tspan dy="-3"> [mm]</tspan>',[0,.5,1,1.5],1]]){const f=frame($(id),{x,y:[-m,m],xl,yl,xt,xn,yt:ticks(-m,m,5),h:290});$(id).innerHTML=f.s+`<path d="M${f.l} ${f.Y(0)}h${f.W}" stroke="var(--mut)" stroke-dasharray="2 4"/>`+f.line(p,c)+f.dots(s,'var(--ink)','var(--bg)')+f.dots([[v,here]],'var(--T)','var(--T)')}
+ $('s1T').textContent=`Against the angle, at d = ${P.d.toFixed(2)} mm`;$('s2T').textContent=`Against the entry point, at ${sg(P.tu,1)}°`}
+// slower plots follow shortly after the slider
+let key='',stale=1,ht=0;const heavy=()=>{ht=0;if(stale){curves();stale=0;marks()}scans()};
+function draw(){read();const k=[P.d,P.tu,P.tw,P.sg]+'';if(k!==key){E.setSpread(Math.sqrt(P.sg**2-P.sj**2));res=E.run(P.d,P.tu,P.tw,P.sj);S0=stat(res.A0);Sa=stat(res.Aa);stale=1;const z=sim(),ok=z&&P.sg===20;hist('h0',res.A0,1,S0,'var(--ink)',ok&&z.h0,z&&z.n,'A<tspan dy="3" font-size="10">0</tspan>');hist('ha',res.Aa,1,Sa,'var(--ink)',ok&&z.ha,z&&z.n,'A<tspan dy="3" font-size="10">aval</tspan>');key=k}now();geo();clearTimeout(ht);ht=setTimeout(heavy,70)}
+let raf=0;const ask=()=>{raf||=requestAnimationFrame(()=>{raf=0;draw()})};
+for(const i of['d','tu','tw','t','sg'])$(i).addEventListener('input',ask);
+const set=o=>{for(const k in o){$(k).value=o[k];$(k).dispatchEvent(new Event('input',{bubbles:true}))}};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const[d,tu]=b.dataset.p.split(',');set({d,tu})});$('rst').onclick=()=>set({d:.75,tu:20,tw:0,t:xOf(500),sg:20});
+document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{q=b.dataset.q;document.querySelectorAll('[data-q]').forEach(c=>c.setAttribute('aria-pressed',c===b));scans()});
+$('next').onclick=()=>{mu=(mu+1)%E.NM;geo()};
+$('play').onclick=()=>{if(mt){clearInterval(mt);mt=null;$('play').textContent='Play time';return}if(+$('t').value>990)set({t:200});$('play').textContent='Stop';mt=setInterval(()=>{const v=+$('t').value+6;set({t:Math.min(1000,v)});if(v>=1000)$('play').click()},60)};
+for(const[id,f]of[['ct',()=>fT],['cq',()=>fQ]])$(id).addEventListener('click',e=>{const r=$(id).getBoundingClientRect(),g=f();set({t:Math.max(0,Math.min(1000,1000*(e.clientX-r.left-g.l)/g.W))})});
+let dr=0;const gx=e=>{const r=$('geo').getBoundingClientRect();return[-3.4+8.5*(e.clientX-r.left)/r.width,-3.3+7.15*(e.clientY-r.top)/r.height]};
+$('geo').onpointerdown=e=>{const[x,y]=gx(e);dr=y>0?1:2;if(Math.abs(x-(P.d+(3-y)*Math.tan(P.tu*rad)))>1.2){dr=0;return}$('geo').setPointerCapture(e.pointerId)};$('geo').onpointermove=e=>{if(!dr)return;const x=gx(e)[0];set(dr===1?{d:x}:{tu:Math.atan((x-P.d)/6)/rad})};$('geo').onpointerup=$('geo').onpointercancel=()=>dr=0;
+draw();heavy();const ro=new ResizeObserver(()=>{key='';ask()});ro.observe(document.querySelector('main'));
+// quality against the full simulation, in a second engine so that the page stays free
+setTimeout(async()=>{const G=makeEngine(T,2000),d=[[],[],[],[]];G.setSpread(Math.sqrt(400-196));for(let i=0;i<SIM.length;i++){const s=SIM[i],o=G.run(s.d,s.tu,s.tw,14),{U,V}=G.at(500),a=stat(o.Aa),u=stat(U.map((x,i)=>(x-V[i])/(x+V[i])));[u[0]-s.A5[0],u[1]-s.A5[1],a[0]-s.Aa[0],a[1]-s.Aa[1]].forEach((x,k)=>d[k].push(x*x));if(i%6===5)await new Promise(r=>setTimeout(r))}d.forEach((x,k)=>$('q'+(k+1)).textContent=Math.sqrt(x.reduce((a,b)=>a+b)/x.length).toFixed(k<2?4:3))},600);
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>
