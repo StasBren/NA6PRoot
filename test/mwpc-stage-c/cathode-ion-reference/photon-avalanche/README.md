@@ -154,6 +154,20 @@ the gain was ten times too low. The program now checks the kept fraction and sto
 Next: K256 against full clouds for the split avalanches (Phase VI), and the effect on A_UV and reconstructed u with real
 muons through the chain (Phase VII).
 
+## 6b. Is the photon model itself believable? (literature check, 28 Dec)
+
+| Ingredient | Independent source | Verdict |
+|---|---|---|
+| Avalanche photons widen the avalanche; quencher limits it | Okuno 1978 (measured), Hilke & Riegler 2020 | established |
+| CO2 absorption at 14.3 eV | Nakata 1965 data: about 29 Mb, Garfield++ 24.5 Mb; range 47 against 54 µm | agrees within about 15 % |
+| Same, low-resolution data | Chan 1993 (dipole e,e): higher, 30 Mb at 84.5 nm against 14 Mb | resolution-smeared; would shorten the range |
+| Number of 13.9-15.4 eV photons per avalanche in Ar/CO2 | none found | **not verified** |
+| De-excitation rates | Schindler thesis (CERN-THESIS-2012-208, ch. 5): parameters tuned to 5-20 % CO2 transfer data, solution stated not to be unique, first-principles prediction stated not to be possible with the data then available | **weak**; the installed version gives 0.83, not the measured 0.57 |
+| Separate clouds from one electron | no measurement found | **prediction, not an observation** |
+
+So the mechanism and its range are supported; its rate, and hence "1 in 60", is a model estimate. Proposed test: simulate the
+published Ar/CH4 90/10, 25.4 µm wire measurements (width against avalanche charge and CH4 fraction) with the same code.
+
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
