@@ -11,7 +11,7 @@ Branch `dev/claude-photon-avalanche-20261227`. Phases I–IV of the investigatio
 |---|---|---|
 | 1 | All 144 pilot trials reproduce exactly (electrons, ions, photon tracks, callbacks; seed by seed). | numerical check |
 | 2 | The 88 ions without a position are the 88 CO2 photoionisations. Garfield++ does not call the ionisation callback for them. They are in `GetIons()` and in `SetUserHandlePhoton`. | established from source and run |
-| 3 | There is a second photon channel that the callback does report but cannot distinguish: Ar reabsorbs a resonance photon elsewhere and then ionises CO2 by Penning transfer. 10,153 such pairs in the pilot, most within 1 µm; 92 photon-made pairs of either type lie more than 10 µm from the emission point. | simulation |
+| 3 | There is a second photon channel that the callback does report but cannot distinguish: Ar reabsorbs a resonance photon elsewhere and then ionises CO2 by Penning transfer. 10,153 such pairs in the pilot, but only 50 lie more than 10 µm from the emission point (plus 42 of the 88 photoionisations). | simulation |
 | 4 | All four broad events are separate clouds started by one to three single photons. Without those branches their SD is 12–17°. | simulation |
 | 5 | No absorbed photon crosses the wire or leaves the gas (62,715 checked independently of Garfield++). The width is not a tunnelling artefact in this Garfield++ version. | numerical check |
 | 6 | The concentration of broad events at the cell boundary was chance: in the independent sample 3 of 62 avalanches at 1.45 mm exceed 20° and none exceed 30°. | simulation |
@@ -102,8 +102,10 @@ Widths below are not all the same quantity. For a Gaussian, FWHM = 2.355 SD, so 
 8. **Yes, explicit de-excitation includes its own Penning and associative ionisation.**
 9. The fitted 0.57 comes from gain curves, with photon feedback fitted separately as over-exponential growth. Short-range
    photon ionisation within the avalanche cannot be separated by that method and may be partly absorbed in 0.57 (inference).
-10. **Double counting:** the same Ar excitation would ionise twice. `EnableDeexcitation` switches Penning off, but
-    calling `EnablePenningTransfer` afterwards does not reliably switch de-excitation off despite its message. The pilot's order is safe.
+10. **Double counting** would mean the same Ar excitation ionising twice. The collision routine prevents it: if both
+    switches are set, explicit de-excitation is used and the 0.57 is ignored. The risk is therefore a misleading label:
+    `EnablePenningTransfer` after `EnableDeexcitation` prints that de-excitation is switched off, but it stays on.
+    The pilot sets only one of the two per model, so it is safe.
 11. **Electrode photoemission is absent** (a callback exists). In the pilot every escaping photon above 4.5 eV (984) ended on
     the anode and none reached a cathode, so cathode feedback should be negligible at 30 % CO2. An electron from the
     anode surface is pulled straight back.
