@@ -4,7 +4,7 @@ Branch `dev/claude-photon-avalanche-20261227`. Phases I–IV of the investigatio
 (Phase V). LUT2, the frozen generator, the kernels and the sealed sets were not touched.
 
 **Status:** pilot reproduced exactly, here and on WSL (27 Dec, PASS, commit `7d2e8d6`, Garfield++ `22147af`, ROOT 6.36.06);
-missing ions closed; four broad events explained; model D run. **For single electrons a LUT rebuild is not justified (section 6).**
+missing ions closed; four broad events explained; model D run. **Rebuild decision open: preliminary gain data disagree with every model (section 6c).**
 
 ## 1. Findings
 
@@ -145,7 +145,7 @@ its up/down asymmetry A changes when the photon-born ions are removed. Same even
 Photon-born charge is about 4 % (1–6 % over the yield variants). The average shift of charge to the other side of the wire plane is below about
 1.5 % of the charge in every variant (two standard errors) and compatible with zero.
 
-**Decision: keep LUT2 and quote the photon effect as a systematic uncertainty.** This holds for avalanches from single
+**Decision at this stage (reopened in 6c): keep LUT2 and quote the photon effect as a systematic uncertainty.** This holds for avalanches from single
 electrons, which is what LUT2 stores. It does not yet cover several electrons of one muon arriving on the same piece of wire (section 7).
 
 *Void run.* A first model D sample was discarded: a shadowed variable set the keep probability to 0 instead of 0.677. It was noticed because
@@ -167,6 +167,23 @@ muons through the chain (Phase VII).
 
 So the mechanism and its range are supported; its rate, and hence "1 in 60", is a model estimate. Proposed test: simulate the
 published Ar/CH4 90/10, 25.4 µm wire measurements (width against avalanche charge and CH4 fraction) with the same code.
+
+## 6c. Preliminary measured gain (28 Dec): decision of section 6 reopened
+
+![gain](figures/gain_vs_hv.png)
+
+| Voltage | Measured (preliminary, no errors, conditions not recorded here) | A | B | C |
+|---|---|---|---|---|
+| 1950 V | 28,000 | 12,800 ± 1,000 | 21,700 ± 1,600 | 22,200 ± 2,100 |
+| 2000 V | 70,000 | 20,600 ± 1,700 | 38,900 ± 3,400 | 39,900 ± 3,300 |
+| 2050 V | 130,000 | 23,900 ± 1,900 | 58,900 ± 4,500 | 54,100 ± 5,400 |
+| Voltage that doubles the gain | 45 V | 97 ± 8 V | 76 ± 6 V | 73 ± 5 V |
+
+- If the points hold and refer to this cell, A is too low by 2-5 and B/C by 1.3-2.4, and every model rises too slowly.
+- The table extrapolates to about 240,000-280,000 at 2100 V, not 80,000.
+- Hypothesis, not a result: G_total = G/(1 - beta G) on top of B gives the same beta, about 1.0e-5, at all three voltages, so stronger
+  feedback than in model C could explain both level and slope. Opposite 30 % calibration errors at the two ends would also explain the slope.
+- LUT2 is kept as the historical reference; whether to rebuild waits for the confirmed gain.
 
 ## 7. Not done / open
 

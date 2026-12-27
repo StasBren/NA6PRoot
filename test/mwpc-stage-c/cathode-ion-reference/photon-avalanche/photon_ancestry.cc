@@ -13,6 +13,8 @@
 // index of the electron being transported, i.e. the parent. Checked against stored positions for every
 // ion and electron; any mismatch makes the event invalid (check != 0).
 //
+// Environment: NA60_HV = anode voltage in V (default 2100).
+//
 // Photons can create an ionisation in two ways, and only the first is missing from the ionisation callback:
 //   kind 2  photoionisation of CO2 at the absorption point (callback NOT called: the "missing" ions)
 //   kind 3  resonance radiation reabsorbed by a ground-state Ar atom, which then ionises CO2 by Penning
@@ -112,8 +114,11 @@ int main(int argc, char** argv) {
   if (mode == "reference") gas.EnablePenningTransfer(0.57, 0., "ar");
   else if (mode == "cascade" || photons) { gas.EnableDeexcitation(); if (mode == "notrap") gas.DisableRadiationTrapping(); }
   else return 3;
+  const char* envhv = std::getenv("NA60_HV"); const double hv = envhv ? std::stod(envhv) : 2100.;   // anode voltage [V]
+  if (!(hv > 500. && hv < 4000.)) return 9;
+  std::cout << "anode voltage " << hv << " V\n";
   ComponentAnalyticField field; field.SetMedium(&gas);
-  for (int i = -4; i <= 4; ++i) field.AddWire(i * pitch, 0., .003, 2100., "anode");
+  for (int i = -4; i <= 4; ++i) field.AddWire(i * pitch, 0., .003, hv, "anode");
   field.AddPlaneY(-.3, 0., "cathode_minus"); field.AddPlaneY(.3, 0., "cathode_plus");
   field.SetMagneticField(0., 0., 0.); Sensor sensor; sensor.AddComponent(&field);
   sensor.SetArea(-1.35, -.3, -5., 1.35, .3, 5.);
