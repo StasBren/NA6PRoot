@@ -13,7 +13,8 @@
 // index of the electron being transported, i.e. the parent. Checked against stored positions for every
 // ion and electron; any mismatch makes the event invalid (check != 0).
 //
-// Environment: NA60_HV = anode voltage in V (default 2100).
+// Environment: NA60_HV = anode voltage in V (default 2100); NA60_GEOM = design (3+3 mm gap, 3 mm pitch, default) or
+// p3 (Prototype 3: 4 mm pitch, back plane at -4 mm, readout plane at +2 mm).
 //
 // Photons can create an ionisation in two ways, and only the first is missing from the ionisation callback:
 //   kind 2  photoionisation of CO2 at the absorption point (callback NOT called: the "missing" ions)
@@ -47,7 +48,8 @@
 #include <string>
 #include <vector>
 using namespace Garfield;
-constexpr double pi = 3.141592653589793, pitch = .3, rw = .0015, DCUT = 10.;  // cm, cm, um
+static double pitch = .3, yLow = -.3, yHigh = .3;   // cm; design cell, see NA60_GEOM
+constexpr double pi = 3.141592653589793, rw = .0015, DCUT = 10.;  // cm, cm, um
 
 struct Pair { double x, y, z, t; int kind; int parent; int photon; };  
 struct Shape { long n = 0; double sd = NAN, a50 = NAN, a68 = NAN, a90 = NAN, a95 = NAN, a99 = NAN, mean = NAN, R2 = NAN, A = NAN, ALR = NAN; };
@@ -116,12 +118,15 @@ int main(int argc, char** argv) {
   else return 3;
   const char* envhv = std::getenv("NA60_HV"); const double hv = envhv ? std::stod(envhv) : 2100.;   // anode voltage [V]
   if (!(hv > 500. && hv < 4000.)) return 9;
+  const char* geom = std::getenv("NA60_GEOM");
+  if (geom && std::string(geom) == "p3") { pitch = .4; yLow = -.4; yHigh = .2; } else if (geom && std::string(geom) != "design") return 10;
+  std::cout << "geometry " << (geom ? geom : "design") << ": pitch " << pitch << " cm, cathodes " << yLow << " and " << yHigh << " cm\n";
   std::cout << "anode voltage " << hv << " V\n";
   ComponentAnalyticField field; field.SetMedium(&gas);
   for (int i = -4; i <= 4; ++i) field.AddWire(i * pitch, 0., .003, hv, "anode");
-  field.AddPlaneY(-.3, 0., "cathode_minus"); field.AddPlaneY(.3, 0., "cathode_plus");
+  field.AddPlaneY(yLow, 0., "cathode_minus"); field.AddPlaneY(yHigh, 0., "cathode_plus");
   field.SetMagneticField(0., 0., 0.); Sensor sensor; sensor.AddComponent(&field);
-  sensor.SetArea(-1.35, -.3, -5., 1.35, .3, 5.);
+  sensor.SetArea(-4.5 * pitch, yLow, -5., 4.5 * pitch, yHigh, 5.);
 
   long j = 0, bad = 0;
   for (const auto& p : pts) for (int rep = 0; rep < n; ++rep) {
@@ -186,7 +191,7 @@ int main(int argc, char** argv) {
       for (size_t k = i; k-- > 0 && i - k < 200 && phpar[k] == phpar[i];) if (phend[k][0] == x0 && phend[k][1] == y0 && phend[k][2] == z0) { org[i] = org[k]; break; }
       const double d = clearance(x0, y0, x1, y1), L = std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
       if (d < rw - 1e-7 && st == StatusPhotonAbsorbed) ++crossed;     // absorbed photon whose path is > 1 nm inside the metal
-      if ((std::abs(y1) > .3 + 1e-7 || std::abs(x1) > 1.35 + 1e-7) && st == StatusPhotonAbsorbed) ++outgas;
+      if ((y1 > yHigh + 1e-7 || y1 < yLow - 1e-7 || std::abs(x1) > 4.5 * pitch + 1e-7) && st == StatusPhotonAbsorbed) ++outgas;
       if (st == StatusPhotonAbsorbed) ++nabs; else if (st == StatusLeftDriftMedium || st == StatusHitPlane || st == StatusLeftDriftArea) ++nbound; else ++nother;
       const int w0 = wireOf(x0), w1 = wireOf(x1);
       rec[i] = {e, L * 1e4, std::hypot(x0 - w0 * pitch, y0) * 1e4, std::atan2(y0, x0 - w0 * pitch) * 180 / pi, std::hypot(x1 - w1 * pitch, y1) * 1e4,

@@ -185,6 +185,23 @@ published Ar/CH4 90/10, 25.4 µm wire measurements (width against avalanche char
   feedback than in model C could explain both level and slope. Opposite 30 % calibration errors at the two ends would also explain the slope.
 - LUT2 is kept as the historical reference; whether to rebuild waits for the confirmed gain.
 
+## 6d. Prototype 3 geometry (28 Dec)
+
+`NA60_GEOM=p3`: 4 mm pitch, back plane at -4 mm, readout plane at +2 mm, 9 wires; 24 uniformly spaced start positions, 144 electrons per point.
+
+| Mean ions | 1700 V | 1800 V | 1900 V |
+|---|---|---|---|
+| A | 6,700 +- 700 | 19,300 +- 1,600 | 52,100 +- 4,800 |
+| Stage A of tb2026-prototype3 (same physics, Heed muons) | 7,600 | 19,300 | 49,700 |
+| B | 17,700 +- 1,400 | 42,800 +- 3,700 | 135,200 +- 13,100 |
+| C | 16,500 +- 1,500 | 46,300 +- 3,800 | 119,900 +- 11,600 |
+
+Against the August 2026 run log (values kept out of git), Stage B2 peak charges scaled to each model: at 1850-1900 V on chamber 0 the
+measured peak is 2.7-4.0 times A and 1.0-1.7 times B/C. Below about 1800 V the measured peak is lifted by the channel threshold and cannot be used
+without simulating the threshold. B and C cannot be told apart by gain. Gas density (pressure, temperature) and the ADC scale remain
+unmeasured; about 6 % lower density alone could raise A by a factor 2-3, so this does not yet select a Penning strength.
+The section 6c table (28,000 / 70,000 / 130,000) is not from these runs: the run log stops at 1950 V.
+
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
