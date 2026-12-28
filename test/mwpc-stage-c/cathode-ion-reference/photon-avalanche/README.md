@@ -202,6 +202,17 @@ without simulating the threshold. B and C cannot be told apart by gain. Gas dens
 unmeasured; about 6 % lower density alone could raise A by a factor 2-3, so this does not yet select a Penning strength.
 The section 6c table (28,000 / 70,000 / 130,000) is not from these runs: the run log stops at 1950 V.
 
+## 6e. More literature, and how to use the beam-test file (28 Dec)
+
+- Blum, Riegler, Rolandi, sec. 4.3 and Fig. 4.6 (Okuno et al. 1979): 55Fe (about 227 electrons), Ar/CH4 90/10, 25 um wire: 100 deg FWHM for a total charge
+  below 1e6 electrons, rising steeply above a few 1e6; less quencher broadens earlier. The axis is the TOTAL charge on that piece of wire, not the gain per electron.
+- Schindler's thesis, sec. 3.3.2 (ALICE neon mixture): microscopic tracking 33-37 deg, values fitted to measured ion signals 50-120 deg, growing with gain;
+  the author suggests photon-mediated transfer as the likely cause.
+- Our width and direction scatter together give about 20 deg (47 deg FWHM) per start position, below both measurements. Sizes of electron cloud, gas and wire differ,
+  so this is a warning, not yet a contradiction. Section 6 covers one electron at a time and cannot answer it. Benchmark needed: 227 electrons, Ar/CH4 90/10, 25 um.
+- Beam-test files: `clusters_detector` stores every x-y combination within 200 ns; in Run 96 at most 10 % can be true. Use unambiguous pairs
+  (`beamtest/clean_pairs.C`) and drop strips at ADC 1023 before comparing asymmetries or charge spectra.
+
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
