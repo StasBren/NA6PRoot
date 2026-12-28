@@ -213,6 +213,17 @@ The section 6c table (28,000 / 70,000 / 130,000) is not from these runs: the run
 - Beam-test files: `clusters_detector` stores every x-y combination within 200 ns; in Run 96 at most 10 % can be true. Use unambiguous pairs
   (`beamtest/clean_pairs.C`) and drop strips at ADC 1023 before comparing asymmetries or charge spectra.
 
+## 6f. Benchmark against Okuno et al. (report BNL-25258), 28 Dec
+
+`okuno_benchmark_20261228/`: Ar/CH4 90/10, 29.2 mm counter with grid, electrons tracked from 10 mm, no space charge. Points read from the published figures.
+- Low gain (diffusion): simulated FWHM 93/79/67/46 deg for 12.7/25.4/50.8/127 um wires, measured 110/95/75/57. Right trend, 11-19 % too narrow.
+- 55Fe, 25.4 um: measured width (20 deg resolution removed) grows 92 -> 122 -> 169 deg for gains 7,000 -> 43,000 -> 130,000.
+  Simulation: A and B flat at 65-71 deg; C (photons) 71 -> 75 -> 80 deg for gains 21,000 -> 66,000 -> 255,000.
+  Garfield++ photons therefore explain only a small part of the growth. Candidates: missing space charge, underestimated photon effect. Not separated yet.
+- Gain at 1800/1900/2000 V: measured 7,000/17,600/43,000 (if true charge = 2 x collected, as the paper states); A is 2.3-2.4 x too low, B and C 3-6 x too high.
+  Assumed grid wire 25 or 100 um instead of 50 changes A by +25/-29 %; Penning 0.4 instead of 0.22 gives 8,800 at 1800 V. Width unaffected by either.
+- The authors conclude: diffusion dominates at normal gain; UV photons at high gain for X-rays and minimum ionising particles; space charge for alphas.
+
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
