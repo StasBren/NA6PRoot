@@ -224,6 +224,20 @@ The section 6c table (28,000 / 70,000 / 130,000) is not from these runs: the run
   Assumed grid wire 25 or 100 um instead of 50 changes A by +25/-29 %; Penning 0.4 instead of 0.22 gives 8,800 at 1800 V. Width unaffected by either.
 - The authors conclude: diffusion dominates at normal gain; UV photons at high gain for X-rays and minimum ionising particles; space charge for alphas.
 
+## 6g. Charge repulsion (space charge), 29 Dec
+
+`space_charge_20261229/`: all electrons of an event tracked together (Garfield++ microscopic) with the 3D field of all free electrons and ions
+recomputed after every step; then the ion cloud is drifted to the grid (13 mm) in its own field. Penning electrons kept with probability 0.69 to match the measured GAIN; no width was tuned.
+- Okuno 55Fe, FWHM: at the wire 58-73 deg at all gains; at the grid 78-82 (1800 V), 85-94 (1900 V), 109-116 deg (2000 V); measured 92/102/122.
+  The measured growth is therefore mostly repulsion during the 1.5 ms ion drift. About 10-15 % is still missing, the same as in the low-gain diffusion test (6f).
+- Photons add only a few degrees there.
+- NA60+ cell, 2100 V, single-electron avalanches (150 per case), ion drift to r = 125 um (200 ns): median SD 14.5 -> 15.3 deg (mean gain 38,000), 15.3 -> 16.9 deg (105,000);
+  up to about +3.5 deg for avalanches above 2e5 ions. Gain changes by 1-2 % (within statistics).
+- Checks: field solver against exact shell solution < 0.1 %; 20 ps vs 5 ps step 61.7 vs 63.6 deg; drift with zero charge leaves the angle unchanged; 200 vs 400 drift steps 77.8 vs 77.9.
+- Limits: 2100 V in the Okuno counter is unstable (ion field cancels the wire field) and excluded; ion diffusion neglected; 2 events per point;
+  in the NA60+ cell several electrons of one cluster arriving close together are not tested; field is K/r near one wire.
+- Void and not included: first runs with a wrong ion weighting (single ions of weight 1e4) and fixed-step runs at 2000 V and above.
+
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
