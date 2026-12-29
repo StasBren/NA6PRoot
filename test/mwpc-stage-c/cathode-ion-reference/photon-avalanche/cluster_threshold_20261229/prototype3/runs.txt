@@ -1,0 +1,10 @@
+pi_w22.heed m_w22_s0.npz 12000 11
+pi_u22.heed m_u22_s0.npz 6000 12
+pi_0.heed m_0_s0.npz 6000 13
+pi_mix.heed m_mix_s0.npz 6000 14
+p_w22.heed m_p_s0.npz 6000 15
+pi_w22.heed m_w22_s4.npz 6000 16 sg=0.4
+pi_w22.heed m_w22_s7.npz 6000 17 sg=0.7
+pi_w22.heed m_w22_pad06.npz 5000 18 resp=resp_pad06.npz pitch=1.2
+pi_u22.heed m_u22_s7.npz 6000 19 sg=0.7
+pi_0.heed m_0_s7.npz 6000 20 sg=0.7

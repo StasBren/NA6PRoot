@@ -360,3 +360,8 @@ Folder `alice_review_20261229/` (`ALICE_review_Claude.md`). CORRECTION to 6k: `a
 
 Folder `angular_replay_20261229/` (`ANGULAR_REPLAY_RESULTS.md`). 977 archived muons and 35,147 native crossings, frozen central33 kernel; baseline closure 4e-15.
 20 % of the ions spread evenly, 200 ns: u shifts by 56 um RMS (spread 590 um), spread +22 um after refitting the parallax, +3 um with a refitted cell correction; parallax height -19 %; w unchanged. Own SD 20 deg: 7 um. LUT2 unchanged.
+
+## 6p. Cluster size against threshold, and the beam-test chamber with its real pads (2026-12-29)
+
+Folder `cluster_threshold_20261229/`. Design cell, 200 ns: 4.6 / 3.2 / 2.2 strips at 1 / 2 / 3 % of the anode charge; U and V both found in at least 99 % of crossings up to 3.5 %, 95 % up to 4 %.
+Prototype 3: one coordinate has 2.4 mm strip pitch and tan alpha 0.6, not 1.2 mm and 0.3. Comparison with Run 96 is not in git.

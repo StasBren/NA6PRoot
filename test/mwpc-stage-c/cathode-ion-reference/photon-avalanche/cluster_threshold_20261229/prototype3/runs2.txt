@@ -1,0 +1,5 @@
+pi_w22.heed n_w22_s7.npz 14000 31 sg=0.7
+pi_u22.heed n_u22_s7.npz 14000 32 sg=0.7
+pi_w22.heed m_w22_s7_dip.npz 6000 17 sg=0.7 dip=0.8
+pi_w22.heed m_single.npz 40000 33 sg=0.7 ntr=1
+pi_w65.heed m_w65.npz 20000 34 sg=0.7 ntr=1
