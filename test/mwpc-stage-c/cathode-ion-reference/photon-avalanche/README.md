@@ -307,3 +307,17 @@ Expected last lines: three rows with "0 differences from the archive", then `PAS
 - Groh, Schenuit, Spitzer, NIM A 293 (1990) 537: https://www-library.desy.de/preparch/desy/postpr/1990/desy90-023.pdf
 - Şahin, Kowalski, Veenhof, NIM A 768 (2014) 104: https://doi.org/10.1016/j.nima.2014.09.061 (0.57 and 0.61–0.62 evaluated here from its two fits)
 - Garfield++ forum thread: https://root-forum.cern.ch/t/avalanche-photons-in-garfield/65003
+
+## 6k. Width of one single-electron avalanche: definitions and an ALICE-gas check (2026-12-29)
+
+Folder `single_electron_width_20261229/`. Own width = circular SD of the ion birth angles about the centroid of that one avalanche. No ion repulsion.
+
+- No direct measurement of a single-electron own width was found in the literature. Existing data are many-electron or inferred through a waveform fit.
+- Okuno counter (simulation, 1900 V): own SD 17 deg, landing scatter 23 deg, 227 electrons together 28 deg. The sum saturates above about 20 electrons.
+- Okuno data stay 45-53 deg FWHM (in quadrature) above the simulation, including ion repulsion at 1800-2000 V. If ALL of that were assigned to the
+  single avalanche its SD would be 26-27 deg instead of 15-17. This is a bound under that assumption, not a measurement.
+- ALICE-like cell (Ne/CO2/N2 85.7/9.5/4.8, 20 um wire, `alice_ne.cc`, no gating grid, 1000-2000 electrons per setting): own SD 24.1-24.6 deg for
+  mean gains 1,400-7,200, no dependence on voltage. Penning 0 / 0.57 / 0.8 at 1460 V: 23.4 / 24.5 / 25.0 deg. About the first-ionisation direction: 26-27 deg.
+  Schindler (thesis 2012, p. 56) quotes 33-37 deg from microscopic simulation, definition not stated; Rossegger & Riegler infer 50-120 deg from cosmic-muon ion tails, rising with gain.
+  Neither our simulation nor Schindler's reproduces that rise. OPEN: missing physics (photon-mediated Penning transfer is Schindler's hypothesis) or the inference method.
+- Not checked: the full text of Rossegger & Riegler, GlueX (Pentchev), Charpak 1978. Landing scatter in the ALICE-like cell (79 deg, starts uniform across the cell) is NOT comparable with their 35-40 deg.
