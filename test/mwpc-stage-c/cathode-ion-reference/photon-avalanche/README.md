@@ -324,3 +324,6 @@ Folder `single_electron_width_20261229/`. Own width = circular SD of the ion bir
 
 `okuno_animation_20261229/`: animation of one simulated 55Fe event in the Okuno counter (1900 V, 227 electrons, seeds 900000000 + 1009 i, model A, no repulsion, no photons).
 `gen.cc` makes the event, `prep.py` the page data (unzip `event.json.gz` next to `index.html`, serve over http). This event: own SD 17.5, landing 20.6, all ions 27.9 deg.
+
+Electron angles about the wire centre at 5 wire radii (63.5 um; `cross.cc`, one electron per primary, 4000 primaries, 3866 crossing): SD 24.1 +- 0.3 deg; the animated event 21.5 +- 1.1 (220 of 227).
+On the way in: 3.4 / 6.8 / 9.9 / 13.6 / 18.5 deg at 5 / 2 / 1 / 0.5 / 0.2 mm. Multiplication has already started there: 6.3 electrons cross per starting electron (mean).
