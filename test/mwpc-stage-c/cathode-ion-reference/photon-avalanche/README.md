@@ -355,3 +355,8 @@ Folder `alice_review_20261229/` (`ALICE_review_Claude.md`). CORRECTION to 6k: `a
 - Forward model of the measured pulses reproduces the published total width (54-90 against 60-102 deg). A narrow core plus ions spread all around the wire fits equally well, so the tail does not measure the core width.
 - The narrow simulated cloud alone does not fit, nor with a constant offset. Extra ions on the pad side are needed, rising with voltage.
 - Charpak et al. 1978, Fig. 11 (100 um wire, Ar/iC4H10/methylal, 3.7 kV, near the streamer transition): 35 deg SD after removing the 24 deg strip width, primaries per event not stated. `charpak.cc` at lower fields (gain 420 / 3570, no repulsion): 11-12 deg. Not a like-for-like comparison.
+
+## 6o. Do wider avalanches or a uniform ion halo change the reconstructed position? (2026-12-29)
+
+Folder `angular_replay_20261229/` (`ANGULAR_REPLAY_RESULTS.md`). 977 archived muons and 35,147 native crossings, frozen central33 kernel; baseline closure 4e-15.
+20 % of the ions spread evenly, 200 ns: u shifts by 56 um RMS (spread 590 um), spread +22 um after refitting the parallax, +3 um with a refitted cell correction; parallax height -19 %; w unchanged. Own SD 20 deg: 7 um. LUT2 unchanged.
