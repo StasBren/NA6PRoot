@@ -56,12 +56,13 @@ def geom(S):
 
 
 def parents(S, pdg, sta):
-    """Crossings of one muon follow each other in the bank; a crossing joins an earlier one of the last 40 with the same charge, a lower station, the same slope (0.6 deg) and a momentum within 8 %."""
-    n = len(S['ids']); num = np.array([int(i.split('_')[1]) for i in S['ids']]); t = S['truth']; dv = t[:, 3] - t[:, 2]; gu = (t[:, 1] - t[:, 0]) / dv; gw = (t[:, 5] - t[:, 4]) / dv; p = t[:, 6]; par = np.arange(n)
+    """Conservative muon blocks. A crossing joins the previous one of the same charge (at most 40 rows and 13 muon crossings back) if the station does not decrease,
+    the slopes agree within 6 deg (u) and 60 deg (w, magnetic field) and the momentum change is < 0.5 p + 4 GeV. Tuned on the first 1290 crossings with known tracks: 95 % of true pairs kept, some different muons merged."""
+    n = len(S['ids']); num = np.array([int(i.split('_')[1]) for i in S['ids']]); t = S['truth']; dv = t[:, 3] - t[:, 2]; gu = np.degrees(np.arctan((t[:, 1] - t[:, 0]) / dv)); gw = np.degrees(np.arctan((t[:, 5] - t[:, 4]) / dv)); p = t[:, 6]; par = np.arange(n)
     for i in range(n):
         for j in range(i - 1, max(-1, i - 13), -1):
             if num[i] - num[j] > 40: break
-            if pdg[i] == pdg[j] and sta[j] < sta[i] and abs(gu[i] - gu[j]) < .02 and abs(gw[i] - gw[j]) < .05 and abs(p[i] - p[j]) < .08 * p[j] + (3. if sta[i] >= 4 > sta[j] else 0): par[i] = par[j]; break
+            if pdg[i] == pdg[j] and sta[j] <= sta[i] and abs(gu[i] - gu[j]) < 6 and abs(gw[i] - gw[j]) < 60 and abs(p[i] - p[j]) < .5 * max(p[j], 1) + 4: par[i] = par[j]; break
     return par
 
 
