@@ -238,6 +238,16 @@ recomputed after every step; then the ion cloud is drifted to the grid (13 mm) i
   in the NA60+ cell several electrons of one cluster arriving close together are not tested; field is K/r near one wire.
 - Void and not included: first runs with a wrong ion weighting (single ions of weight 1e4) and fixed-step runs at 2000 V and above.
 
+## 6h. Whole muons at 200 ns with repulsion, 29 Dec
+
+`muon_lib.cc`, `na60_muon.cc`, `muan.py` in `space_charge_20261229/`: 10 GeV perpendicular muons (Heed), all electrons reaching one wire (about 40) avalanche together
+with the full 3D field; every ion is followed with and without repulsion from the same birth point. Cathode plane charge from thin-wire weighting potentials (checked against the single-ion table: 0.1671/0.1279 vs 0.1673/0.1281).
+- Charge on both cathodes at 200 ns: mean change -0.02 % (gain 35,000, 30 muons), -0.09 % (90,000, 18 muons); largest -0.30 %. At 100 ns: -0.2 %, -0.4 %.
+- Upper-lower asymmetry shrinks by 3 % / 7 % of its value; centre along the wire moves < 0.03 um; spread along the wire +1 % / +3 %.
+- Gain with/without repulsion: 1.02 +- 0.04 and 0.99 +- 0.05.
+- NOT covered: 2 of 20 high-gain muons became unstable at about 1e7 ions and are missing, so the densest events at high gain are untested;
+  inclined muons; individual strips; second-cloud photon events are included but too rare to judge.
+
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
