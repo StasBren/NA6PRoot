@@ -327,3 +327,13 @@ Folder `single_electron_width_20261229/`. Own width = circular SD of the ion bir
 
 Electron angles about the wire centre at 5 wire radii (63.5 um; `cross.cc`, one electron per primary, 4000 primaries, 3866 crossing): SD 24.1 +- 0.3 deg; the animated event 21.5 +- 1.1 (220 of 227).
 On the way in: 3.4 / 6.8 / 9.9 / 13.6 / 18.5 deg at 5 / 2 / 1 / 0.5 / 0.2 mm. Multiplication has already started there: 6.3 electrons cross per starting electron (mean).
+
+## 6l. Diffusion off, gas comparison, Okuno Fig. 5(a), ion paths (2026-12-29)
+
+Folder `diffusion_and_repulsion_20261229/`. Pages: `okuno_animation_20261229/` (now with drift diffusion on/off) and `page/` (ion repulsion; unzip the json files, serve over http).
+
+- Drift diffusion off (10 mm to 0.2 mm; full tracking below), Okuno 1900 V, 1162 avalanches, no repulsion: all ions SD 21.9 +- 0.2 deg (51 FWHM) instead of 28 (64-69 FWHM); own SD unchanged at 17.
+- Okuno Fig. 5(a), 10 % CH4, read off the plot, same collected charge, our 20 deg resolution added: 81/89/112 deg against 94/105/129 at 1800/1900/2000 V (ratio 0.85-0.87; two events per setting).
+- SD of electron angles at 0.2 mm, same field and wire: Ar/CO2 70:30 8.9 +- 0.2, Ar/CH4 70:30 15.5 +- 0.4, Ar/CH4 90:10 18.5 +- 0.2 deg (tracked). From Magboltz DT, integral DT^2/r^2 dr: 9.5 / 14.9 / 18.1 deg.
+  At 5 wire radii: 15.0 / 20.9 / 24.1 deg. In Ar/CO2 12 % of the electrons did not reach 5 radii (2 % and 3 % in the others).
+- Ion paths: the sideways shift is ~0 in the middle of the cloud and largest at 40-60 deg from it (about 4 / 10 / 19 deg at 1800/1900/2000 V), smaller again for the few ions farther out.

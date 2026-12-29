@@ -1,0 +1,12 @@
+v1800_ph0_sc1.csv.ions0 scale 1 steps 200 Q 1.6e+06 z rms um 521 -> 606 FWHM start 68.3 -> grid fit 77.8 half 80.3
+v1800_ph0_sc1.csv.ions1 scale 1 steps 200 Q 1.73e+06 z rms um 554 -> 643 FWHM start 68.1 -> grid fit 78.3 half 82.7
+v1800_ph1_sc1.csv.ions0 scale 1 steps 200 Q 1.83e+06 z rms um 565 -> 653 FWHM start 70.5 -> grid fit 80.5 half 84.5
+v1800_ph1_sc1.csv.ions1 scale 1 steps 200 Q 1.7e+06 z rms um 588 -> 664 FWHM start 73.8 -> grid fit 82.3 half 86.6
+v1900_ph0_sc1.csv.ions0 scale 1 steps 200 Q 4.78e+06 z rms um 561 -> 754 FWHM start 69.0 -> grid fit 88.9 half 96.2
+v1900_ph0_sc1.csv.ions1 scale 1 steps 200 Q 3.91e+06 z rms um 604 -> 762 FWHM start 67.9 -> grid fit 84.8 half 92.6
+v1900_ph1_sc1.csv.ions0 scale 1 steps 200 Q 5.2e+06 z rms um 703 -> 869 FWHM start 70.4 -> grid fit 90.5 half 92.6
+v1900_ph1_sc1.csv.ions1 scale 1 steps 200 Q 5e+06 z rms um 568 -> 748 FWHM start 73.2 -> grid fit 93.7 half 100.2
+v2000_ph0_sc1.csv.ions0 scale 1 steps 200 Q 1.1e+07 z rms um 500 -> 843 FWHM start 72.4 -> grid fit 108.7 half 118.3
+v2000_ph0_sc1.csv.ions1 scale 1 steps 200 Q 1.26e+07 z rms um 550 -> 908 FWHM start 74.4 -> grid fit 112.6 half 126.7
+v2000_ph1_sc1.csv.ions0 scale 1 steps 200 Q 1.28e+07 z rms um 447 -> 822 FWHM start 71.8 -> grid fit 115.7 half 125.2
+v2000_ph1_sc1.csv.ions1 scale 1 steps 200 Q 1.5e+07 z rms um 520 -> 898 FWHM start 69.2 -> grid fit 115.9 half 124.6

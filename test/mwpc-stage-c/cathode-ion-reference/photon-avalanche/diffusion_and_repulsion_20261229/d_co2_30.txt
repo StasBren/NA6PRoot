@@ -1,0 +1,9 @@
+RES co2 30 230 v 0.526 cm/us DL 161.8 DT 168.7 um/sqrtcm
+RES co2 30 350 v 0.809 cm/us DL 142.7 DT 142.2 um/sqrtcm
+RES co2 30 500 v 1.192 cm/us DL 138.5 DT 129.0 um/sqrtcm
+RES co2 30 800 v 2.141 cm/us DL 157.5 DT 140.0 um/sqrtcm
+RES co2 30 1200 v 3.820 cm/us DL 176.0 DT 162.3 um/sqrtcm
+RES co2 30 2000 v 6.232 cm/us DL 153.2 DT 219.2 um/sqrtcm
+RES co2 30 3500 v 7.053 cm/us DL 140.0 DT 256.7 um/sqrtcm
+RES co2 30 6000 v 7.846 cm/us DL 127.8 DT 252.1 um/sqrtcm
+RES co2 30 11000 v 8.067 cm/us DL 144.1 DT 241.7 um/sqrtcm

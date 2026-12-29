@@ -1,0 +1,9 @@
+RES ch4 30 230 v 7.802 cm/us DL 253.9 DT 372.2 um/sqrtcm
+RES ch4 30 350 v 7.938 cm/us DL 207.6 DT 389.6 um/sqrtcm
+RES ch4 30 500 v 7.318 cm/us DL 197.7 DT 381.9 um/sqrtcm
+RES ch4 30 800 v 5.988 cm/us DL 177.9 DT 414.0 um/sqrtcm
+RES ch4 30 1200 v 4.895 cm/us DL 149.4 DT 419.4 um/sqrtcm
+RES ch4 30 2000 v 4.012 cm/us DL 146.8 DT 428.5 um/sqrtcm
+RES ch4 30 3500 v 3.646 cm/us DL 146.9 DT 398.2 um/sqrtcm
+RES ch4 30 6000 v 3.679 cm/us DL 151.1 DT 378.5 um/sqrtcm
+RES ch4 30 11000 v 4.447 cm/us DL 177.2 DT 307.9 um/sqrtcm
