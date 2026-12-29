@@ -10,7 +10,7 @@ Design cell, frozen central33 K2A, 2100 V, 200 ns, 35,147 native LUT2 crossings,
 | 4 | 1.35 | 39.8 | 96.4 |
 | 4.5 | 1.05 | 32.2 | 44.6 |
 
-977 Garfield++ muons agree (4.57, 3.17, 2.24 strips at 1, 2, 3 %). 20 % uniform redistribution or 35 deg avalanches change the size by about 0.01 strips at most.
+977 Garfield++ muons agree (4.57, 3.17, 2.24 strips at 1, 2, 3 %). 20 % uniform redistribution or 35 deg avalanches change the mean size by at most 0.03 strips.
 Scripts: `strip_export.cc`, `clusters.py` (shared by simulation and data, `python3 clusters.py` runs the self-test), `scan_sim.py`, `fig_scan.py`.
 
 `prototype3/`: beam-test chamber with the real pad pattern (1.2 x 2 mm pads, two interleaved families, 2.4 mm pitch of one coordinate, tan alpha 0.6; Table 1 of the memo lists 1.2 mm and 0.3),
