@@ -1,0 +1,13 @@
+figure,source,gas,wire_um,volt_V,mean_true_gain,collected_charge_e,stage,metric,sim_deg,measured_raw_deg,measured_res_removed_deg,n,notes
+Fig11,Am-241,Ar/CH4 90:10,12.7,1150,low,,birth,FWHM pooled,93,111,109,,"alpha replaced by single electrons, 10 mm"
+Fig11,Am-241,Ar/CH4 90:10,25.4,1300,55,,birth,FWHM pooled,79,95,93,1933 avalanches,own SD 15.2 landing 29.0 (>=20 ions)
+Fig11,Am-241,Ar/CH4 90:10,50.8,1550,low,,birth,FWHM pooled,67,75,72,,
+Fig11,Am-241,Ar/CH4 90:10,127,2100,low,,birth,FWHM pooled,46,57,53,,
+Fig11,Am-241,CH4,12.7,,27,,birth,FWHM pooled,66.8,77,74.4,1467 avalanches,field r*E = 150 V
+Fig11,Am-241,CH4,25.4,1800,37,,birth,FWHM pooled,53.9,61,57.6,1449 avalanches,field r*E = 214.3 V
+Fig11,Am-241,CH4,127,,8,,birth,FWHM pooled,29.5,33,26.2,866 avalanches,field r*E = 450 V
+Fig5a,Fe-55,Ar/CH4 90:10,25.4,1800,3.1e3,0.8e6,cathode with repulsion,FWHM per event,78,94,,2 events,81 with 20 deg resolution
+Fig5a,Fe-55,Ar/CH4 90:10,25.4,1900,7.2e3,2.2e6,cathode with repulsion,FWHM per event,87,105,,2 events,89 with resolution
+Fig5a,Fe-55,Ar/CH4 90:10,25.4,2000,1.9e4,5.9e6,cathode with repulsion,FWHM per event,111,129,,2 events,112 with resolution
+,single electron,Ar/CH4 90:10,25.4,2000,1.86e4,,birth,own circular SD median,17.2,,,175 avalanches,landing SD 22.1 pooled 28.9
+,single electron,Ar/CO2 70:30,25.4,2300,1.77e4,,birth,own circular SD median,15.2,,,397 avalanches,no paper value

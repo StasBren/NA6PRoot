@@ -347,3 +347,11 @@ Folder `sd_confidence_20261229/`. 30 um wire, 2100 V field of the design cell, s
   Ar/CH4 90:10, 12.7 / 25.4 / 50.8 / 127 um: simulated 93 / 79 / 67 / 46; measured 109 / 93 / 72 / 53 (resolution removed). Simulation/measurement 0.85-0.93 and 0.90-1.12; error bars about 8 deg. This tests whole events, not one avalanche.
 - arXiv 2611.26308 (GridPix, Ar/CO2 70:30, 500 V/cm): best-fit transverse D is 0.88 of Magboltz, partly degenerate with other smearing. Low field only.
 - Working value: 15 deg, judged range 14-18 deg (about 35 deg FWHM), without ion repulsion. The range is a judgement, not a statistical interval. OPEN: the photon tail in Ar/CO2 is not tested by any data found.
+
+## 6n. ALICE ion tails: independent review (2026-12-29)
+
+Folder `alice_review_20261229/` (`ALICE_review_Claude.md`). CORRECTION to 6k: `alice_ne.cc` had the cathode wires directly above the anode wires. With the published half-pitch offset (`alice_ne2.cc`) the centroid scatter is 19-21 deg (not 79) and all ions 32-33 deg; the own SD is unchanged (24.1-24.6).
+
+- Forward model of the measured pulses reproduces the published total width (54-90 against 60-102 deg). A narrow core plus ions spread all around the wire fits equally well, so the tail does not measure the core width.
+- The narrow simulated cloud alone does not fit, nor with a constant offset. Extra ions on the pad side are needed, rising with voltage.
+- Charpak et al. 1978, Fig. 11 (100 um wire, Ar/iC4H10/methylal, 3.7 kV, near the streamer transition): 35 deg SD after removing the 24 deg strip width, primaries per event not stated. `charpak.cc` at lower fields (gain 420 / 3570, no repulsion): 11-12 deg. Not a like-for-like comparison.
