@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Paired angular replay on archived avalanches (read-only inputs). usage: run_replay.py DATA_DIR WORK_DIR REPLAY_BINARY
-Stages: load -> check raw births -> baseline closure against the archived response -> scenarios. Results in WORK_DIR/*.npz"""
-import csv, json, os, subprocess, sys, glob
+Stages (each short, results cached in WORK_DIR): raw -> load -> scen A B ... -> pack. usage: ... BINARY STAGE [scenario names]"""
+import csv, json, os, pickle, subprocess, sys
 import numpy as np
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from scenarios import uniform, broaden, gaussian_core, extra_sd, csd, D2R
-D, W, EXE = sys.argv[1:4]; R = D + '/primary_lut_2100_runs/'; KID = '44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97'
+D, W, EXE, STAGE = sys.argv[1:5]; R = D + '/primary_lut_2100_runs/'; KID = '44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97'
 AR = D + '/cathode-overnight-2100/test_runs/mwpc_stage_c/overnight_2100_weighted_k256_v1/'
 C = ['primary', 'wire', 't_ns', 'N_fC', 'r_eff_um', 'D_U_mm', 'D_V_mm', 'C1', 'S1', 'C2', 'S2', 'A']; E = ('u_in_mm', 'u_out_mm', 'v_in_mm', 'v_out_mm', 'w_in_mm', 'w_out_mm')
 os.makedirs(W, exist_ok=True)
@@ -22,7 +22,7 @@ def load(ids, mom, ev):
 
 def run(S, X, name):
     b, o = f'{W}/{name}.in', f'{W}/{name}.out'
-    if os.path.exists(o): os.remove(o)
+    if os.path.exists(o): return np.fromfile(o).reshape(len(S['ids']), 38)
     with open(b, 'wb') as f:
         np.int32(len(S['ids'])).tofile(f)
         for i in range(len(S['ids'])):
@@ -53,30 +53,49 @@ def closure(name, S, o, arc):
     q = o[:, 2:].reshape(-1, 3, 2, 6)[..., :2]; ok = o[:, 0] == 1; same = ok == np.isfinite(arc[:, 0, 0, 0]); d = np.abs(q - arc) / np.maximum(np.abs(arc), 1e-12); print(f'CLOSURE {name}: {len(o)} events, usable {ok.sum()}, same acceptance {same.all()}, largest relative charge difference {np.nanmax(d[ok]):.2e}', flush=True)
 
 
-A7 = [r['id'] for r in csv.DictReader(open(R + 'pi_c33_977_v1/jobs.csv'))]; a = load(A7, R + 'extract_20261129T205739Z/events/%s.moments.csv', R + 'extract_20261129T205739Z/events/%s.event.json')
-m = cols(a['X']); s = csd(m['C1'], m['S1']); sel = a['rows'] >= 256; print('977 SET', len(A7), 'clouds', len(s), 'with 256 births', sel.sum(), 'median SD %.3f, 5-95%% %.2f-%.2f, > 20 deg %d, > 35 deg %d' % (np.median(s[sel]), *np.percentile(s[sel], [5, 95]), (s[sel] > 20).sum(), (s[sel] > 35).sum()), flush=True)
-base = run(a, a['X'], 'a_base'); closure('977', a, base, archived(R + 'pi_c33_977_v1/run/events.csv', A7))
-# raw births: exact recomputation of the angular moments and exact A after broadening
-mm = {k: np.full(len(s), np.nan) for k in ('C1', 'S1', 'C2', 'S2', 'A', 'A20', 'A35')}; z = np.linspace(-5, 5, 201); gw = np.exp(-z ** 2 / 2); gw /= gw.sum(); ex = {t: extra_sd(m, t) * D2R for t in (20, 35)}; nr = 0
-for n, i in enumerate(A7):
-    L = open(AR + i + '/microscopic_ion_birth_sample.csv').read().split('\n'); h = L[0].split(','); ix = [h.index(c) for c in ('primary_index', 'u_mm', 'v_mm', 'reservoir_weight')]; b = np.array([[l.split(',')[j] for j in ix] for l in L[1:] if l], float); nr += len(b)
-    k = np.rint(b[:, 1] / 3.); th = np.arctan2(b[:, 2], b[:, 1] - 3 * k)
-    for j in range(a['off'][n], a['off'][n + 1]):
-        p, w = a['X'][j, 0], a['X'][j, 1]; g = (b[:, 0] == p) & (k == w); t, q = th[g], b[g, 3]
-        if not g.any(): continue
-        q = q / q.sum(); mm['C1'][j], mm['S1'][j], mm['C2'][j], mm['S2'][j], mm['A'][j] = q @ np.cos(t), q @ np.sin(t), q @ np.cos(2 * t), q @ np.sin(2 * t), q @ np.sign(np.sin(t))
-        for T in (20, 35): mm[f'A{T}'][j] = q @ (np.sign(np.sin(t[:, None] + ex[T][j] * z)) @ gw)
-f = np.isfinite(mm['C1']); print(f'RAW BIRTHS {nr}; clouds matched {f.sum()} of {len(f)}; largest |raw - archived| moment', {k: float('%.1e' % np.abs(mm[k][f] - m[k][f]).max()) for k in ('C1', 'S1', 'C2', 'S2', 'A')}, flush=True)
-NS = R + 'strip_incidence_v2/native/'; NI = [r['id'] for r in csv.DictReader(open(NS + 'k2a_jobs.csv'))]; b = load(NI, NS + 'moments/%s.moments.csv', NS + 'extract/%s.event.json'); mb = cols(b['X']); sb = csd(mb['C1'], mb['S1']); print('NATIVE', len(NI), 'clouds', len(sb), 'median SD %.3f, > 20 deg %d, > 35 deg %d' % (np.median(sb[b['rows'] >= 256]), (sb > 20).sum(), (sb > 35).sum()), flush=True)
-jobs = {}
-for tag, S, M in (('a', a, m), ('b', b, mb)):
-    jobs |= {f'{tag}_core14': (S, gaussian_core(M, 14.)), **{f'{tag}_u{int(q * 100):02d}': (S, uniform(M, q)) for q in (.05, .1, .2, .3)}, **{f'{tag}_b{t}': (S, broaden(M, t)) for t in (20, 35)}}
-jobs['b_base'] = (b, mb)
-for T in (20, 35): x = broaden(m, T); x['A'] = np.where(np.isfinite(mm[f'A{T}']), mm[f'A{T}'], x['A']); jobs[f'a_b{T}exact'] = (a, x)
-for k in ('a_b20', 'a_b35', 'b_b20', 'b_b35'): S, x = jobs[k]; c = csd(x['C1'], x['S1']); print('ACHIEVED', k, 'median SD %.2f' % np.median(c), 'clouds left unchanged %d of %d' % ((csd(*(cols(S['X'])[q] for q in ('C1', 'S1'))) >= float(k[3:])).sum(), len(c)))
-with ThreadPoolExecutor(3) as P: res = dict(zip(jobs, P.map(lambda k: run(jobs[k][0], put(jobs[k][0]['X'], jobs[k][1]), k), jobs)))
-closure('native', b, res['b_base'], archived(NS + 'run/events.csv', NI)); res['a_base'] = base
-def births(S):                                  # birth-charge up/down asymmetry per crossing
+
+A7 = [r['id'] for r in csv.DictReader(open(R + 'pi_c33_977_v1/jobs.csv'))]; NS = R + 'strip_incidence_v2/native/'; NI = [r['id'] for r in csv.DictReader(open(NS + 'k2a_jobs.csv'))]; z = np.linspace(-5, 5, 201); gw = np.exp(-z ** 2 / 2); gw /= gw.sum()
+
+
+def one(i):
+    """Angular moments of one muon's clouds from the raw births, and A after exact Gaussian broadening."""
+    b = np.loadtxt(AR + i + '/microscopic_ion_birth_sample.csv', delimiter=',', skiprows=1, usecols=(2, 3, 4, 8), ndmin=2); L = open(R + f'extract_20261129T205739Z/events/{i}.moments.csv').read().split('\n'); h = L[0].split(','); a = np.array([l.split(',') for l in L[1:] if l], float)
+    k = np.rint(b[:, 1] / 3.); th = np.arctan2(b[:, 2], b[:, 1] - 3 * k); out = []
+    for x in a:
+        g = (b[:, 0] == x[0]) & (k == x[1])
+        if not g.any(): out.append([np.nan] * 7); continue
+        t, q = th[g], b[g, 3] / b[g, 3].sum(); s0 = csd(x[h.index('C1')], x[h.index('S1')]); A = [q @ (np.sign(np.sin(t[:, None] + np.sqrt(max(0, T ** 2 - s0 ** 2)) * D2R * z)) @ gw) for T in (20, 35)]
+        out.append([q @ np.cos(t), q @ np.sin(t), q @ np.cos(2 * t), q @ np.sin(2 * t), q @ np.sign(np.sin(t)), *A])
+    return len(b), np.array(out)
+
+
+def births(S):
     q = S['X'][:, 3]; n = np.repeat(np.arange(len(S['ids'])), np.diff(S['off'])); return np.bincount(n, q * S['X'][:, 11]) / np.bincount(n, q), np.bincount(n, q)
-np.savez_compressed(W + '/results.npz', a_truth=a['truth'], b_truth=b['truth'], a_ids=A7, b_ids=NI, a_A=births(a)[0], a_Q=births(a)[1], b_A=births(b)[0], b_Q=births(b)[1], **res)
-print('SAVED', W + '/results.npz', os.path.getsize(W + '/results.npz') // 1000000, 'MB', flush=True)
+
+
+if __name__ == '__main__':
+    if STAGE == 'raw':
+        with ProcessPoolExecutor(4) as P: o = list(P.map(one, A7, chunksize=8))
+        np.savez(W + '/raw.npz', n=sum(x[0] for x in o), m=np.concatenate([x[1] for x in o])); print('RAW', sum(x[0] for x in o)); sys.exit()
+    if STAGE == 'load':
+        a = load(A7, R + 'extract_20261129T205739Z/events/%s.moments.csv', R + 'extract_20261129T205739Z/events/%s.event.json'); b = load(NI, NS + 'moments/%s.moments.csv', NS + 'extract/%s.event.json'); pickle.dump((a, b), open(W + '/in.pkl', 'wb'), 4); print('LOADED', len(a['X']), len(b['X'])); sys.exit()
+    a, b = pickle.load(open(W + '/in.pkl', 'rb')); m, mb = cols(a['X']), cols(b['X']); G = {'a': (a, m), 'b': (b, mb)}
+    def moments(k):
+        S, M = G[k[0]]; n = k[2:]
+        if n == 'base': return M
+        if n == 'core14': return gaussian_core(M, 14.)
+        if n[0] == 'u': return uniform(M, int(n[1:]) / 100)
+        x = broaden(M, int(n[1:3]))
+        if n.endswith('exact'): A = np.load(W + '/raw.npz')['m'][:, 5 if n[1:3] == '20' else 6]; x['A'] = np.where(np.isfinite(A), A, x['A'])
+        return x
+    if STAGE == 'scen':
+        def go(k):
+            S = G[k[0]][0]; run(S, put(S['X'], moments(k)), k); return k
+        with ThreadPoolExecutor(3) as P: print('DONE', list(P.map(go, sys.argv[5:]))); sys.exit()
+    s = csd(m['C1'], m['S1']); sel = a['rows'] >= 256; print('977 SET', len(A7), 'clouds', len(s), 'with 256 births', sel.sum(), 'median SD %.3f, 5-95%% %.2f-%.2f, > 20 deg %d, > 35 deg %d' % (np.median(s[sel]), *np.percentile(s[sel], [5, 95]), (s[sel] > 20).sum(), (s[sel] > 35).sum()))
+    w = np.load(W + '/raw.npz'); f = np.isfinite(w['m'][:, 0]); print('RAW BIRTHS', int(w['n']), 'clouds matched', f.sum(), 'of', len(f), 'largest |raw - archived|', {c: float('%.1e' % np.abs(w['m'][f, j] - m[c][f]).max()) for j, c in enumerate(('C1', 'S1', 'C2', 'S2', 'A'))}, 'A approx - exact rms', [float('%.2g' % np.sqrt(np.mean((broaden(m, T)['A'][f] - w['m'][f, 5 + j]) ** 2))) for j, T in enumerate((20, 35))])
+    sb = csd(mb['C1'], mb['S1']); print('NATIVE', len(NI), 'clouds', len(sb), 'median SD (256 births) %.3f, > 20 deg %d, > 35 deg %d' % (np.median(sb[b['rows'] >= 256]), (sb > 20).sum(), (sb > 35).sum()))
+    for k in ('a_b20', 'a_b35', 'b_b20', 'b_b35'): x = moments(k); c0 = csd(G[k[0]][1]['C1'], G[k[0]][1]['S1']); print('ACHIEVED', k, 'median SD %.2f' % np.median(csd(x['C1'], x['S1'])), 'unchanged', (c0 >= float(k[3:])).sum(), 'of', len(c0))
+    res = {f[:-4]: np.fromfile(W + '/' + f).reshape(-1, 38) for f in sorted(os.listdir(W)) if f.endswith('.out')}; print('SCENARIOS', list(res))
+    closure('977', a, res['a_base'], archived(R + 'pi_c33_977_v1/run/events.csv', A7)); closure('native', b, res['b_base'], archived(NS + 'run/events.csv', NI))
+    np.savez_compressed(W + '/results.npz', a_truth=a['truth'], b_truth=b['truth'], a_ids=A7, b_ids=NI, a_A=births(a)[0], a_Q=births(a)[1], b_A=births(b)[0], b_Q=births(b)[1], **res); print('SAVED', os.path.getsize(W + '/results.npz') // 1000000, 'MB')
