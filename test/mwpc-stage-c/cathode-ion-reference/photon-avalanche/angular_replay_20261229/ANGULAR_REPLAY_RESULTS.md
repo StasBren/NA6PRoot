@@ -48,6 +48,10 @@ Paired errors on the SD changes: 0.3 um (20 % uniform, first two), 0.3 and 1.0 (
 - The pilot's 40 um for single clouds is close to the muon result; its 301 um for tilted two-cloud examples is not representative.
 - The u spread is dominated by the 3 mm wire spacing, which is why ion angles matter so little.
 
+## Open points
+- Baseline v_eff is not symmetric: U +99.8, V -73.7 um (common part +13 um) for the native crossings, and +189 / +63 um (common part about +126 um) for the 977 muons. The cause was not investigated (statistics, truth offset or slope definition). It is present in the baseline as well, so it largely cancels in the paired shifts, but do not use these absolute v_eff values as a calibration.
+- The paired per-event CSV requested in START_HERE.md is not delivered: the folder on the user's computer was read-only.
+
 ## Not covered
 VMM shaping, noise, thresholds, finite-size clusters (3- and 5-strip centroids are in summary.csv; they need their own correction before interpretation), delayed or displaced feedback, ion repulsion, efficiency.
 
