@@ -29,10 +29,10 @@ Paired errors on the SD changes: 0.3 um (20 % uniform, first two), 0.3 and 1.0 (
 | abs(theta_w) deg | n | mean shift along the slope | RMS shift | left after refitting the slope |
 |---|---:|---:|---:|---:|
 | 0-2 | 5577 | 2 | 31 | 31 |
-| 2-5 | 7091 | 10 | 33 | see summary.csv |
-| 5-10 | 9095 | 22 | 40 | see summary.csv |
+| 2-5 | 7091 | 10 | 32 | 31 |
+| 5-10 | 9095 | 22 | 39 | 33 |
 | 10-20 | 9196 | 42 | 58 | 39 |
-| 20-30 | 3010 | 74 | 91 | see summary.csv |
+| 20-30 | 3010 | 74 | 91 | 52 |
 | 30-45 | 1178 | 124 | 148 | 78 |
 
 ## Time, 20 % uniform
@@ -44,7 +44,7 @@ Paired errors on the SD changes: 0.3 um (20 % uniform, first two), 0.3 and 1.0 (
 
 ## Reading
 - Calibratable: slope change (parallax), and most of the growth of the u spread, through the in-cell correction. If the old corrections are kept, 20 % costs 18 um (4.4 %) in the corrected spread.
-- Extra event-to-event spread that remains: 3.4 um in quadrature-free difference at 200 ns, 8.5 um at 100 ns.
+- Extra event-to-event spread that remains: the corrected SD is 3.4 um larger at 200 ns and 8.5 um larger at 100 ns.
 - The pilot's 40 um for single clouds is close to the muon result; its 301 um for tilted two-cloud examples is not representative.
 - The u spread is dominated by the 3 mm wire spacing, which is why ion angles matter so little.
 
