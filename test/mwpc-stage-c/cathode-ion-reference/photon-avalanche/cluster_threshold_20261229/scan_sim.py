@@ -8,7 +8,7 @@ from clusters import dense, cluster, selftest
 from scenarios import uniform, broaden
 D, W0, W, EXE, STAGE = sys.argv[1:6]; ARG = sys.argv[6:]; os.makedirs(W, exist_ok=True); R = D + '/primary_lut_2100_runs/'; KID = '44ffdfa79e026c9b737b27d036e9374ad05af82b1d3fd4d8553aaba8a4087a97'
 AR = D + '/cathode-overnight-2100/test_runs/mwpc_stage_c/overnight_2100_weighted_k256_v1/'; EC = 1.602176634e-4   # fC per electron
-P = [0, .05, .1, .2, .3, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9, 10, 12.5, 15, 20]; WIN = ['50', '100', '200', '500', 'vmm200']; C = ['primary', 'wire', 't_ns', 'N_fC', 'r_eff_um', 'D_U_mm', 'D_V_mm', 'C1', 'S1', 'C2', 'S2', 'A']
+P = [0, .05, .1, .2, .3, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.25, 3.5, 3.75, 4, 4.25, 4.5, 4.75, 5, 5.5, 6, 6.5, 7, 7.5, 8, 9, 10, 12.5, 15, 20]; WIN = ['50', '100', '200', '500', 'vmm200', '200fixed', 'vmm200fixed']; C = ['primary', 'wire', 't_ns', 'N_fC', 'r_eff_um', 'D_U_mm', 'D_V_mm', 'C1', 'S1', 'C2', 'S2', 'A']
 
 
 def inputs(): return dict(zip('ab', pickle.load(open(W0 + '/in.pkl', 'rb'))))
@@ -81,8 +81,9 @@ def scan(name, out):
     for k in (0, 1):
         m = s['pl'] == k; PL.append(dense(s['ev'][m], s['lab'][m], np.c_[s['ion'][m] + s['el'][m], s['vmm'][m]], ne))
     print('  strips inserted inside gaps', [x[3] for x in PL], 'negative 200 ns strip integrals', [round(float((x[2][:, 2] < 0).mean()), 4) for x in PL], 'their charge / positive charge', [round(float(-x[2][:, 2][x[2][:, 2] < 0].sum() / x[2][:, 2][x[2][:, 2] > 0].sum()), 5) for x in PL])
-    for wi, T in enumerate(WIN if name.endswith('base') else ['200']):
-        if not name.endswith('base'): wi = 2
+    QT = QA; QM = np.full(ne, np.median(QA[sel])); print('  Q_A fC: median %.1f mean %.1f, 5-95 %% %.1f-%.1f' % (np.median(QA[sel]), QA[sel].mean(), *np.percentile(QA[sel], [5, 95])))
+    for T in (WIN if name.endswith('base') else ['200']):
+        wi = {'50': 0, '100': 1, '200': 2, '500': 3, 'vmm200': 4}[T.replace('fixed', '')]; QC = QM if 'fixed' in T else QT      # 'fixed': one threshold in fC for all events, p % of the median anode charge
         raw = [cluster(E, L, q[:, wi], np.ones(len(E), bool), ne) for E, L, q, _ in PL]; pos = [np.bincount(E, np.maximum(q[:, wi], 0), ne) for E, L, q, _ in PL]; tot = [np.bincount(E, q[:, wi], ne) for E, L, q, _ in PL]
         cen = [np.bincount(E, q[:, wi] * L, ne) / np.where(tot[j] != 0, tot[j], 1) for j, (E, L, q, _) in enumerate(PL)]
         fit = lambda r, x, m: (r[m] * x[m]).sum() / (x[m] ** 2).sum()
@@ -90,7 +91,7 @@ def scan(name, out):
         def reco(a, b, cU, cV): rU, rV = a - g['tU'] - cU * g['hU'], b - g['tV'] - cV * g['hV']; return 8.5e3 * (rV - rU), .85e3 * (rU + rV)
         res = {}
         for p in ['none'] + P:
-            r = raw if p == 'none' else [cluster(E, L, q[:, wi], (QA[E] > 0) & (100 * q[:, wi] > p * QA[E]), ne) for E, L, q, _ in PL]
+            r = raw if p == 'none' else [cluster(E, L, q[:, wi], (QA[E] > 0) & (100 * q[:, wi] > p * QC[E]), ne) for E, L, q, _ in PL]
             res[p] = r
         ref = 2.; common = sel & (res[ref][0]['size'] > 0) & (res[ref][1]['size'] > 0)
         for p in ['none'] + P:
@@ -99,9 +100,9 @@ def scan(name, out):
             for m in (half, ~half):
                 for j, (q, tr, h) in enumerate(((a, g['tU'], g['hU']), (b, g['tV'], g['hV']))): t = ok & ~m; own[j][m] = fit(q - tr, h, t) if t.sum() > 20 else np.nan
             du2, dw2 = reco(a, b, *own); cm = ok & common
-            row = dict(sample=name, window_ns=T, threshold_pct=p, n_crossings=nsel, n_U=(hit[0] & sel).sum(), n_V=(hit[1] & sel).sum(), n_both=(both & sel).sum(), n_any=((hit[0] | hit[1]) & sel).sum(), eff_both_err=boot(both[sel] * 1., np.ones(nsel)),
+            row = dict(sample=name, window_ns=T, threshold_pct=p, threshold_fC_median=np.nan if p == 'none' else p / 100 * np.median(QA[sel]), n_crossings=nsel, n_U=(hit[0] & sel).sum(), n_V=(hit[1] & sel).sum(), n_both=(both & sel).sum(), n_any=((hit[0] | hit[1]) & sel).sum(), eff_both_err=boot(both[sel] * 1., np.ones(nsel)),
                        bias_u_um=du[ok].mean() if ok.any() else np.nan, sd_u_um=du[ok].std() if ok.any() else np.nan, sd_u_err=bsd(du, ok) if ok.sum() > 50 else np.nan, s68_u_um=s68(du[ok]), bias_w_um=dw[ok].mean() if ok.any() else np.nan, sd_w_um=dw[ok].std() if ok.any() else np.nan, s68_w_um=s68(dw[ok]), sd_u_recal_um=np.nanstd(du2[ok]) if ok.any() else np.nan, sd_w_recal_um=np.nanstd(dw2[ok]) if ok.any() else np.nan,
-                       n_common=cm.sum() if p == 'none' or p <= ref else 0, sd_u_common_um=du[cm].std() if p == 'none' or p <= ref else np.nan, sd_w_common_um=dw[cm].std() if p == 'none' or p <= ref else np.nan, s68_u_common_um=s68(du[cm]) if p == 'none' or p <= ref else np.nan, s68_w_common_um=s68(dw[cm]) if p == 'none' or p <= ref else np.nan, veff_U_um=1700 * np.nanmean(own[0]) if p != 'none' else 1700 * cal[0], veff_V_um=1700 * np.nanmean(own[1]) if p != 'none' else 1700 * cal[1])
+                       n_common=cm.sum() if p == 'none' or p <= ref else 0, sd_u_common_um=du[cm].std() if p == 'none' or p <= ref else np.nan, sd_w_common_um=dw[cm].std() if p == 'none' or p <= ref else np.nan, s68_u_common_um=s68(du[cm]) if p == 'none' or p <= ref else np.nan, s68_w_common_um=s68(dw[cm]) if p == 'none' or p <= ref else np.nan, veff_U_um=1000 * np.nanmean(own[0]) if p != 'none' else 1000 * cal[0], veff_V_um=1000 * np.nanmean(own[1]) if p != 'none' else 1000 * cal[1])
             for j, k in enumerate('UV'):
                 x = r[j]; h = hit[j] & sel; n = x['size'] if p != 'none' else x['nstrip']; q = np.where(QA > 0, QA, np.nan)
                 row.update({f'{k}_size_all': n[sel].mean(), f'{k}_size_all_err': boot(n[sel] * 1., np.ones(nsel)), f'{k}_size_hit': n[h].mean() if h.any() else np.nan, f'{k}_size_hit_err': boot(n[sel] * h[sel] * 1., h[sel] * 1.), f'{k}_strips_all': x['nstrip'][sel].mean(), **{f'{k}_P{i}': (n[sel] == i).mean() for i in range(5)}, f'{k}_P5plus': (n[sel] >= 5).mean(), f'{k}_ncl0': (x['ncl'][sel] == 0).mean(), f'{k}_ncl1': (x['ncl'][sel] == 1).mean(), f'{k}_ncl2plus': (x['ncl'][sel] > 1).mean(), f'{k}_split_of_hit': (x['ncl'][h] > 1).mean() if h.any() else np.nan,
@@ -134,6 +135,11 @@ if __name__ == '__main__':
         S = inputs()['b']; N = R + 'strip_incidence_v2/native/extract/'; e = [json.load(open(N + i + '.event.json')) for i in S['ids']]; pdg = np.array([x['pdg'] for x in e]); sta = np.array([x['station'] for x in e]); par = parents(S, pdg, sta); np.save(W + '/b_parent.npy', par); np.save(W + '/b_station.npy', sta); n = np.unique(par, return_counts=True)[1]; print('native crossings', len(par), 'reconstructed muons', len(n), 'crossings per muon', np.bincount(n))
         if ARG:
             m = dict(tuple(map(int, l.split(','))) for l in open(ARG[0]) if l.strip()); k = [(j, m[int(i.split('_')[1])]) for j, i in enumerate(S['ids']) if int(i.split('_')[1]) in m]; a = par[[x[0] for x in k]]; b = np.array([x[1] for x in k]); same = lambda x: x[:, None] == x[None]; A, B = same(a), same(b); np.fill_diagonal(A, 0); np.fill_diagonal(B, 0); print('check on', len(k), 'crossings with known track: pairs of the same muon found %d of %d, wrong pairs %d' % ((A & B).sum() // 2, B.sum() // 2, (A & ~B).sum() // 2))
+    elif STAGE == 'table':                                                                                                 # compact per-event table
+        z = np.load(f'{W}/{ARG[0]}_events.npz'); S = inputs()[ARG[0][0]]; o = open(f'{W}/{ARG[0]}_events.csv', 'w'); ps = ['0.5', '1', '2', '3', '5']
+        o.write('id,muon_block,Q_A_fC,theta_w_deg,' + ','.join(f'nU_{p},nV_{p},QU_{p},QV_{p}' for p in ps) + ',du_um_none,dw_um_none,du_um_1,dw_um_1,du_um_3,dw_um_3\n')
+        for i in np.flatnonzero(z['sel']): o.write(f"{S['ids'][i]},{z['muon'][i]},{z['QA_fC'][i]:.2f},{z['theta_w'][i]:.2f}," + ','.join(f"{z[f'size_U_{p}'][i]},{z[f'size_V_{p}'][i]},{z[f'Q_U_{p}'][i]:.3g},{z[f'Q_V_{p}'][i]:.3g}" for p in ps) + ',' + ','.join(f"{z[f'{c}_{p}'][i]:.0f}" for p in ('none', '1', '3') for c in ('du', 'dw')) + '\n')
+        o.close(); print('WROTE', o.name)
     elif STAGE == 'scan':
         f = open(W + '/threshold_scan_' + '_'.join(ARG) + '.csv', 'w', newline=''); o = csv.DictWriter(f, None)
         for n in ARG: scan(n, o)
