@@ -24,7 +24,7 @@ for tag, name in (('a', '977 muons (Garfield++ avalanches)'), ('b', 'native cros
                 for bn, m in B:
                     if m.sum() < 20: continue
                     ln = np.corrcoef(du[m], gw[m])[0, 1] if k != S[0] else np.nan
-                    rows.append([tag, k[2:], T, c, bn, int(m.sum()), 1e3 * rms(du[m]), 1e3 * rms(dw[m]), 1e3 * s68(xu[m]), 1e3 * s68(xw[m]), 1e3 * xu[m].std(), 1e3 * xw[m].std(), 1e3 * s68(yu[m]), 1e3 * s68(yw[m]), 1e3 * yu[m].std(), 1e3 * yw[m].std(), 1e3 * np.mean(du[m] * np.sign(gw[m])), 1e3 * vU * 1, 1e3 * vV * 1, 100 * As[m].std(), float(np.abs(q[m][:, :, 0].sum(1) / q0[m][:, :, 0].sum(1) - 1).max()), ln, 1e3 * rms(du[m] - (yu[m] * 0 + 8.5 * ((vU - vU0) * hU[m] - (vV - vV0) * hV[m])))])
+                    rows.append([tag, k[2:], T, c, bn, int(m.sum()), 1e3 * rms(du[m]), 1e3 * rms(dw[m]), 1e3 * s68(xu[m]), 1e3 * s68(xw[m]), 1e3 * xu[m].std(), 1e3 * xw[m].std(), 1e3 * s68(yu[m]), 1e3 * s68(yw[m]), 1e3 * yu[m].std(), 1e3 * yw[m].std(), 1e3 * np.mean(du[m] * np.sign(gw[m])), 1e3 * vU * 1, 1e3 * vV * 1, 100 * As[m].std(), float(np.abs(q[m][:, :, 0].sum(1) / q0[m][:, :, 0].sum(1) - 1).max()), ln, 1e3 * rms(du[m] - 8.5 * ((vV - vV0) * hV[m] - (vU - vU0) * hU[m]))])
 H = 'sample,scenario,t_ns,centroid,abs_theta_w,n,rms_du_um,rms_dw_um,s68_u_um,s68_w_um,sd_u_um,sd_w_um,recal_s68_u_um,recal_s68_w_um,recal_sd_u_um,recal_sd_w_um,mean_du_times_slope_sign_um,v_eff_U_um,v_eff_V_um,sd_UV_asym_pct,max_rel_charge_change,corr_du_slope,rms_du_after_slope_removed_um'.split(',')
 open(W + '/summary.csv', 'w').write(','.join(H) + '\n' + '\n'.join(','.join(x if isinstance(x, str) else f'{x:.5g}' for x in r) for r in rows) + '\n')
 def show(tag, T, bins, scen=None):
