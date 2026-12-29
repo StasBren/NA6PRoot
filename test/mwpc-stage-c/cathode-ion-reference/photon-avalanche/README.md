@@ -265,6 +265,12 @@ with the full 3D field; every ion is followed with and without repulsion from th
 - Same wire field: Prototype 3 at V corresponds to the design cell at 1.130 V, so 1875-1925 V corresponds to 2119-2176 V.
 - Full de-excitation with photons: 153,000 at 2100 V (design), 217,000 at 1900 V (Prototype 3).
 
+## 6j. Why our spread is smaller than Okuno's, 29 Dec
+
+Same counter (25.4 um wire, start at 10 mm), only the gas changed (`okuno_benchmark_20261228/co2_test/`, 475 electrons, 2300 V, gain 17,700, no photons, no repulsion):
+Ar/CO2 70:30 gives 47 deg FWHM (one avalanche SD 15.2, landing scatter SD 11.7); Ar/CH4 90/10 gives 67-69 deg (17.1 and 21-22).
+So the gas explains most of the difference in width at the wire; the rest of the published 122 deg at 2000 V comes mainly from repulsion during the ion drift (6g).
+
 ## 7. Not done / open
 
 - Section 3.1 of the request (angular tables of the 977-muon archive) was not re-derived; it needs the ROOT archive.
