@@ -199,7 +199,7 @@ published Ar/CH4 90/10, 25.4 µm wire measurements (width against avalanche char
 Against the August 2026 run log (values kept out of git), Stage B2 peak charges scaled to each model: at 1850-1900 V on chamber 0 the
 measured peak is 2.7-4.0 times A and 1.0-1.7 times B/C. Below about 1800 V the measured peak is lifted by the channel threshold and cannot be used
 without simulating the threshold. B and C cannot be told apart by gain. Gas density (pressure, temperature) and the ADC scale remain
-unmeasured; about 6 % lower density alone could raise A by a factor 2-3, so this does not yet select a Penning strength.
+unmeasured; lower gas density also raises the gain (corrected in 6i: 6.5 % lower density gives a factor 1.6, not 2-3).
 The section 6c table (28,000 / 70,000 / 130,000) is not from these runs: the run log stops at 1950 V.
 
 ## 6e. More literature, and how to use the beam-test file (28 Dec)
@@ -247,6 +247,23 @@ with the full 3D field; every ion is followed with and without repulsion from th
 - Gain with/without repulsion: 1.02 +- 0.04 and 0.99 +- 0.05.
 - NOT covered: 2 of 20 high-gain muons became unstable at about 1e7 ions and are missing, so the densest events at high gain are untested;
   inclined muons; individual strips; second-cloud photon events are included but too rare to judge.
+
+## 6i. Gain settings under CERN gas conditions, 29 Dec
+
+`gain_conditions_20261229/`: `NA60_P`, `NA60_T`, `NA60_RPEN` added to the audit program. ASSUMED conditions of the beam test: 723 Torr, 25 C (altitude; not measured).
+- Density alone (Penning 0.57): gain x 1.6 at the same voltage. The rest of the difference to the beam test needs a stronger transfer or another charge calibration.
+- Penning 0.80 without de-excitation or photons reproduces the three highest chamber-0 points in Prototype 3 geometry within 3-8 % (values kept out of git).
+  This is an EFFECTIVE value: it also absorbs the ADC scale, pressure and pickup fraction. Published fits for this mixture give 0.57-0.61.
+- Design cell, 723 Torr, 25 C, smoothed mean gain:
+
+| Penning | 1800 | 1850 | 1900 | 1950 | 2000 | 2050 | 2100 V |
+|---|---|---|---|---|---|---|---|
+| 0.57 | 4,800 | 7,300 | 11,000 | 16,400 | 24,600 | 36,900 | 55,100 |
+| 0.80 | 9,300 | 14,200 | 21,700 | 33,600 | 52,500 | 83,000 | 132,600 |
+
+- Median SD of one avalanche: 14.0-15.1 deg at every point; no dependence on gain without photons.
+- Same wire field: Prototype 3 at V corresponds to the design cell at 1.130 V, so 1875-1925 V corresponds to 2119-2176 V.
+- Full de-excitation with photons: 153,000 at 2100 V (design), 217,000 at 1900 V (Prototype 3).
 
 ## 7. Not done / open
 
