@@ -321,3 +321,6 @@ Folder `single_electron_width_20261229/`. Own width = circular SD of the ion bir
   Schindler (thesis 2012, p. 56) quotes 33-37 deg from microscopic simulation, definition not stated; Rossegger & Riegler infer 50-120 deg from cosmic-muon ion tails, rising with gain.
   Neither our simulation nor Schindler's reproduces that rise. OPEN: missing physics (photon-mediated Penning transfer is Schindler's hypothesis) or the inference method.
 - Not checked: the full text of Rossegger & Riegler, GlueX (Pentchev), Charpak 1978. Landing scatter in the ALICE-like cell (79 deg, starts uniform across the cell) is NOT comparable with their 35-40 deg.
+
+`okuno_animation_20261229/`: animation of one simulated 55Fe event in the Okuno counter (1900 V, 227 electrons, seeds 900000000 + 1009 i, model A, no repulsion, no photons).
+`gen.cc` makes the event, `prep.py` the page data (unzip `event.json.gz` next to `index.html`, serve over http). This event: own SD 17.5, landing 20.6, all ions 27.9 deg.
