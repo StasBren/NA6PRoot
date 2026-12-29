@@ -136,7 +136,7 @@ if __name__ == '__main__':
         if ARG:
             m = dict(tuple(map(int, l.split(','))) for l in open(ARG[0]) if l.strip()); k = [(j, m[int(i.split('_')[1])]) for j, i in enumerate(S['ids']) if int(i.split('_')[1]) in m]; a = par[[x[0] for x in k]]; b = np.array([x[1] for x in k]); same = lambda x: x[:, None] == x[None]; A, B = same(a), same(b); np.fill_diagonal(A, 0); np.fill_diagonal(B, 0); print('check on', len(k), 'crossings with known track: pairs of the same muon found %d of %d, wrong pairs %d' % ((A & B).sum() // 2, B.sum() // 2, (A & ~B).sum() // 2))
     elif STAGE == 'table':                                                                                                 # compact per-event table
-        z = np.load(f'{W}/{ARG[0]}_events.npz'); S = inputs()[ARG[0][0]]; o = open(f'{W}/{ARG[0]}_events.csv', 'w'); ps = ['0.5', '1', '2', '3', '5']
+        z = dict(np.load(f'{W}/{ARG[0]}_events.npz')); S = inputs()[ARG[0][0]]; o = open(f'{W}/{ARG[0]}_events.csv', 'w'); ps = ['0.5', '1', '2', '3', '5']
         o.write('id,muon_block,Q_A_fC,theta_w_deg,' + ','.join(f'nU_{p},nV_{p},QU_{p},QV_{p}' for p in ps) + ',du_um_none,dw_um_none,du_um_1,dw_um_1,du_um_3,dw_um_3\n')
         for i in np.flatnonzero(z['sel']): o.write(f"{S['ids'][i]},{z['muon'][i]},{z['QA_fC'][i]:.2f},{z['theta_w'][i]:.2f}," + ','.join(f"{z[f'size_U_{p}'][i]},{z[f'size_V_{p}'][i]},{z[f'Q_U_{p}'][i]:.3g},{z[f'Q_V_{p}'][i]:.3g}" for p in ps) + ',' + ','.join(f"{z[f'{c}_{p}'][i]:.0f}" for p in ('none', '1', '3') for c in ('du', 'dw')) + '\n')
         o.close(); print('WROTE', o.name)
