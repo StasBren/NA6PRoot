@@ -39,7 +39,6 @@ def broaden(m, target):
 
 def gaussian_core(m, sd=14.):
     """Synthetic control: every cloud replaced by a Gaussian of the given SD about its own centroid."""
-    from scipy.special import erf
     m = m.copy(); t = np.arctan2(m["S1"], m["C1"]); s = sd * D2R; k = lambda n: np.exp(-.5 * (n * s) ** 2)
     m["C1"], m["S1"], m["C2"], m["S2"] = k(1) * np.cos(t), k(1) * np.sin(t), k(2) * np.cos(2 * t), k(2) * np.sin(2 * t)
     m["A"] = 4 / np.pi * sum(k(n) * np.sin(n * t) / n for n in range(1, 400, 2)); return m
