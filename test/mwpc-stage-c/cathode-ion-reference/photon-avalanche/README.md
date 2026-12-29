@@ -337,3 +337,13 @@ Folder `diffusion_and_repulsion_20261229/`. Pages: `okuno_animation_20261229/` (
 - SD of electron angles at 0.2 mm, same field and wire: Ar/CO2 70:30 8.9 +- 0.2, Ar/CH4 70:30 15.5 +- 0.4, Ar/CH4 90:10 18.5 +- 0.2 deg (tracked). From Magboltz DT, integral DT^2/r^2 dr: 9.5 / 14.9 / 18.1 deg.
   At 5 wire radii: 15.0 / 20.9 / 24.1 deg. In Ar/CO2 12 % of the electrons did not reach 5 radii (2 % and 3 % in the others).
 - Ion paths: the sideways shift is ~0 in the middle of the cloud and largest at 40-60 deg from it (about 4 / 10 / 19 deg at 1800/1900/2000 V), smaller again for the few ions farther out.
+
+## 6m. How well is the single-avalanche SD in Ar/CO2 70:30 known? (2026-12-29)
+
+Folder `sd_confidence_20261229/`. 30 um wire, 2100 V field of the design cell, start at 1 mm, avalanches with >= 256 ions, median own SD.
+
+- Reference 14.4 +- 0.15 deg. Isotropic scattering 14.2, flat / Green-Sawada energy sharing 14.0 / 14.3, Penning 0: 13.3, Penning 0.80 at 723 Torr / 25 C: 14.6, 1800 V: 13.9. Photons (model C, section 6j runs): 15.4 +- 0.4 with a tail (13 of 95 above 25 deg).
+- New benchmark: Okuno Fig. 11, 241Am at very low gain (photons and repulsion negligible), pure CH4, wire 12.7 / 25.4 / 127 um: simulated 67 / 54 / 29.5 deg FWHM; measured 77 / 61 / 33 raw, 74 / 58 / 26 after removing 20 deg.
+  Ar/CH4 90:10, 12.7 / 25.4 / 50.8 / 127 um: simulated 93 / 79 / 67 / 46; measured 109 / 93 / 72 / 53 (resolution removed). Simulation/measurement 0.85-0.93 and 0.90-1.12; error bars about 8 deg. This tests whole events, not one avalanche.
+- arXiv 2611.26308 (GridPix, Ar/CO2 70:30, 500 V/cm): best-fit transverse D is 0.88 of Magboltz, partly degenerate with other smearing. Low field only.
+- Working value: 15 deg, judged range 14-18 deg (about 35 deg FWHM), without ion repulsion. The range is a judgement, not a statistical interval. OPEN: the photon tail in Ar/CO2 is not tested by any data found.
