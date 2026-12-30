@@ -365,3 +365,10 @@ Folder `angular_replay_20261229/` (`ANGULAR_REPLAY_RESULTS.md`). 977 archived mu
 
 Folder `cluster_threshold_20261229/`. Design cell, 200 ns: 4.6 / 3.2 / 2.2 strips at 1 / 2 / 3 % of the anode charge; U and V both found in at least 99 % of crossings up to 3.5 %, 95 % up to 4 %.
 Prototype 3: one coordinate has 2.4 mm strip pitch and tan alpha 0.6, not 1.2 mm and 0.3. Comparison with Run 96 is not in git.
+
+## 6q. Summary presentation (2026-12-30)
+
+A 25-slide summary of sections 1-6p was made as a private slide deck (not in git, because it shows measured Run 96 values). No new simulation.
+Two values were rechecked from the raw tables while making it:
+- Okuno counter, 25.4 um wire, same gain of about 20,000 (Ar/CH4 90:10 at 2000 V, Ar/CO2 70:30 at 2300 V): own SD 17.2 / 15.2 deg (median), charge-weighted landing scatter 22.3 / 11.7 deg.
+- Seed 57206: first cloud SD 14.8 deg, photon-born ions 14.9 deg, all ions 51.2 deg.
